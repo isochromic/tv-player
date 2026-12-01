@@ -6,8 +6,8 @@ A personal IPTV player for Android TV / Google TV (Nvidia Shield, onn 4K Plus).
 
 1. Install **Downloader** (by AFTVnews) from the Play Store.
 2. Allow it to install apps: Settings → Apps → Security & restrictions → Unknown sources → Downloader → On.
-3. In Downloader, enter the link
-   `https://github.com/isochromic/tv-player/releases/latest/download/tvapp.apk`.
+3. In Downloader, enter the code **3046527**
+   (or the full link: `https://github.com/isochromic/tv-player/releases/latest/download/tvapp.apk`).
 
 4. Install. To update later, repeat step 3. Your playlists and favorites stay.
 

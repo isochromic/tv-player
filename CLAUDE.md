@@ -10,9 +10,9 @@ ship them as installable builds.
 - No local Android SDK is needed. Every push to `main` triggers GitHub Actions
   (`.github/workflows/build.yml`), which builds a signed release APK and publishes
   it as the latest GitHub release (`tvapp.apk`). Docs-only (`*.md`) changes don't build.
-- Install/update on a TV box: Downloader app → the full link
-  https://github.com/isochromic/tv-player/releases/latest/download/tvapp.apk (the owner creates a short
-  Downloader code for it; old code 1320771 pointed at the previous repo and no longer applies).
+- Install/update on a TV box: Downloader app → code **3046527**
+  (= https://github.com/isochromic/tv-player/releases/latest/download/tvapp.apk; the owner's
+  AFTVnews code. The old code 1320771 points at the previous repo and installs the old app).
 - Signing: the PKCS12 key (alias `release`) is NOT in the repo. CI decodes the repo secret
   `KEYSTORE_BASE64` into `signing/release.p12` (git-ignored) and uses `KEYSTORE_PASSWORD`; the build
   fails if either secret is missing. The owner keeps the original .p12 file backed up. Never change the key or `applicationId` (`io.github.isochromic.tv`),
