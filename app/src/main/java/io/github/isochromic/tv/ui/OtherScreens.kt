@@ -229,7 +229,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     u != null -> "Version ${u.versionName} available"
                     else -> ""
                 },
-                hint = "You have version ${BuildConfig.VERSION_NAME}. Orka also checks each time it starts.",
+                hint = "You have version ${BuildConfig.VERSION_NAME}. Kroma also checks each time it starts.",
                 onClick = { if (u != null) vm.showUpdatePrompt = true else vm.checkForUpdate(manual = true) },
             )
         }
@@ -303,7 +303,7 @@ fun AddPlaylistScreen(vm: AppViewModel) {
             ScreenTitle(
                 if (editing != null) "Edit playlist" else "Add a playlist",
                 when {
-                    editing != null -> "Change the details, then save. Orka checks they work first."
+                    editing != null -> "Change the details, then save. Kroma checks they work first."
                     m3u -> "Paste or type an M3U playlist link from a legal source."
                     else -> "Enter the Xtream login from your provider."
                 },
@@ -376,7 +376,7 @@ fun AddPlaylistScreen(vm: AppViewModel) {
     }
 }
 
-/** Free, legal playlists for trying Orka out (same list as the iPhone app). */
+/** Free, legal playlists for trying Kroma out (same list as the iPhone app). */
 private val FREE_SOURCES = listOf(
     "Free-TV" to "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8",
     "iptv-org (US)" to "https://iptv-org.github.io/iptv/countries/us.m3u",
@@ -396,7 +396,7 @@ fun UpdateScreen(vm: AppViewModel) {
         Column(Modifier.width(640.dp)) {
             ScreenTitle(
                 "Update available",
-                "Orka ${info.versionName} is ready. You have ${BuildConfig.VERSION_NAME}.",
+                "Kroma ${info.versionName} is ready. You have ${BuildConfig.VERSION_NAME}.",
             )
             if (info.notes.isNotBlank()) {
                 Text("What's new", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Accent)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension Color {
     init(hex: UInt32, opacity: Double = 1) {
@@ -22,7 +23,7 @@ struct AccentPreset: Identifiable {
 
 enum Brand {
     static let presets: [AccentPreset] = [
-        AccentPreset(name: "Orka teal", color: Color(hex: 0x1FE3CC), highlight: Color(hex: 0xC9FF3F)),
+        AccentPreset(name: "Kroma teal", color: Color(hex: 0x1FE3CC), highlight: Color(hex: 0xC9FF3F)),
         AccentPreset(name: "Lime", color: Color(hex: 0xC9FF3F), highlight: Color(hex: 0x1FE3CC)),
         AccentPreset(name: "Sky", color: Color(hex: 0x5AC8FA), highlight: Color(hex: 0xA5E4FF)),
         AccentPreset(name: "Mint", color: Color(hex: 0x4CD9A0), highlight: Color(hex: 0xA6F0D1)),
@@ -37,6 +38,24 @@ enum Brand {
     static let background = Color(hex: 0x0B0B0F)
     static let live = Color(hex: 0xFF4D4D)
     static let star = Color(hex: 0xFFC94D)
+
+    /// Krona One, the Kroma brand font (bundled, listed under UIAppFonts). Used for the name and
+    /// screen titles only; everything else stays in the system font. Scales with Dynamic Type.
+    static let fontName = "KronaOne-Regular"
+    static func font(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
+        .custom(fontName, size: size, relativeTo: style)
+    }
+
+    /// Puts screen titles (the big "Home", "Guide"... and the small ones while scrolling) in Krona One.
+    static func styleNavigationTitles() {
+        let bar = UINavigationBar.appearance()
+        if let large = UIFont(name: fontName, size: 28) {
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
+        }
+        if let small = UIFont(name: fontName, size: 16) {
+            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small)]
+        }
+    }
 }
 
 /// Dark base with soft accent glows, so the glass has something to catch the light.

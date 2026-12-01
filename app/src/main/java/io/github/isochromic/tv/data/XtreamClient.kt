@@ -13,7 +13,7 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-const val USER_AGENT = "Orka/0.1 (Linux; Android)"
+const val USER_AGENT = "Kroma/0.1 (Linux; Android)"
 
 /** Talks to an Xtream Codes compatible server (player_api.php). */
 class XtreamClient(private val http: OkHttpClient) {

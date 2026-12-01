@@ -245,7 +245,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val result = repo.fetchM3u(p)
                 if (result.data.channels.isEmpty()) {
-                    onResult("That playlist has no channels Orka can play.")
+                    onResult("That playlist has no channels Kroma can play.")
                     return@launch
                 }
                 // The playlist may name its own guide; keep it for when guide support arrives.
@@ -305,7 +305,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Downloads the playlist again (and saves it, so the guide refreshes right away).
                     val result = repo.fetchM3u(candidate)
                     if (result.data.channels.isEmpty()) {
-                        onResult("That playlist has no channels Orka can play.")
+                        onResult("That playlist has no channels Kroma can play.")
                         return@launch
                     }
                     updated = candidate
@@ -751,9 +751,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (updateJob?.isActive == true) return
         if (!updater.canInstall()) {
             updateStatus = if (updater.openInstallPermission()) {
-                "First, allow Orka to install updates: turn Orka on in the screen that opened, press Back, then choose Install again."
+                "First, allow Kroma to install updates: turn Kroma on in the screen that opened, press Back, then choose Install again."
             } else {
-                "First, allow Orka to install updates: Settings → Apps (or Device Preferences) → Security & restrictions → Unknown sources → turn on Orka. Then choose Install again."
+                "First, allow Kroma to install updates: Settings → Apps (or Device Preferences) → Security & restrictions → Unknown sources → turn on Kroma. Then choose Install again."
             }
             return
         }

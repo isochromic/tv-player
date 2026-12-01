@@ -377,7 +377,7 @@ final class AppModel {
                 let g = guideLink.trimmingCharacters(in: trim)
                 updated.epgURL = g.isEmpty ? nil : XtreamClient.normalizeLink(g)
                 let result = try await xtream.fetchM3U(updated)
-                if result.data.channels.isEmpty { return "That playlist has no channels Orka can play." }
+                if result.data.channels.isEmpty { return "That playlist has no channels Kroma can play." }
                 cache.save(result.data, playlistId: old.id)
                 guideCache.remove(playlistId: old.id) // links may have changed; rebuild the guide
             } else {
@@ -423,7 +423,7 @@ final class AppModel {
         )
         do {
             let result = try await xtream.fetchM3U(playlist)
-            if result.data.channels.isEmpty { return "That playlist has no channels Orka can play." }
+            if result.data.channels.isEmpty { return "That playlist has no channels Kroma can play." }
             let saved = playlist
             cache.save(result.data, playlistId: saved.id)
             playlists.append(saved)

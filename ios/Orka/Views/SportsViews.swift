@@ -136,7 +136,7 @@ struct GameDetailView: View {
                     if model.matcher == nil {
                         HStack(spacing: 10) { ProgressView(); Text("Finding channels…").foregroundStyle(.secondary) }
                     } else if matches.isEmpty {
-                        Text("Orka couldn't find a channel carrying this game. Try searching your channels:")
+                        Text("Kroma couldn't find a channel carrying this game. Try searching your channels:")
                             .font(.subheadline).foregroundStyle(.secondary)
                         HStack {
                             searchButton(g.away.team.nickname)

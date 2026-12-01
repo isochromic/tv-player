@@ -169,7 +169,7 @@ struct SettingsView: View {
         } header: {
             Text("Library")
         } footer: {
-            Text("Orka only loads Live TV when it opens, so you get to your games fast. Movies and Series will sync only when you choose to.")
+            Text("Kroma only loads Live TV when it opens, so you get to your games fast. Movies and Series will sync only when you choose to.")
         }
     }
 
@@ -241,8 +241,8 @@ struct SettingsView: View {
                         .shadow(color: model.accent.opacity(0.5), radius: 12)
                 }
                 .frame(height: 112)
-                Text("Orka")
-                    .font(.largeTitle.bold())
+                Text("Kroma")
+                    .font(Brand.font(30, relativeTo: .largeTitle))
                 Text("Live TV, your guide and every game, in one place.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -344,7 +344,7 @@ struct AddPlaylistForm: View {
 
     private enum Kind: String, CaseIterable { case xtream = "Xtream login", m3u = "M3U link" }
 
-    /// Free, legal playlists for trying Orka out.
+    /// Free, legal playlists for trying Kroma out.
     private static let freeSources: [(name: String, link: String)] = [
         ("Free-TV", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
         ("iptv-org (US)", "https://iptv-org.github.io/iptv/countries/us.m3u"),
@@ -467,8 +467,8 @@ struct WelcomeView: View {
                     .scaledToFit()
                     .frame(width: 84, height: 95)
                     .padding(.top, 48)
-                Text("Welcome to Orka").font(.largeTitle.bold())
-                Text("Add your Xtream login or an M3U playlist link to start watching. Your channels load once, then Orka opens straight to your games.")
+                Text("Welcome to Kroma").font(Brand.font(22, relativeTo: .title)).multilineTextAlignment(.center)
+                Text("Add your Xtream login or an M3U playlist link to start watching. Your channels load once, then Kroma opens straight to your games.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

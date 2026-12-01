@@ -171,7 +171,7 @@ fun DimText(text: String, modifier: Modifier = Modifier, size: Int = 14) {
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null) {
     Column(Modifier.padding(bottom = 16.dp)) {
-        Text(title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+        Text(title, fontSize = 24.sp, fontFamily = KronaOne, color = AppColors.Text, maxLines = 1)
         if (subtitle != null) {
             Spacer(Modifier.height(4.dp))
             Text(subtitle, fontSize = 14.sp, color = AppColors.TextDim)

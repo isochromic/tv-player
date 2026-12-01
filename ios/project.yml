@@ -27,7 +27,9 @@ targets:
     info:
       path: Orka/Info.plist
       properties:
-        CFBundleDisplayName: Orka
+        CFBundleDisplayName: Kroma
+        UIAppFonts:
+          - KronaOne-Regular.ttf
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:

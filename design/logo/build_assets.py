@@ -1,11 +1,12 @@
-"""Renders the Orka logo assets (PNG) from mark.py. Needs python3 + node with playwright.
+"""Renders the Kroma logo assets (PNG) from mark.py. Needs python3 + node with playwright.
 Run from this folder, then copy into app/src/main/res (see CLAUDE.md)."""
 import os, mark, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__))
 INTER = os.path.normpath(os.path.join(HERE, "../../app/src/main/res/font/inter_bold.ttf"))
+KRONA = os.path.normpath(os.path.join(HERE, "../../app/src/main/res/font/krona_one.ttf"))
 BG = "#0B0B0F"
 def page(inner, w, h, bg):
-    return f'''<html><head><style>@font-face{{font-family:Inter;src:url("file://{INTER}");font-weight:700}}
+    return f'''<html><head><style>@font-face{{font-family:Inter;src:url("file://{INTER}");font-weight:700}}@font-face{{font-family:Krona;src:url("file://{KRONA}")}}
 html,body{{margin:0;background:{bg}}}svg{{display:block}}</style></head><body>{inner}</body></html>'''
 def render(name, inner, w, h, bg="transparent"):
     open(f"{name}.html","w").write(page(inner, w, h, bg))
@@ -24,7 +25,7 @@ def banner(w, h):
 <defs><radialGradient id="bg" cx="0.22" cy="0.5" r="0.7"><stop offset="0" stop-color="#0E3B3A"/><stop offset="1" stop-color="{BG}"/></radialGradient></defs>
 <rect width="640" height="360" fill="url(#bg)"/>
 <g transform="translate(97 62) scale(0.58) translate(-120 -50)">{mark.mark_svg("c")}</g>
-<text x="299" y="214" font-family="Inter" font-weight="700" font-size="104" fill="#F2F2F5" letter-spacing="-2">Orka</text>
+<text x="300" y="205" font-family="Krona" font-size="70" fill="#F2F2F5">Kroma</text>
 </svg>'''
 render("banner_xhdpi", banner(640, 360), 640, 360, BG)
 render("banner_xxhdpi", banner(960, 540), 960, 540, BG)
@@ -33,7 +34,7 @@ render("preview", f'''<svg xmlns="http://www.w3.org/2000/svg" width="720" height
 <rect x="30" y="30" width="200" height="200" rx="44" fill="#14141B"/><g transform="translate(130 130) scale(0.36) translate(-285 -229)">{mark.mark_svg("d")}</g>
 <circle cx="330" cy="130" r="80" fill="#14141B"/><g transform="translate(330 130) scale(0.3) translate(-285 -229)">{mark.mark_svg("e")}</g>
 <g transform="translate(470 80) scale(0.18) translate(-120 -50)">{mark.mark_svg("f")}</g>
-<text x="540" y="140" font-family="Inter" font-weight="700" font-size="44" fill="#F2F2F5">Orka</text></svg>''', 720, 260, BG)
+<text x="540" y="142" font-family="Krona" font-size="30" fill="#F2F2F5">Kroma</text></svg>''', 720, 260, BG)
 
 # 4) iOS app icon: 1024x1024, opaque (the App Store rejects transparency), corners are masked by iOS
 render("ios_icon", f'''<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">

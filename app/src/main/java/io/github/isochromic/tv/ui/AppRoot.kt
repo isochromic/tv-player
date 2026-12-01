@@ -104,7 +104,7 @@ private fun MainScreen(vm: AppViewModel) {
     val contentFocus = remember { FocusRequester() }
     val menuFocus = remember { FocusRequester() }
     var sidebarOpen by remember { mutableStateOf(true) }
-    // Back with nothing else to close opens the side menu; Back again from the menu leaves Orka
+    // Back with nothing else to close opens the side menu; Back again from the menu leaves Kroma
     // (this handler is off while the menu has focus, so Android closes the app as usual).
     // Registered before the screens below, so their own Back steps (guide groups, game details,
     // the player...) come first.
@@ -188,11 +188,11 @@ private fun Sidebar(
             .padding(horizontal = 10.dp, vertical = 32.dp)
     ) {
         Row(Modifier.height(48.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.orka_mark), contentDescription = "Orka", modifier = Modifier.size(width = 30.dp, height = 34.dp))
+            Image(painterResource(R.drawable.orka_mark), contentDescription = "Kroma", modifier = Modifier.size(width = 30.dp, height = 34.dp))
             if (open) {
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Orka", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AppColors.Text, maxLines = 1)
+                    Text("Kroma", fontSize = 18.sp, fontFamily = KronaOne, color = AppColors.Text, maxLines = 1)
                     Text(vm.active?.name ?: "", fontSize = 12.sp, color = AppColors.TextDim, maxLines = 1)
                 }
             }

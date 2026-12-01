@@ -22,13 +22,17 @@ val Inter = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
+/** Krona One, the Kroma brand font: the name in the menu and screen titles only (one weight,
+ *  wide letters, so body text stays in Inter). SIL Open Font License, see FONT-LICENSE-KronaOne.txt. */
+val KronaOne = FontFamily(Font(R.font.krona_one, FontWeight.Normal))
+
 /** [highlight] is the small secondary accent (progress bars, "Now" labels). */
 class AccentPreset(val name: String, val color: Color, val highlight: Color = lerp(color, Color.White, 0.4f))
 
 val OrkaLime = Color(0xFFC9FF3F)
 
 val AccentPresets = listOf(
-    AccentPreset("Orka teal", Color(0xFF1FE3CC), highlight = OrkaLime), // the brand default
+    AccentPreset("Kroma teal", Color(0xFF1FE3CC), highlight = OrkaLime), // the brand default
     AccentPreset("Lime", OrkaLime),
     AccentPreset("Sky", Color(0xFF5AC8FA)),
     AccentPreset("Mint", Color(0xFF4CD9A0)),
@@ -50,7 +54,7 @@ object AppColors {
     val Accent: Color get() = accentState.value
     private val accentState = mutableStateOf(AccentPresets.first().color)
 
-    /** Secondary accent that goes with [Accent]: lime with the Orka teal. */
+    /** Secondary accent that goes with [Accent]: lime with the Kroma teal. */
     val Highlight: Color get() = highlightState.value
     private val highlightState = mutableStateOf(AccentPresets.first().highlight)
 

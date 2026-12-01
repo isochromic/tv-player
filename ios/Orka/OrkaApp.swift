@@ -4,6 +4,10 @@ import SwiftUI
 struct OrkaApp: App {
     @State private var model = AppModel()
 
+    init() {
+        Brand.styleNavigationTitles()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

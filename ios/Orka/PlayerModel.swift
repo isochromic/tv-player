@@ -128,7 +128,7 @@ final class PlayerModel {
 
     // MARK: Audio session and lock screen
 
-    /// Claimed only when something starts playing, so opening Orka never stops other apps' audio.
+    /// Claimed only when something starts playing, so opening Kroma never stops other apps' audio.
     private func activateAudio() {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback)
@@ -170,7 +170,7 @@ final class PlayerModel {
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: c.name,
-            MPMediaItemPropertyArtist: "Orka",
+            MPMediaItemPropertyArtist: "Kroma",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : 1.0,
         ]

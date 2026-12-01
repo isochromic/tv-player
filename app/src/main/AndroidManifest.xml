@@ -10,7 +10,7 @@
 
     <application
         android:allowBackup="true"
-        android:banner="@drawable/banner_orka"
+        android:banner="@drawable/banner_kroma"
         android:icon="@mipmap/ic_orka"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -27,14 +27,14 @@
 
         <!--
             The home-screen entry. It's an alias (not MainActivity itself) so TV launchers that
-            cache icons, like Google TV on the onn, see a new entry and load the Orka icon/banner
-            fresh. Keep this name from now on; renaming it would move Orka in the apps row again.
+            cache icons, like Google TV on the onn, see a new entry and load the app icon/banner
+            fresh. Keep this name from now on; renaming it would move the app in the apps row again.
         -->
         <activity-alias
             android:name=".OrkaLauncher"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:banner="@drawable/banner_orka"
+            android:banner="@drawable/banner_kroma"
             android:icon="@mipmap/ic_orka"
             android:label="@string/app_name">
             <intent-filter>
