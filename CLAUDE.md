@@ -107,9 +107,18 @@ The brand (logo, name, version) lives in Settings > About, not on Home.
 Back out of the player = mini player bar above the tab bar. Long lists use light `listPanel`
 instead of glass for smoothness; glass is for cards, controls and the mini player.
 
-**Not done yet / next:** TestFlight automation (needs the owner's Apple Developer account; add
-signing + `fastlane`/`xcodebuild archive` workflow), Inter font (iOS uses the system font),
-Movies/Series, program search, widgets.
+**TestFlight:** App Store Connect app "Kroma: IPTV & Xtream Player" (bundle `io.github.isochromic.tv`,
+SKU `kroma-ios`; the plain name "Kroma" was taken; the home-screen name is still "Kroma"). Team ID
+`QWV5JCH6AS` is in `project.yml` (`DEVELOPMENT_TEAM`, automatic signing). `.github/workflows/testflight.yml`
+runs on every `ios/**` push to main (and manually): XcodeGen → `xcodebuild archive` → `-exportArchive`
+with `destination=upload`, Apple-managed (cloud) signing through an App Store Connect API key — no
+certificate files anywhere. Secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the .p8 text; the owner
+keeps the file). Build number = that workflow's run number, version = `MARKETING_VERSION` ("0.1").
+`ITSAppUsesNonExemptEncryption: false` avoids the export-compliance question on each build.
+If the name ever goes to the public App Store: "Xtream" in the title is a review risk (Xtream Codes
+was shut down for piracy) — move it to keywords.
+
+**Not done yet / next:** Inter font (iOS uses the system font), Movies/Series, program search, widgets.
 
 ## Playlist types: Xtream and M3U (both apps)
 

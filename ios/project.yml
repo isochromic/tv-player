@@ -46,6 +46,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.isochromic.tv
+        # The owner's Apple Developer team, so Xcode signs with it without picking it each time.
+        DEVELOPMENT_TEAM: QWV5JCH6AS
+        CODE_SIGN_STYLE: Automatic
         PRODUCT_NAME: Orka
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

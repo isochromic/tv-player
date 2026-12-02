@@ -8,6 +8,7 @@ on:
       - 'ios/**'
       - 'design/**'
       - '.github/workflows/ios.yml'
+      - '.github/workflows/testflight.yml'
       - '.github/workflows/screenshots.yml'
       - '.github/scripts/**'
   workflow_dispatch:
