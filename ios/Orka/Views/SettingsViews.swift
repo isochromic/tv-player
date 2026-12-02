@@ -234,10 +234,10 @@ struct SettingsView: View {
                     Circle()
                         .fill(RadialGradient(colors: [model.highlight.opacity(0.18), .clear], center: .bottomLeading, startRadius: 2, endRadius: 60))
                         .frame(width: 140, height: 140)
-                    Image("orka_mark")
+                    Image("kroma_mark")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 72, height: 81)
+                        .frame(width: 84, height: 84)
                         .shadow(color: model.accent.opacity(0.5), radius: 12)
                 }
                 .frame(height: 112)
@@ -462,10 +462,10 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                Image("orka_mark")
+                Image("kroma_mark")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 84, height: 95)
+                    .frame(width: 96, height: 96)
                     .padding(.top, 48)
                 Text("Welcome to Kroma").font(Brand.font(22, relativeTo: .title)).multilineTextAlignment(.center)
                 Text("Add your Xtream login or an M3U playlist link to start watching. Your channels load once, then Kroma opens straight to your games.")

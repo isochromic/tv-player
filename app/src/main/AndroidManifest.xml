@@ -11,7 +11,7 @@
     <application
         android:allowBackup="true"
         android:banner="@drawable/banner_kroma"
-        android:icon="@mipmap/ic_orka"
+        android:icon="@mipmap/ic_kroma"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.TvApp"
@@ -35,7 +35,7 @@
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:banner="@drawable/banner_kroma"
-            android:icon="@mipmap/ic_orka"
+            android:icon="@mipmap/ic_kroma"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

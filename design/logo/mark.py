@@ -1,37 +1,45 @@
-import math, sys
+"""The Kroma mark: a teal bar and a lime triangle (a K that doubles as a previous-track symbol)
+on a dark circle with gradient depth. Everything is drawn in a 512x512 box centred on 256,256."""
 
 TEAL_HI, TEAL_LO = "#1FF2D8", "#00A39A"
 LIME, LIME_DEEP = "#C9FF3F", "#8FE02B"
+EDGE = "#0D0F13"   # colour at the circle's rim; also fills square icon backgrounds
 
-BODY = ("M150,396 Q138,396 138,380 L138,176 C138,160 142,146 156,130 "
-        "C176,104 200,80 226,60 C232,90 244,124 270,150 L408,236 Q432,256 408,276 "
-        "C330,322 252,372 176,398 Z")
-
-def ribbon(x0, x1, y0, amp, lam, phase, th, step=8):
-    top, bot = [], []
-    x = x0
-    while x <= x1 + 0.1:
-        y = y0 + amp * math.sin(2 * math.pi * (x - x0) / lam + phase)
-        top.append((x, y - th / 2)); bot.append((x, y + th / 2)); x += step
-    pts = top + bot[::-1]
-    return "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + " Z"
-
-def mark_svg(uid="m"):
-    waves = "".join(
-        f'<path d="{ribbon(100, 450, y0, 15, 150, ph, 11)}" fill="url(#{uid}w)" opacity="{op}"/>'
-        for y0, ph, op in [(296, 0.0, 1.0), (334, 1.3, 0.8), (372, 2.6, 0.6)])
+def defs(u):
     return f'''<defs>
-  <linearGradient id="{uid}b" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="{TEAL_HI}"/><stop offset="1" stop-color="{TEAL_LO}"/></linearGradient>
-  <radialGradient id="{uid}g" cx="0.02" cy="1.0" r="0.55"><stop offset="0" stop-color="{LIME}" stop-opacity="0.55"/><stop offset="1" stop-color="{LIME}" stop-opacity="0"/></radialGradient>
-  <linearGradient id="{uid}w" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="{LIME}"/><stop offset="1" stop-color="{LIME_DEEP}" stop-opacity="0.55"/></linearGradient>
-  <clipPath id="{uid}c"><path d="{BODY}"/></clipPath>
-</defs>
-<path d="{BODY}" fill="url(#{uid}b)"/>
-<g clip-path="url(#{uid}c)">
-  <rect x="100" y="40" width="360" height="380" fill="url(#{uid}g)"/>
-  {waves}
-</g>
-<path transform="translate(312 204) rotate(24)" d="M0,0 C18,-15 44,-12 60,3 C44,17 18,17 0,0 Z" fill="#F4FFC7" opacity="0.95"/>'''
+<linearGradient id="{u}t" gradientUnits="userSpaceOnUse" x1="150" y1="140" x2="190" y2="380"><stop offset="0" stop-color="{TEAL_HI}"/><stop offset="1" stop-color="{TEAL_LO}"/></linearGradient>
+<linearGradient id="{u}l" gradientUnits="userSpaceOnUse" x1="250" y1="380" x2="380" y2="140"><stop offset="0" stop-color="{LIME_DEEP}"/><stop offset="1" stop-color="{LIME}"/></linearGradient>
+<radialGradient id="{u}d" gradientUnits="userSpaceOnUse" cx="170" cy="130" r="420"><stop offset="0" stop-color="#2E3A40"/><stop offset="0.45" stop-color="#1A2027"/><stop offset="1" stop-color="{EDGE}"/></radialGradient>
+<radialGradient id="{u}a" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="190"><stop offset="0" stop-color="{TEAL_HI}" stop-opacity="0.22"/><stop offset="1" stop-color="{TEAL_HI}" stop-opacity="0"/></radialGradient>
+<radialGradient id="{u}k" gradientUnits="userSpaceOnUse" cx="120" cy="430" r="230"><stop offset="0" stop-color="{LIME}" stop-opacity="0.16"/><stop offset="1" stop-color="{LIME}" stop-opacity="0"/></radialGradient>
+<linearGradient id="{u}r" gradientUnits="userSpaceOnUse" x1="120" y1="20" x2="390" y2="490"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.38"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.04"/><stop offset="1" stop-color="{TEAL_HI}" stop-opacity="0.22"/></linearGradient>
+<filter id="{u}s" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.45"/></filter>
+</defs>'''
+
+def glyph(u):
+    """Bar + triangle, optically centred (the triangle is heavier, so the pair sits a touch left)."""
+    return f'''<g filter="url(#{u}s)" transform="translate(-6 0)">
+<line x1="164" y1="140" x2="164" y2="372" stroke="url(#{u}t)" stroke-width="54" stroke-linecap="round"/>
+<polygon points="248,256 370,150 370,362" fill="url(#{u}l)" stroke="url(#{u}l)" stroke-width="40" stroke-linejoin="round"/>
+</g>'''
+
+def surface(u, square=False):
+    """The dark gradient with depth: lit top-left, darker rim, teal glow behind the glyph, lime warmth low left."""
+    shape = '<rect width="512" height="512"' if square else '<circle cx="256" cy="256" r="240"'
+    rim = '' if square else f'<circle cx="256" cy="256" r="238.5" fill="none" stroke="url(#{u}r)" stroke-width="3"/>'
+    return (f'{shape} fill="url(#{u}d)"/>{shape} fill="url(#{u}a)"/>{shape} fill="url(#{u}k)"/>{rim}')
+
+def mark_svg(u="m"):
+    """Full badge: circle + glyph (in-app logo, banner, previews)."""
+    return defs(u) + surface(u) + glyph(u)
+
+def glyph_svg(u="g"):
+    """Glyph only (adaptive icon foreground)."""
+    return defs(u) + glyph(u)
+
+def square_svg(u="q"):
+    """Full-bleed square (iOS app icon, adaptive icon background); the platform rounds the corners."""
+    return defs(u) + surface(u, square=True) + glyph(u)
 
 if __name__ == "__main__":
     open("mark.svg", "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">{mark_svg()}</svg>')

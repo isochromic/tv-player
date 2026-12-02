@@ -7,3 +7,5 @@ local.properties
 captures/
 .kotlin/
 /signing/
+__pycache__/
+design/logo/out/

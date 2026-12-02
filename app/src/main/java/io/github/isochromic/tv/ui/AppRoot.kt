@@ -188,7 +188,7 @@ private fun Sidebar(
             .padding(horizontal = 10.dp, vertical = 32.dp)
     ) {
         Row(Modifier.height(48.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.orka_mark), contentDescription = "Kroma", modifier = Modifier.size(width = 30.dp, height = 34.dp))
+            Image(painterResource(R.drawable.kroma_mark), contentDescription = "Kroma", modifier = Modifier.size(34.dp))
             if (open) {
                 Spacer(Modifier.width(12.dp))
                 Column {
