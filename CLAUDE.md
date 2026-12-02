@@ -189,7 +189,7 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   Drawn in `design/logo/mark.py`; `build_assets.py` renders PNGs into `./out`: `kroma_mark.png` (round
   badge → Android `drawable-nodpi` and iOS `kroma_mark.imageset`), adaptive icon layers
   `ic_kroma_background.png` + `ic_kroma_foreground.png` (`@mipmap/ic_kroma`; the badge circle exactly
-  fills the 288px launcher crop), `banner_kroma_xhdpi|xxhdpi.png` → `drawable-xhdpi|xxhdpi/banner_kroma.png`,
+  fills the 288px launcher crop), `banner_kroma_xhdpi|xxhdpi.png` → `drawable-xhdpi|xxhdpi/banner_kroma_k.png`,
   and `ios_icon.png` → `AppIcon.appiconset/icon.png` (full bleed, iOS rounds it). Resource names change
   with each logo so TV launchers that cache icons pick up the new ones. The accent pref key is versioned (`accent_color_v2`).
 - Fonts: Inter for all text (static TTFs in `res/font`, applied via `LocalTextStyle` in `Theme.kt`);

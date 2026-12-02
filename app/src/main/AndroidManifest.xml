@@ -10,7 +10,7 @@
 
     <application
         android:allowBackup="true"
-        android:banner="@drawable/banner_kroma"
+        android:banner="@drawable/banner_kroma_k"
         android:icon="@mipmap/ic_kroma"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -34,7 +34,7 @@
             android:name=".OrkaLauncher"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:banner="@drawable/banner_kroma"
+            android:banner="@drawable/banner_kroma_k"
             android:icon="@mipmap/ic_kroma"
             android:label="@string/app_name">
             <intent-filter>
