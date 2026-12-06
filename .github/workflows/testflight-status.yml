@@ -1,0 +1,34 @@
+name: TestFlight status
+
+# Lists the latest builds App Store Connect has for the iPhone app (version, build number,
+# processing state, TestFlight state), to see why a build isn't showing up. Run it from
+# Actions > TestFlight status > Run workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/testflight-status.yml'
+      - 'ios/scripts/testflight_status.py'
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the API key in a file
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$KEY"
+          if ! grep -q "BEGIN PRIVATE KEY" "$KEY"; then
+            printf '%s' "$ASC_KEY_P8" | tr -d ' \r\n' | base64 --decode > "$KEY" 2>/dev/null || true
+          fi
+          echo "KEY_PATH=$KEY" >> "$GITHUB_ENV"
+      - name: List builds
+        run: |
+          pip install --quiet pyjwt cryptography
+          python3 ios/scripts/testflight_status.py
