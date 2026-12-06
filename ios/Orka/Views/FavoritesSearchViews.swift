@@ -30,7 +30,7 @@ struct FavoritesView: View {
             .miniPlayerInset()
             .background(OrkaBackground())
             .navigationTitle("Favorites")
-            .navigationBarTitleDisplayMode(.large)
+            .largeNavigationTitle()
         }
     }
 }

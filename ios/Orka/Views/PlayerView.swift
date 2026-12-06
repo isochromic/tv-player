@@ -1,9 +1,14 @@
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import AVFoundation
 import AVKit
 import SwiftUI
 import OrkaCore
 
+#if canImport(UIKit)
 /// Plain video surface backed by an AVPlayerLayer (needed for picture in picture).
 final class PlayerLayerView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -32,6 +37,43 @@ struct PlayerSurface: UIViewRepresentable {
 
     func updateUIView(_ uiView: PlayerLayerView, context: Context) {}
 }
+#else
+/// Mac version of the video surface: an NSView whose backing layer is the AVPlayerLayer.
+final class PlayerLayerView: NSView {
+    let playerLayer = AVPlayerLayer()
+    var onWindow: ((AVPlayerLayer) -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func makeBackingLayer() -> CALayer { playerLayer }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onWindow?(playerLayer) }
+    }
+}
+
+struct PlayerSurface: NSViewRepresentable {
+    let player: AVPlayer
+    let onLayer: (AVPlayerLayer) -> Void
+
+    func makeNSView(context: Context) -> PlayerLayerView {
+        let view = PlayerLayerView()
+        view.playerLayer.backgroundColor = NSColor.black.cgColor
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = .resizeAspect
+        view.onWindow = onLayer
+        return view
+    }
+
+    func updateNSView(_ nsView: PlayerLayerView, context: Context) {}
+}
+#endif
 
 /// Full screen player. Tap for controls, swipe up or down to change channel.
 struct PlayerView: View {
@@ -88,7 +130,7 @@ struct PlayerView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .statusBarHidden(!showControls && !showInfo)
+        .hidesStatusBar(!showControls && !showInfo)
         .preferredColorScheme(.dark)
         .task { poke() }
         .onChange(of: player.current?.id) {

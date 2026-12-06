@@ -1,6 +1,6 @@
 name: iOS build and tests
 
-# Checks that the iPhone app compiles and that Orka's logic tests pass.
+# Checks that the iPhone and Mac apps compile and that Orka's logic tests pass.
 # It does not publish anything; the Android release workflow is separate.
 on:
   push:
@@ -46,6 +46,18 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             | tee build.log | tail -n 25
+
+      - name: Build the Mac app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Orka.xcodeproj \
+            -scheme KromaMac \
+            -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee -a build.log | tail -n 25
 
       - name: Show compile errors
         if: failure()

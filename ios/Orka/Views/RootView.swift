@@ -18,10 +18,10 @@ struct RootView: View {
                     Tab("Favorites", systemImage: "star.fill", value: AppTab.favorites) { FavoritesView() }
                     Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
                 }
-                .tabBarMinimizeBehavior(.onScrollDown)
+                .minimizesTabBarOnScroll()
             }
         }
-        .fullScreenCover(isPresented: $model.showPlayer) { PlayerView() }
+        .playerPresentation(isPresented: $model.showPlayer) { PlayerView() }
         .sheet(isPresented: $model.showSettings) { SettingsView() }
         .task {
             #if DEBUG

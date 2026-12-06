@@ -122,17 +122,21 @@ final class PlayerModel {
         isPaused = false
         retries = 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        // Hand the audio back so music or podcasts can resume.
+        // Hand the audio back so music or podcasts can resume. (The Mac has no audio session.)
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 
     // MARK: Audio session and lock screen
 
     /// Claimed only when something starts playing, so opening Kroma never stops other apps' audio.
     private func activateAudio() {
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback)
         try? session.setActive(true)
+        #endif
         setUpRemoteCommands()
     }
 
@@ -188,7 +192,9 @@ final class PlayerModel {
             return
         }
         let controller = AVPictureInPictureController(playerLayer: layer)
+        #if os(iOS)
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
+        #endif
         if pipDelegate == nil { pipDelegate = PiPDelegate(model: self) }
         controller?.delegate = pipDelegate
         pip = controller

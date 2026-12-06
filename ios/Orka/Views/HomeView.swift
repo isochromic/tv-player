@@ -32,9 +32,9 @@ struct HomeView: View {
             .background(OrkaBackground())
             .refreshable { await model.refreshSports() }
             .navigationTitle("Home")
-            .navigationBarTitleDisplayMode(.large)
+            .largeNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .trailingBar) {
                     Button {
                         model.showSettings = true
                     } label: {

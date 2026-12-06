@@ -39,10 +39,10 @@ struct SportsView: View {
             .miniPlayerInset()
             .background(OrkaBackground())
             .navigationTitle("Sports")
-            .navigationBarTitleDisplayMode(.large)
+            .largeNavigationTitle()
             .refreshable { await model.refreshSports() }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .trailingBar) {
                     Button {
                         model.setShowScores(!model.showScores)
                     } label: {
@@ -156,7 +156,7 @@ struct GameDetailView: View {
         .miniPlayerInset()
         .background(OrkaBackground())
         .navigationTitle(g.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .refreshable { await model.refreshSports() }
     }
 
