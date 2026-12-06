@@ -20,6 +20,9 @@ jobs:
     # (for example before macOS is added to the app in App Store Connect) never blocks the iPhone build.
     strategy:
       fail-fast: false
+      # One at a time: run together, both jobs ask Apple for a signing certificate at the same
+      # moment and one is refused ("You already have a current Development certificate").
+      max-parallel: 1
       matrix:
         include:
           - app: iPhone
