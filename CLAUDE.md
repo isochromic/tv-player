@@ -113,7 +113,10 @@ SKU `kroma-ios`; the plain name "Kroma" was taken; the home-screen name is still
 runs on every `ios/**` push to main (and manually): XcodeGen → `xcodebuild archive` → `-exportArchive`
 with `destination=upload`, Apple-managed (cloud) signing through an App Store Connect API key — no
 certificate files anywhere. Secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the .p8 text; the owner
-keeps the file). Build number = that workflow's run number, version = `MARKETING_VERSION` ("1.0"; it was briefly "0.1", which TestFlight lists below the first build, 1.0 (1), so it looked missing — never lower it). `TestFlight status` workflow (manual) lists the builds App Store Connect has.
+keeps the file). Build number = that workflow's run number, version = `MARKETING_VERSION` ("1.0"; it was briefly "0.1", which TestFlight lists below the first build, 1.0 (1), so it looked missing — never lower it). Signing: the archive step never signs with a development certificate (iPhone archive is unsigned,
+Mac is ad-hoc "-" so sandbox entitlements stay); only `-exportArchive` signs, via cloud signing. Signing
+the archive made Xcode create a new Apple Development certificate every run (runners are wiped) until
+Apple's limit stopped uploads (Dec 2026). Uploads run one at a time (`max-parallel: 1`). `TestFlight status` workflow (manual) lists the builds App Store Connect has.
 `ITSAppUsesNonExemptEncryption: false` avoids the export-compliance question on each build.
 First successful upload: build 5 (Dec 2026). The API key must be a **Team key with the Admin role**
 (App Manager fails with "Cloud signing permission error"); the workflow checks `ASC_KEY_P8` is real .p8
