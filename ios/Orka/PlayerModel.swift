@@ -4,6 +4,11 @@ import Combine
 import MediaPlayer
 import Observation
 import OrkaCore
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 
 /// Owns the one AVPlayer: queue, channel up/down, reconnecting, picture in picture,
 /// lock screen controls. It keeps playing when the full screen player is closed, so the
@@ -29,8 +34,14 @@ final class PlayerModel {
     @ObservationIgnored var onRestoreFromPictureInPicture: (@MainActor () -> Void)?
     private(set) var isPictureInPictureActive = false
     @ObservationIgnored private var pipDelegate: PiPDelegate?
-    @ObservationIgnored private var pendingLayer: AVPlayerLayer?
+    /// Video surfaces that asked for picture in picture while it was showing (newest last).
+    @ObservationIgnored private var pendingLayers: [WeakLayer] = []
     @ObservationIgnored fileprivate var restoringFromPiP = false
+    /// iOS waits for this before it shrinks the PiP window back into the app: it is called
+    /// once the full screen player's video surface is really on screen again.
+    @ObservationIgnored private var restoreCompletion: ((Bool) -> Void)?
+    @ObservationIgnored private var restoreFallback: Task<Void, Never>?
+    @ObservationIgnored private var restoreCheck: Task<Void, Never>?
 
     @ObservationIgnored private var pip: AVPictureInPictureController?
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
@@ -51,6 +62,15 @@ final class PlayerModel {
             .receive(on: RunLoop.main)
             .sink { [weak self] value in
                 Task { @MainActor in self?.timeControlChanged(value) }
+            }
+            .store(in: &cancellables)
+        // Keeps our paused state in step when something else pauses or resumes the player:
+        // the PiP window's own play/pause button, a phone call, AirPods taken out.
+        NotificationCenter.default.publisher(for: AVPlayer.rateDidChangeNotification, object: avPlayer)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] note in
+                let reason = note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason
+                Task { @MainActor in self?.rateChanged(reason: reason) }
             }
             .store(in: &cancellables)
     }
@@ -102,15 +122,48 @@ final class PlayerModel {
             stallTask?.cancel()
             avPlayer.pause()
         } else {
+            jumpToLiveIfBehind()
             avPlayer.play()
         }
         updateNowPlaying()
+    }
+
+    /// After a long pause the spot we stopped at may have dropped out of the live stream's
+    /// window; playing from there fails, so jump to "live" instead.
+    private func jumpToLiveIfBehind() {
+        guard let item = avPlayer.currentItem,
+              let range = item.seekableTimeRanges.last?.timeRangeValue,
+              range.duration.seconds > 1 else { return }
+        let now = avPlayer.currentTime().seconds
+        if !now.isFinite || now < range.start.seconds + 1 {
+            avPlayer.seek(to: range.end)
+        }
+    }
+
+    private func rateChanged(reason: AVPlayer.RateDidChangeReason?) {
+        guard current != nil, !failed, !retryPending,
+              let item = avPlayer.currentItem, item.status != .failed, item.error == nil else { return }
+        let playing = avPlayer.rate != 0
+        switch reason {
+        case .setRateCalled?, .audioSessionInterrupted?:
+            // Ignore the moment iOS hands the video back from PiP: we resume it ourselves.
+            if restoringFromPiP || restoreCheck != nil && !playing { return }
+            if playing == isPaused {
+                isPaused = !playing
+                if isPaused { stallTask?.cancel() }
+                updateNowPlaying()
+            }
+        default:
+            break
+        }
     }
 
     func stop() {
         zapTask?.cancel()
         cancelRetry()
         stallTask?.cancel()
+        restoreCheck?.cancel()
+        restoreCheck = nil
         itemCancellable = nil
         endCancellable = nil
         avPlayer.pause()
@@ -188,9 +241,20 @@ final class PlayerModel {
         guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
         // Replacing the controller while PiP is showing would close the PiP window; wait for it to end.
         if pip?.isPictureInPictureActive == true {
-            pendingLayer = layer
+            pendingLayers.removeAll { $0.layer == nil || $0.layer === layer }
+            pendingLayers.append(WeakLayer(layer: layer))
+            // Coming back from PiP: the full screen player is on screen now, so let iOS finish
+            // shrinking the PiP window into it (after the cover has slid in).
+            if restoreCompletion != nil {
+                restoreFallback?.cancel()
+                restoreFallback = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    self?.finishRestore()
+                }
+            }
             return
         }
+        if pip?.playerLayer === layer { return }
         let controller = AVPictureInPictureController(playerLayer: layer)
         #if os(iOS)
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
@@ -246,15 +310,95 @@ final class PlayerModel {
         onPictureInPictureStarted?()
     }
 
+    /// The PiP window's "back to app" button. Reopens the full screen player and tells iOS
+    /// it's done only once its video surface is on screen (or after a second at most).
+    fileprivate func restoreUserInterface(completion: @escaping (Bool) -> Void) {
+        restoringFromPiP = true
+        restoreCompletion?(true)
+        restoreCompletion = completion
+        onRestoreFromPictureInPicture?()
+        restoreFallback?.cancel()
+        restoreFallback = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            self?.finishRestore()
+        }
+    }
+
+    private func finishRestore() {
+        restoreFallback?.cancel()
+        restoreFallback = nil
+        let completion = restoreCompletion
+        restoreCompletion = nil
+        completion?(true)
+    }
+
     fileprivate func pictureInPictureDidStop() {
         isPictureInPictureActive = false
-        if let layer = pendingLayer {
-            pendingLayer = nil
+        finishRestore()
+        // Hand PiP to the surface that is on screen now. (One that asked during PiP may be gone:
+        // the mini player disappears when the full screen player comes back.)
+        let layers = pendingLayers.compactMap(\.layer)
+        pendingLayers = []
+        if let layer = layers.last(where: Self.isOnScreen) ?? layers.last {
             attach(layer: layer)
         }
         // Closing the PiP window (rather than going back to the app) stops the stream.
-        if !restoringFromPiP { stop() }
-        restoringFromPiP = false
+        if restoringFromPiP {
+            restoringFromPiP = false
+            resumeAfterPictureInPicture()
+        } else {
+            stop()
+        }
+    }
+
+    /// Back from PiP: keep the stream going, and if it doesn't get going again within a few
+    /// seconds, open it afresh straight away rather than wait for the 15 second stall check.
+    private func resumeAfterPictureInPicture() {
+        guard current != nil, !failed else { return }
+        if !isPaused {
+            jumpToLiveIfBehind()
+            avPlayer.play()
+        }
+        restoreCheck?.cancel()
+        restoreCheck = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self else { return }
+            self.restoreCheck = nil
+            guard self.current != nil, !self.isPaused, !self.failed, !self.retryPending else { return }
+            let item = self.avPlayer.currentItem
+            if item == nil || item?.status == .failed || self.avPlayer.timeControlStatus != .playing
+                || !self.isAdvancing() {
+                self.reconnectNow()
+            }
+        }
+        lastCheckedTime = avPlayer.currentTime().seconds
+    }
+
+    @ObservationIgnored private var lastCheckedTime: Double = .nan
+
+    /// True if playback moved forward since the PiP window closed (a frozen picture doesn't).
+    private func isAdvancing() -> Bool {
+        let now = avPlayer.currentTime().seconds
+        defer { lastCheckedTime = now }
+        guard now.isFinite, lastCheckedTime.isFinite else { return true }
+        return now > lastCheckedTime + 0.5
+    }
+
+    /// Opens the stream again at once, keeping the usual retry count and backoff for later failures.
+    private func reconnectNow() {
+        cancelRetry()
+        stallTask?.cancel()
+        retries += 1
+        status = "Reconnecting…"
+        reload()
+    }
+
+    private static func isOnScreen(_ layer: AVPlayerLayer) -> Bool {
+        #if canImport(UIKit)
+        return (layer.delegate as? UIView)?.window != nil
+        #else
+        return (layer.delegate as? NSView)?.window != nil
+        #endif
     }
 
     // MARK: Loading and reconnecting
@@ -391,9 +535,16 @@ private final class PiPDelegate: NSObject, AVPictureInPictureControllerDelegate 
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
     ) {
         Task { @MainActor [weak model] in
-            model?.restoringFromPiP = true
-            model?.onRestoreFromPictureInPicture?()
-            completionHandler(true)
+            guard let model else {
+                completionHandler(false)
+                return
+            }
+            model.restoreUserInterface(completion: completionHandler)
         }
     }
+}
+
+/// Holds a video surface without keeping it alive after its view is gone.
+private struct WeakLayer {
+    weak var layer: AVPlayerLayer?
 }
