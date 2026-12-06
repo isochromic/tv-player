@@ -115,6 +115,11 @@ with `destination=upload`, Apple-managed (cloud) signing through an App Store Co
 certificate files anywhere. Secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the .p8 text; the owner
 keeps the file). Build number = that workflow's run number, version = `MARKETING_VERSION` ("0.1").
 `ITSAppUsesNonExemptEncryption: false` avoids the export-compliance question on each build.
+First successful upload: build 5 (Dec 2026). The API key must be a **Team key with the Admin role**
+(App Manager fails with "Cloud signing permission error"); the workflow checks `ASC_KEY_P8` is real .p8
+text (or base64 of it). Apple warns that from **April 2027** uploads need the iOS 27 SDK (Xcode 27): when
+GitHub's macos runner has a release Xcode 27, change the "Use the newest Xcode 26" steps (ios.yml,
+testflight.yml, screenshots.yml) to pick it (avoid beta Xcodes: they can't upload).
 If the name ever goes to the public App Store: "Xtream" in the title is a review risk (Xtream Codes
 was shut down for piracy) — move it to keywords.
 
