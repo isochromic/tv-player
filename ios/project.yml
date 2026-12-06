@@ -75,6 +75,8 @@ targets:
       properties:
         CFBundleDisplayName: Kroma
         CFBundleName: Kroma
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         # Mac apps load bundled fonts from this folder (inside Contents/Resources).
         ATSApplicationFontsPath: "."
         LSApplicationCategoryType: public.app-category.entertainment
