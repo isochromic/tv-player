@@ -48,8 +48,17 @@ jobs:
       - name: Put the API key where Xcode looks for it
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
-          echo "KEY_PATH=$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+          KEY="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          # Accept the .p8 text as pasted (Windows line endings removed) or base64 of the file.
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$KEY"
+          if ! grep -q "BEGIN PRIVATE KEY" "$KEY"; then
+            printf '%s' "$ASC_KEY_P8" | tr -d ' \r\n' | base64 --decode > "$KEY" 2>/dev/null || true
+          fi
+          if ! grep -q "BEGIN PRIVATE KEY" "$KEY" || ! grep -q "END PRIVATE KEY" "$KEY"; then
+            echo "::error::ASC_KEY_P8 is not the .p8 file's text (it should start with -----BEGIN PRIVATE KEY----- and end with -----END PRIVATE KEY-----). Copy the file again and update the secret."
+            exit 1
+          fi
+          echo "KEY_PATH=$KEY" >> "$GITHUB_ENV"
 
       - name: Build the app (archive)
         working-directory: ios
