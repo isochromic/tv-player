@@ -1,4 +1,4 @@
-"""The Kroma mark: a teal bar and a lime triangle (a K that doubles as a previous-track symbol)
+"""The Kroma mark: a teal bar and a lime triangle with a teal gradient leak (a K that doubles as a previous-track symbol)
 on a dark circle with gradient depth. Everything is drawn in a 512x512 box centred on 256,256."""
 
 TEAL_HI, TEAL_LO = "#1FF2D8", "#00A39A"
@@ -13,14 +13,19 @@ def defs(u):
 <radialGradient id="{u}a" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="190"><stop offset="0" stop-color="{TEAL_HI}" stop-opacity="0.22"/><stop offset="1" stop-color="{TEAL_HI}" stop-opacity="0"/></radialGradient>
 <radialGradient id="{u}k" gradientUnits="userSpaceOnUse" cx="120" cy="430" r="230"><stop offset="0" stop-color="{LIME}" stop-opacity="0.16"/><stop offset="1" stop-color="{LIME}" stop-opacity="0"/></radialGradient>
 <linearGradient id="{u}r" gradientUnits="userSpaceOnUse" x1="120" y1="20" x2="390" y2="490"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.38"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.04"/><stop offset="1" stop-color="{TEAL_HI}" stop-opacity="0.22"/></linearGradient>
+<linearGradient id="{u}x" gradientUnits="userSpaceOnUse" x1="250" y1="130" x2="380" y2="382"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0.45"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+<mask id="{u}xm" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="url(#{u}x)"/></mask>
 <filter id="{u}s" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.45"/></filter>
 </defs>'''
 
 def glyph(u):
-    """Bar + triangle, optically centred (the triangle is heavier, so the pair sits a touch left)."""
+    """Bar + triangle, optically centred (the triangle is heavier, so the pair sits a touch left).
+    The bar's rounded ends line up with the triangle's top and bottom points (y 130 and 382);
+    a teal overlay leaks into the triangle from its top and left point, fading toward the bottom right."""
     return f'''<g filter="url(#{u}s)" transform="translate(-6 0)">
-<line x1="164" y1="140" x2="164" y2="372" stroke="url(#{u}t)" stroke-width="54" stroke-linecap="round"/>
+<line x1="164" y1="157" x2="164" y2="355" stroke="url(#{u}t)" stroke-width="54" stroke-linecap="round"/>
 <polygon points="248,256 370,150 370,362" fill="url(#{u}l)" stroke="url(#{u}l)" stroke-width="40" stroke-linejoin="round"/>
+<polygon points="248,256 370,150 370,362" fill="{TEAL_HI}" stroke="{TEAL_HI}" stroke-width="40" stroke-linejoin="round" mask="url(#{u}xm)"/>
 </g>'''
 
 def surface(u, square=False):

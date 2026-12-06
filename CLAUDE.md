@@ -200,10 +200,12 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   #C9FF3F: guide progress bar, "Now" label, Now playing icon). Logo (owner's pick, "option B"): a teal
   bar and a lime triangle with a gap between them (a K that doubles as a previous-track symbol) on a
   dark circle with gradient depth (lit top-left, darker rim, thin rim sheen, teal glow behind the glyph).
+  Dec 2026 tweak (owner's pick, "option E"): the bar's rounded ends line up with the triangle's top and
+  bottom points, and a masked teal overlay leaks into the triangle from its top and left point.
   Drawn in `design/logo/mark.py`; `build_assets.py` renders PNGs into `./out`: `kroma_mark.png` (round
   badge → Android `drawable-nodpi` and iOS `kroma_mark.imageset`), adaptive icon layers
-  `ic_kroma_background.png` + `ic_kroma_foreground.png` (`@mipmap/ic_kroma`; the badge circle exactly
-  fills the 288px launcher crop), `banner_kroma_xhdpi|xxhdpi.png` → `drawable-xhdpi|xxhdpi/banner_kroma_k.png`,
+  `ic_kroma_background.png` + `ic_kroma_foreground.png` → `drawable-nodpi/ic_kroma_e_background|foreground.png` (`@mipmap/ic_kroma_e`; the badge circle exactly
+  fills the 288px launcher crop), `banner_kroma_xhdpi|xxhdpi.png` → `drawable-xhdpi|xxhdpi/banner_kroma_e.png`,
   and `ios_icon.png` → `AppIcon.appiconset/icon.png` (full bleed, iOS rounds it). Resource names change
   with each logo so TV launchers that cache icons pick up the new ones. The accent pref key is versioned (`accent_color_v2`).
 - Fonts: Inter for all text (static TTFs in `res/font`, applied via `LocalTextStyle` in `Theme.kt`);
