@@ -368,7 +368,13 @@ struct MiniPlayerBar: View {
 }
 
 extension View {
+    /// The mini player above the tab bar. On the Mac, what's playing shows in the sidebar instead.
+    @ViewBuilder
     func miniPlayerInset() -> some View {
+        #if os(macOS)
+        self
+        #else
         safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayerBar() }
+        #endif
     }
 }

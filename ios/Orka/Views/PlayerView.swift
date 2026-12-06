@@ -274,7 +274,7 @@ struct PlayerView: View {
 }
 
 /// Swipe up in the player: what's on, what's next, and details about the stream itself.
-private struct StreamInfoPanel: View {
+struct StreamInfoPanel: View {
     @Environment(AppModel.self) private var model
     let channel: Channel
     let onClose: () -> Void

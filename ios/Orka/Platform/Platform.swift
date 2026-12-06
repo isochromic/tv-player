@@ -89,16 +89,4 @@ extension View {
         self
         #endif
     }
-
-    /// The player: full screen cover on iPhone. On the Mac a large sheet for now; the real
-    /// Mac player window is part of the Mac UI work.
-    func playerPresentation<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
-        #if os(iOS)
-        fullScreenCover(isPresented: isPresented, content: content)
-        #else
-        sheet(isPresented: isPresented) {
-            content().frame(minWidth: 800, minHeight: 450)
-        }
-        #endif
-    }
 }
