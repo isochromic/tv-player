@@ -28,6 +28,8 @@ targets:
       path: Orka/Info.plist
       properties:
         CFBundleDisplayName: Kroma
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UIAppFonts:
           - KronaOne-Regular.ttf
         UILaunchScreen:
