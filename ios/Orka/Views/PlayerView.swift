@@ -285,8 +285,11 @@ struct StreamInfoPanel: View {
             let nn = model.nowNext(channel, at: context.date)
             let player = model.player
             VStack(alignment: .leading, spacing: 14) {
+                #if os(iOS)
+                // iPhone: a grab handle (swipe down or tap to close).
                 Capsule().fill(.white.opacity(0.35)).frame(width: 40, height: 5)
                     .frame(maxWidth: .infinity)
+                #endif
                 HStack(spacing: 12) {
                     ChannelLogo(channel: channel, width: 64, height: 44)
                     VStack(alignment: .leading, spacing: 2) {
@@ -297,6 +300,20 @@ struct StreamInfoPanel: View {
                     if model.isFavorite(channel) {
                         Image(systemName: "star.fill").foregroundStyle(Brand.star)
                     }
+                    #if os(macOS)
+                    // Mac: a close button instead of the grab handle.
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Close (Esc)")
+                    .accessibilityLabel("Close stream info")
+                    #endif
                 }
                 if let now = nn.now {
                     VStack(alignment: .leading, spacing: 6) {
@@ -334,7 +351,9 @@ struct StreamInfoPanel: View {
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
+            #if os(iOS)
             .onTapGesture(perform: onClose)
+            #endif
         }
     }
 

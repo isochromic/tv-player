@@ -14,6 +14,7 @@ struct MacPlayerView: View {
     @State private var hideTask: Task<Void, Never>?
     @State private var volume: Double = 1
     @FocusState private var focused: Bool
+    @State private var hostWindow: NSWindow?
 
     var body: some View {
         let player = model.player
@@ -41,6 +42,10 @@ struct MacPlayerView: View {
             }
 
             if ui.showInfo, let channel = player.current {
+                // A click anywhere outside the panel closes it.
+                Color.black.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .onTapGesture { ui.showInfo = false }
                 StreamInfoPanel(channel: channel) { ui.showInfo = false }
                     .frame(maxWidth: 520)
                     .frame(maxHeight: .infinity, alignment: .bottom)
@@ -79,6 +84,12 @@ struct MacPlayerView: View {
             if model.showPlayer { model.showPlayer = false }
         }
         .navigationTitle(player.current?.name ?? "Kroma")
+        .background(WindowAccessor { window in
+            // Let the player window go full screen (green button, ⌃⌘F and our button).
+            guard hostWindow !== window else { return }
+            window.collectionBehavior.insert(.fullScreenPrimary)
+            hostWindow = window
+        })
     }
 
     // MARK: Pieces
@@ -181,8 +192,11 @@ struct MacPlayerView: View {
         .accessibilityLabel(help)
     }
 
+    /// Uses the player's own window (the key window can be another one, or none, mid-click).
     private func toggleFullScreen() {
-        NSApp.keyWindow?.toggleFullScreen(nil)
+        guard let window = hostWindow else { return }
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        window.toggleFullScreen(nil)
     }
 
     /// Shows the controls and hides them after the mouse rests for a few seconds.
@@ -195,6 +209,21 @@ struct MacPlayerView: View {
             let p = model.player
             if !p.failed && !p.isPaused && !ui.showInfo { showControls = false }
         }
+    }
+}
+
+/// Hands back the NSWindow a SwiftUI view lives in, once it is in one.
+private struct WindowAccessor: NSViewRepresentable {
+    let onWindow: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { if let w = view.window { onWindow(w) } }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { if let w = nsView.window { onWindow(w) } }
     }
 }
 
