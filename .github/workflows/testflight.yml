@@ -1,4 +1,4 @@
-name: iPhone to TestFlight
+name: iPhone and Mac to TestFlight
 
 # Builds the iPhone app, signs it with the owner's Apple team and uploads it to TestFlight.
 # Signing is automatic (Apple-managed): the App Store Connect API key lets Xcode create the
@@ -16,6 +16,19 @@ concurrency: testflight
 
 jobs:
   upload:
+    # One upload per app: iPhone and Mac. They don't depend on each other, so a Mac problem
+    # (for example before macOS is added to the app in App Store Connect) never blocks the iPhone build.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: iPhone
+            scheme: Orka
+            destination: generic/platform=iOS
+          - app: Mac
+            scheme: KromaMac
+            destination: generic/platform=macOS
+    name: Upload ${{ matrix.app }}
     runs-on: macos-26
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -66,9 +79,9 @@ jobs:
           set -o pipefail
           xcodebuild archive \
             -project Orka.xcodeproj \
-            -scheme Orka \
+            -scheme ${{ matrix.scheme }} \
             -configuration Release \
-            -destination 'generic/platform=iOS' \
+            -destination '${{ matrix.destination }}' \
             -archivePath "$RUNNER_TEMP/Kroma.xcarchive" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY_PATH" \
