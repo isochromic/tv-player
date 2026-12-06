@@ -11,18 +11,20 @@ struct OrkaApp: App {
         Brand.styleNavigationTitles()
     }
 
+    private var root: some View {
+        RootView()
+            .environment(model)
+            .preferredColorScheme(.dark)
+            .tint(model.accent)
+    }
+
     var body: some Scene {
+        #if os(macOS)
         WindowGroup {
-            RootView()
-                .environment(model)
-                .preferredColorScheme(.dark)
-                .tint(model.accent)
-            #if os(macOS)
+            root
                 .environment(macUI)
                 .frame(minWidth: 900, minHeight: 600)
-            #endif
         }
-        #if os(macOS)
         .defaultSize(width: 1360, height: 860)
         .commands { KromaCommands(model: model, ui: macUI) }
 
@@ -43,6 +45,8 @@ struct OrkaApp: App {
                 .tint(model.accent)
                 .frame(minWidth: 560, minHeight: 640)
         }
+        #else
+        WindowGroup { root }
         #endif
     }
 }
