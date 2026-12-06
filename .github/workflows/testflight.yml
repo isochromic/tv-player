@@ -20,17 +20,21 @@ jobs:
     # (for example before macOS is added to the app in App Store Connect) never blocks the iPhone build.
     strategy:
       fail-fast: false
-      # One at a time: run together, both jobs ask Apple for a signing certificate at the same
-      # moment and one is refused ("You already have a current Development certificate").
+      # One at a time, so the two uploads never ask Apple for signing at the same moment.
       max-parallel: 1
       matrix:
         include:
           - app: iPhone
             scheme: Orka
             destination: generic/platform=iOS
+            # The archive is built unsigned; the upload step signs it (see below).
+            archive_signing: CODE_SIGNING_ALLOWED=NO
           - app: Mac
             scheme: KromaMac
             destination: generic/platform=macOS
+            # Mac: signed "to run locally" (no certificate) so the App Sandbox entitlements are
+            # kept in the archive; the upload step re-signs it for the App Store.
+            archive_signing: CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER=
     name: Upload ${{ matrix.app }}
     runs-on: macos-26
     env:
@@ -76,6 +80,10 @@ jobs:
           fi
           echo "KEY_PATH=$KEY" >> "$GITHUB_ENV"
 
+      # The archive is NOT signed with a development certificate. Signing it here made Xcode create
+      # a new "Apple Development" certificate on every run (the runner is wiped afterwards, so the
+      # last one can't be reused), until Apple's certificate limit was reached. Only the upload step
+      # signs, with Apple's cloud-managed distribution certificate, which needs no files or new certs.
       - name: Build the app (archive)
         working-directory: ios
         run: |
@@ -86,11 +94,8 @@ jobs:
             -configuration Release \
             -destination '${{ matrix.destination }}' \
             -archivePath "$RUNNER_TEMP/Kroma.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
+            ${{ matrix.archive_signing }} \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | tee build.log | tail -n 30
 
