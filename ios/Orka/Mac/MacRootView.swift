@@ -17,19 +17,20 @@ struct MacMainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding<AppTab?>(get: { model.tab }, set: { if let t = $0 { model.tab = t } })) {
-                Label("Home", systemImage: "house").tag(AppTab.home)
-                Label("Guide", systemImage: "list.bullet.rectangle").tag(AppTab.guide)
-                Label("Sports", systemImage: "sportscourt").tag(AppTab.sports)
-                Label("Favorites", systemImage: "star").tag(AppTab.favorites)
-                Label("Search", systemImage: "magnifyingglass").tag(AppTab.search)
+            // Rows draw their own highlight in the chosen accent color: the system's sidebar
+            // selection always uses the Mac's own accent color and ignores the app's theme.
+            List {
+                sidebarRow("Home", "house", .home)
+                sidebarRow("Guide", "list.bullet.rectangle", .guide)
+                sidebarRow("Sports", "sportscourt", .sports)
+                sidebarRow("Favorites", "star", .favorites)
+                sidebarRow("Search", "magnifyingglass", .search)
 
                 if let p = model.active {
                     Section("Playlist") {
                         Text("\(p.name) · \(model.allChannelCount.formatted()) channels")
                             .font(.callout)
                             .foregroundStyle(.secondary)
-                            .selectionDisabled()
                     }
                 }
             }
@@ -47,6 +48,30 @@ struct MacMainView: View {
             }
             .frame(minWidth: 640, minHeight: 480)
         }
+    }
+
+    private func sidebarRow(_ title: String, _ icon: String, _ tab: AppTab) -> some View {
+        let on = model.tab == tab
+        return Button {
+            model.tab = tab
+        } label: {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: icon).foregroundStyle(model.accent)
+            }
+            .fontWeight(on ? .semibold : .regular)
+            .foregroundStyle(on ? model.accent : .primary)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(on ? model.accent.opacity(0.16) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 1, leading: 4, bottom: 1, trailing: 4))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
