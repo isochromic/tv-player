@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 extension Color {
     init(hex: UInt32, opacity: Double = 1) {
@@ -48,6 +50,7 @@ enum Brand {
 
     /// Puts screen titles (the big "Home", "Guide"... and the small ones while scrolling) in Krona One.
     static func styleNavigationTitles() {
+        #if os(iOS)
         let bar = UINavigationBar.appearance()
         if let large = UIFont(name: fontName, size: 28) {
             bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
@@ -55,6 +58,7 @@ enum Brand {
         if let small = UIFont(name: fontName, size: 16) {
             bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small)]
         }
+        #endif
     }
 }
 

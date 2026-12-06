@@ -125,6 +125,24 @@ was shut down for piracy) — move it to keywords.
 
 **Not done yet / next:** Inter font (iOS uses the system font), Movies/Series, program search, widgets.
 
+## Mac app (`ios/`, target `KromaMac`)
+
+Native macOS 26 app (not Catalyst) built from the same `ios/Orka/` code; same bundle id
+`io.github.isochromic.tv`, so it shares the App Store Connect record (universal purchase).
+- `project.yml` target `KromaMac` (product name "Kroma"; App Sandbox + network client entitlements
+  generated into `ios/Mac/`; fonts via `ATSApplicationFontsPath`). Mac icon sizes are in `AppIcon.appiconset`
+  (`mac_*.png`, the iOS icon on a rounded square).
+- Shared views use the shims in `Orka/Platform/Platform.swift` (no-ops on Mac for phone-only modifiers).
+  Mac-only UI is in `Orka/Mac/` behind `#if os(macOS)`: `MacMainView` (sidebar in place of tabs; Home,
+  Sports, Favorites, Search reuse the iPhone views; now-playing card at the sidebar bottom),
+  `MacGuideView` (2-hour time grid + groups column + program panel; Grid/List toggle, List = iPhone
+  GuideView), `MacPlayerView` (separate `Window` id "player"; glass controls, channel list ⌘L, info ⌘I;
+  Space/←/→/↑/↓ keys), `KromaCommands` (Go and Playback menus). `MacWindowRouting` turns
+  `model.showPlayer`/`showSettings` into the player window and the Settings window (⌘,). Closing the
+  player window keeps playing in the sidebar card (like the iPhone mini player); ✕ or ⌘. stops.
+- `ios.yml` builds the Mac app too; `testflight.yml` uploads iPhone and Mac as two matrix jobs
+  (fail-fast off). The Mac upload needs macOS added to the app in App Store Connect.
+
 ## Playlist types: Xtream and M3U (both apps)
 
 - Xtream (`kind = "xtream"`, server/username/password) and **M3U links** for legal sources

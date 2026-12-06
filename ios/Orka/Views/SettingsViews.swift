@@ -1,4 +1,3 @@
-import UIKit
 import SwiftUI
 import OrkaCore
 
@@ -20,7 +19,7 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(OrkaBackground())
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -34,7 +33,7 @@ struct SettingsView: View {
                     }
                     .background(OrkaBackground())
                     .navigationTitle("Add a playlist")
-                    .navigationBarTitleDisplayMode(.inline)
+                    .inlineNavigationTitle()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Cancel") { showAdd = false }
@@ -50,7 +49,7 @@ struct SettingsView: View {
                     }
                     .background(OrkaBackground())
                     .navigationTitle("Edit playlist")
-                    .navigationBarTitleDisplayMode(.inline)
+                    .inlineNavigationTitle()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Cancel") { editing = nil }
@@ -316,7 +315,7 @@ struct TeamPickerView: View {
         .scrollContentBackground(.hidden)
         .background(OrkaBackground())
         .navigationTitle("My teams")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .searchable(text: $search, prompt: "Find a team")
         .task(id: league) { await model.loadTeams(league) }
     }
@@ -373,19 +372,18 @@ struct AddPlaylistForm: View {
 
             field(editing == nil ? "Name (optional)" : "Name", text: $name)
             if kind == .xtream {
-                field("Server URL", text: $server, placeholder: "http://example.com:8080", keyboard: .URL)
+                field("Server URL", text: $server, placeholder: "http://example.com:8080", keyboard: .url)
                 field("Username", text: $username)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Password").font(.footnote).foregroundStyle(.secondary)
                     SecureField("Password", text: $password)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                        .plainTextEntry()
                         .padding(14)
                         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             } else {
-                field("Playlist link", text: $link, placeholder: "https://example.com/playlist.m3u", keyboard: .URL)
-                field("Guide link (optional)", text: $guideLink, placeholder: "https://example.com/guide.xml", keyboard: .URL)
+                field("Playlist link", text: $link, placeholder: "https://example.com/playlist.m3u", keyboard: .url)
+                field("Guide link (optional)", text: $guideLink, placeholder: "https://example.com/guide.xml", keyboard: .url)
                 if editing == nil { VStack(alignment: .leading, spacing: 8) {
                     Text("Free and legal to try").font(.footnote).foregroundStyle(.secondary)
                     ScrollView(.horizontal) {
@@ -425,13 +423,11 @@ struct AddPlaylistForm: View {
         }
     }
 
-    private func field(_ title: String, text: Binding<String>, placeholder: String = "", keyboard: UIKeyboardType = .default) -> some View {
+    private func field(_ title: String, text: Binding<String>, placeholder: String = "", keyboard: FieldKeyboard = .standard) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.footnote).foregroundStyle(.secondary)
             TextField(placeholder.isEmpty ? title : placeholder, text: text)
-                .keyboardType(keyboard)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+                .plainTextEntry(keyboard)
                 .padding(14)
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -534,10 +530,10 @@ struct ChannelGroupsView: View {
         .scrollContentBackground(.hidden)
         .background(OrkaBackground())
         .navigationTitle("Channel groups")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .searchable(text: $search, prompt: "Find a group")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .trailingBar) {
                 Menu {
                     Button("Show all") { model.setGroups(groups.map(\.id), visible: true) }
                     Button("Hide all", role: .destructive) { model.setGroups(groups.map(\.id), visible: false) }

@@ -11,6 +11,9 @@ struct RootView: View {
             if model.playlists.isEmpty {
                 WelcomeView()
             } else {
+                #if os(macOS)
+                MacMainView()
+                #else
                 TabView(selection: $model.tab) {
                     Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
                     Tab("Guide", systemImage: "list.bullet.rectangle", value: AppTab.guide) { GuideView() }
@@ -18,11 +21,17 @@ struct RootView: View {
                     Tab("Favorites", systemImage: "star.fill", value: AppTab.favorites) { FavoritesView() }
                     Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
                 }
-                .tabBarMinimizeBehavior(.onScrollDown)
+                .minimizesTabBarOnScroll()
+                #endif
             }
         }
+        #if os(macOS)
+        // On the Mac the player and Settings are windows of their own.
+        .modifier(MacWindowRouting())
+        #else
         .fullScreenCover(isPresented: $model.showPlayer) { PlayerView() }
         .sheet(isPresented: $model.showSettings) { SettingsView() }
+        #endif
         .task {
             #if DEBUG
             await DemoMode.prepare(model)

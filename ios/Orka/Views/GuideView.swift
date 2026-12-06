@@ -45,10 +45,10 @@ struct GuideView: View {
             .miniPlayerInset()
             .background(OrkaBackground())
             .navigationTitle(model.groupName(model.guideGroup))
-            .navigationBarTitleDisplayMode(.large)
+            .largeNavigationTitle()
             .searchable(text: $filter, prompt: isAll ? "Filter channels" : "Filter this group")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .trailingBar) {
                     Button {
                         showGroups = true
                     } label: {
@@ -264,7 +264,7 @@ struct GroupPicker: View {
             .scrollContentBackground(.hidden)
             .background(OrkaBackground())
             .navigationTitle("Groups")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .searchable(text: $search, prompt: "Find a group")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
