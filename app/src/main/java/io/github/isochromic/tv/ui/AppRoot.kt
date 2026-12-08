@@ -65,6 +65,11 @@ import kotlinx.coroutines.delay
 
 const val MINI_PLAYER_WIDTH = 320
 const val MINI_PLAYER_HEIGHT = 180
+/** Gap between the small player window and the screen's top and right edges. */
+const val MINI_PLAYER_MARGIN = 24
+
+/** True while the small player window is on screen (something plays and Back shrank it). */
+val AppViewModel.miniPlayerShowing: Boolean get() = playerMini && currentChannel != null
 private val SIDEBAR_COLLAPSED = 76.dp
 private val SIDEBAR_EXPANDED = 230.dp
 
@@ -85,9 +90,12 @@ fun AppRoot(vm: AppViewModel) {
         }
         if (vm.currentChannel != null && !vm.showAddPlaylist && !vm.showTeamPicker && !vm.showGroupPicker) {
             val mod = if (vm.playerMini) {
+                // On a game's page it sits on top of the "Watch on" column, which moves down to make room;
+                // everywhere else it's the top-right corner, and the screens keep their lists clear of it.
+                val (top, end) = if (vm.gameDetail != null) 40.dp to 56.dp else MINI_PLAYER_MARGIN.dp to MINI_PLAYER_MARGIN.dp
                 Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 24.dp, end = 24.dp)
+                    .padding(top = top, end = end)
                     .size(MINI_PLAYER_WIDTH.dp, MINI_PLAYER_HEIGHT.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .border(2.dp, AppColors.Accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
@@ -119,11 +127,18 @@ private fun MainScreen(vm: AppViewModel) {
         animationSpec = tween(220),
         label = "content",
     )
+    // The TV Guide makes room for the small player in its header. The other screens (Favorites,
+    // Search, Sports, Settings) stop short of it on the right, so no row or button sits underneath.
+    val contentEnd = when {
+        isGuide -> 24.dp
+        vm.miniPlayerShowing -> (MINI_PLAYER_WIDTH + MINI_PLAYER_MARGIN + 20).dp
+        else -> 40.dp
+    }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(start = if (isGuide) 24.dp else SIDEBAR_COLLAPSED + 28.dp, top = 32.dp, end = if (isGuide) 24.dp else 40.dp)
+                .padding(start = if (isGuide) 24.dp else SIDEBAR_COLLAPSED + 28.dp, top = 32.dp, end = contentEnd)
                 .graphicsLayer { translationX = contentShift.toPx() }
                 .focusRequester(contentFocus)
                 .focusGroup()

@@ -198,6 +198,8 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   small window (top-right, `AppViewModel.playerMini`) while browsing; Back again stops it;
   picking a channel (or the same one) goes full screen.
   While mini, a "Now playing" item at the bottom of the sidebar returns to full screen.
+  The mini window never covers rows: the guide's header grows under it, other screens get extra end
+  padding (`miniPlayerShowing` in `AppRoot`), and on a game's page it sits atop the "Watch on" column.
 - `Theme.kt` provides `LocalContentColor = AppColors.Text`; tv-material's default is black, so
   any Text outside a Surface without its own color would otherwise render black.
 - Sidebar: line icons (`ui/Icons.kt`, hand-drawn ImageVectors — no icon library) overlaying the

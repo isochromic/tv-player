@@ -316,6 +316,8 @@ fun GameDetailScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.width(48.dp))
         Column(Modifier.weight(1f)) {
+            // The small player window sits at the top of this column; the channels start below it.
+            if (vm.miniPlayerShowing) Spacer(Modifier.height((MINI_PLAYER_HEIGHT + 20).dp))
             ScreenTitle("Watch on", if (matches.isEmpty()) null else "Best matches from your playlist")
             if (matches.isEmpty()) {
                 DimText("Kroma couldn't find a channel carrying this game. Try searching your channels:")

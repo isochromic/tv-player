@@ -187,7 +187,7 @@ fun GuideScreen(vm: AppViewModel) {
             .focusGroup()
       ) {
         // Leave room for the small player window in the top-right corner.
-        GuideHeader(focusState, now, if (vm.playerMini && vm.currentChannel != null) MINI_PLAYER_WIDTH.dp else 0.dp)
+        GuideHeader(focusState, now, if (vm.miniPlayerShowing) MINI_PLAYER_WIDTH.dp else 0.dp)
         val groupName = groups.firstOrNull { it.id == cat }?.name ?: "All channels"
         Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(groupName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text, maxLines = 1)
