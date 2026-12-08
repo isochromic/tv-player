@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showAdd = false
     @State private var editing: Playlist?
+    @State private var showSendToTV = false
 
     var body: some View {
         NavigationStack {
@@ -57,6 +58,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showSendToTV) { SendToTVView() }
             .task { await model.refreshAccount() }
         }
     }
@@ -103,6 +105,13 @@ struct SettingsView: View {
                 }
             }
             Button("Add playlist") { showAdd = true }
+            if !model.playlists.isEmpty {
+                Button {
+                    showSendToTV = true
+                } label: {
+                    Label("Send to TV", systemImage: "tv.and.mediabox")
+                }
+            }
             if let a = model.account {
                 Text(accountLine(a)).font(.footnote).foregroundStyle(.secondary)
             }

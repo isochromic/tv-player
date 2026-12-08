@@ -171,6 +171,21 @@ Native macOS 26 app (not Catalyst) built from the same `ios/Orka/` code; same bu
   module added); iPhone plays HLS only.
 - Add playlist has one-tap Free-TV / iptv-org buttons (`FREE_SOURCES` / `freeSources`).
 
+## Send to TV / Import from phone (both apps)
+
+First step toward sync: the iPhone/Mac app sends saved playlists (with logins) to the TV over the LAN,
+no server. TV: Settings (or the empty guide) → "Import from phone" (`ui/PhoneImportScreen.kt`,
+`data/PhoneImport.kt`, state in `AppViewModel.showPhoneImport`/`importPlaylists`) starts a tiny HTTP
+server (port 47823, else any free one; `POST /import`, `GET /kroma`) and shows a QR code
+`kroma://import?host=IP:PORT&code=CODE` (zxing core) plus the address and a 10-char code
+(ABCDE-FGHJK, no 0/O/1/I) for typing on a Mac. The body is AES-GCM sealed with key = SHA-256(code)
+(12-byte nonce + ciphertext + tag), so the code never crosses the network; 5 wrong codes stop the
+receiver. A playlist that's already on the TV (same kind/server/username) is updated, not duplicated.
+iPhone/Mac: Settings → Playlists → "Send to TV" (`Views/SendToTVView.swift`; iPhone scans with
+AVFoundation, `kroma://` is a registered URL scheme so the Camera app opens it in Kroma via
+`AppModel.openSendToTV`), logic in `OrkaCore/TVTransfer.swift` (unit-tested, incl. a vector in the
+Android layout). Change both sides together. iCloud sync between Apple devices was proposed, not approved.
+
 ## Screenshots (both apps)
 
 `.github/workflows/screenshots.yml` (manual: Actions → Screenshots → Run workflow, input `which` =

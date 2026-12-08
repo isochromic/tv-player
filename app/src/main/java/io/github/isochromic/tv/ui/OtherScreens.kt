@@ -117,6 +117,7 @@ fun SettingsScreen(vm: AppViewModel) {
         item {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvButton("Add playlist", onClick = { vm.showAddPlaylist = true })
+                TvButton("Import from phone", onClick = { vm.openPhoneImport() })
                 TvButton(if (vm.loading) "Refreshing…" else "Refresh channels", onClick = { vm.loadActive(force = true) })
             }
         }
@@ -370,7 +371,7 @@ fun AddPlaylistScreen(vm: AppViewModel) {
             Spacer(Modifier.height(22.dp))
             DimText(
                 if (m3u) "M3U links come from legal sources like Free-TV, iptv-org, an HDHomeRun or a Plex/Jellyfin server."
-                else "Tip: the Google TV app on your phone can act as a keyboard for this screen."
+                else "Tip: already set up Kroma on your iPhone? Use Import from phone in Settings instead of typing."
             )
         }
     }

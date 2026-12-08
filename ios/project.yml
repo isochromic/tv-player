@@ -43,6 +43,14 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIBackgroundModes:
           - audio
+        # "Send to TV": scan the TV's QR code, then send playlists to it over the home network.
+        NSCameraUsageDescription: Kroma uses the camera to scan the QR code on your TV, so it can send your playlists to it.
+        NSLocalNetworkUsageDescription: Kroma sends your playlists to Kroma on your TV over your home Wi-Fi.
+        # The TV's QR code is a kroma://import link, so the Camera app can open it in Kroma.
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.isochromic.tv
+            CFBundleURLSchemes:
+              - kroma
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         ITSAppUsesNonExemptEncryption: false
@@ -80,6 +88,11 @@ targets:
         # Mac apps load bundled fonts from this folder (inside Contents/Resources).
         ATSApplicationFontsPath: "."
         LSApplicationCategoryType: public.app-category.entertainment
+        NSLocalNetworkUsageDescription: Kroma sends your playlists to Kroma on your TV over your home Wi-Fi.
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.isochromic.tv
+            CFBundleURLSchemes:
+              - kroma
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         ITSAppUsesNonExemptEncryption: false

@@ -18,6 +18,8 @@ import io.github.isochromic.tv.data.Channel
 import io.github.isochromic.tv.data.LiveData
 import io.github.isochromic.tv.data.Playlist
 import io.github.isochromic.tv.data.Prefs
+import io.github.isochromic.tv.data.PhoneImport
+import io.github.isochromic.tv.data.PhoneImportReceiver
 import io.github.isochromic.tv.data.Repository
 import io.github.isochromic.tv.data.XtreamClient
 import io.github.isochromic.tv.data.ChannelMatcher
@@ -422,6 +424,134 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 account = null
             }
         }
+    }
+
+    // ---- Import from phone -----------------------------------------------
+
+    var showPhoneImport by mutableStateOf(false)
+        private set
+    /** "192.168.0.216:47823" while the receiver runs; null when the TV isn't on a network. */
+    var phoneImportAddress by mutableStateOf<String?>(null)
+        private set
+    var phoneImportCode by mutableStateOf("")
+        private set
+    /** What to say under the QR code: waiting, received, wrong code... */
+    var phoneImportStatus by mutableStateOf("")
+        private set
+    var phoneImportDone by mutableStateOf(false)
+        private set
+    private var phoneReceiver: PhoneImportReceiver? = null
+
+    fun openPhoneImport() {
+        showPhoneImport = true
+        startPhoneReceiver()
+    }
+
+    fun closePhoneImport() {
+        stopPhoneReceiver()
+        showPhoneImport = false
+    }
+
+    /** Starts over with a fresh code (after an import, or after too many wrong codes). */
+    fun startPhoneReceiver() {
+        stopPhoneReceiver()
+        phoneImportDone = false
+        val ip = PhoneImport.localAddress()
+        if (ip == null) {
+            phoneImportAddress = null
+            phoneImportStatus = "This TV isn't connected to a network."
+            return
+        }
+        val r = PhoneImportReceiver(
+            scope = viewModelScope,
+            onImport = { _, list -> withContext(Dispatchers.Main) { importPlaylists(list) } },
+            onEvent = { e -> viewModelScope.launch(Dispatchers.Main) { onPhoneEvent(e) } },
+        )
+        if (!r.start()) {
+            phoneImportAddress = null
+            phoneImportStatus = "Couldn't start the receiver. Try again."
+            return
+        }
+        phoneReceiver = r
+        phoneImportAddress = "$ip:${r.port}"
+        phoneImportCode = r.code
+        phoneImportStatus = "Waiting for your phone…"
+    }
+
+    private fun stopPhoneReceiver() {
+        phoneReceiver?.stop()
+        phoneReceiver = null
+    }
+
+    private fun onPhoneEvent(e: PhoneImportReceiver.Event) {
+        when (e) {
+            is PhoneImportReceiver.Event.Received -> {
+                val parts = buildList {
+                    if (e.added > 0) add("added ${e.added} playlist${if (e.added == 1) "" else "s"}")
+                    if (e.updated > 0) add("updated ${e.updated}")
+                }
+                phoneImportStatus = if (parts.isEmpty()) "Got it from ${e.from}. You already had everything it sent."
+                else "Got it from ${e.from}: " + parts.joinToString(" and ") + "."
+                phoneImportDone = true
+            }
+            PhoneImportReceiver.Event.WrongCode -> phoneImportStatus = "Something tried to send with the wrong code."
+            PhoneImportReceiver.Event.Stopped -> {
+                phoneReceiver = null
+                phoneImportAddress = null
+                phoneImportStatus = "Stopped after too many wrong codes. Press Start again for a new code."
+            }
+        }
+    }
+
+    /**
+     * Saves playlists sent from the phone. One that's already here (same type, server and username)
+     * gets the phone's name, password and guide link instead of a duplicate. Returns (added, updated).
+     */
+    fun importPlaylists(incoming: List<Playlist>): Pair<Int, Int> {
+        var added = 0
+        var updated = 0
+        val before = active?.id
+        val list = playlists.toMutableList()
+        val changedIds = mutableListOf<String>()
+        var firstNew: String? = null
+        incoming.forEach { raw ->
+            val p = if (raw.isM3u) raw else raw.copy(server = client.normalizeServer(raw.server))
+            val same = list.indexOfFirst {
+                it.kind == p.kind && it.server.trimEnd('/').equals(p.server.trimEnd('/'), ignoreCase = true) &&
+                    it.username == p.username
+            }
+            if (same >= 0) {
+                val old = list[same]
+                val merged = old.copy(
+                    name = p.name.ifBlank { old.name },
+                    password = p.password,
+                    epgUrl = p.epgUrl ?: old.epgUrl,
+                )
+                if (merged != old) {
+                    list[same] = merged
+                    changedIds += old.id
+                    updated++
+                }
+            } else {
+                val id = UUID.randomUUID().toString().take(8)
+                list += p.copy(id = id, name = p.name.ifBlank { "Playlist ${list.size + 1}" })
+                if (firstNew == null) firstNew = id
+                added++
+            }
+        }
+        if (added == 0 && updated == 0) return 0 to 0
+        playlists = list
+        prefs.savePlaylists(list)
+        when {
+            before == null -> (firstNew ?: list.firstOrNull()?.id)?.let { setActive(it) }
+            before in changedIds -> setActive(before)
+        }
+        return added to updated
+    }
+
+    override fun onCleared() {
+        stopPhoneReceiver()
+        super.onCleared()
     }
 
     // ---- Loading ---------------------------------------------------------

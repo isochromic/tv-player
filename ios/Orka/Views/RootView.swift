@@ -1,4 +1,5 @@
 import SwiftUI
+import OrkaCore
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
@@ -32,6 +33,10 @@ struct RootView: View {
         .fullScreenCover(isPresented: $model.showPlayer) { PlayerView() }
         .sheet(isPresented: $model.showSettings) { SettingsView() }
         #endif
+        .sheet(item: $model.sendToTVTarget) { target in
+            SendToTVView(target: target)
+        }
+        .onOpenURL { url in model.openSendToTV(link: url) }
         .task {
             #if DEBUG
             await DemoMode.prepare(model)

@@ -90,6 +90,25 @@ final class AppModel {
     var tab: AppTab = .home
     var showPlayer = false
     var showSettings = false
+    /// Set when the TV's QR code was opened from the Camera app: shows Send to TV for that TV.
+    var sendToTVTarget: TVTransfer.Target?
+
+    /// Opens Send to TV for a `kroma://import` link (from the Camera app). On iPhone, Settings is
+    /// a sheet too, so it closes first.
+    func openSendToTV(link: URL) {
+        guard let target = TVTransfer.target(link: link.absoluteString) else { return }
+        #if os(iOS)
+        if showSettings {
+            showSettings = false
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                self.sendToTVTarget = target
+            }
+            return
+        }
+        #endif
+        sendToTVTarget = target
+    }
     var searchQuery = ""
     var guideGroup = AppModel.allGroup
 

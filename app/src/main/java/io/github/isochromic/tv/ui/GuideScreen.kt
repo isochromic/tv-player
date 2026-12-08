@@ -97,8 +97,11 @@ fun formatTime(ms: Long): String = SimpleDateFormat("h:mm a", Locale.US).format(
 fun GuideScreen(vm: AppViewModel) {
     when {
         vm.playlists.isEmpty() -> {
-            CenterMessage("No playlist yet", "Add an Xtream login or an M3U playlist link to see the guide.") {
-                TvButton("Add playlist", onClick = { vm.showAddPlaylist = true })
+            CenterMessage("No playlist yet", "Add an Xtream login or an M3U playlist link, or send them from Kroma on your iPhone.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TvButton("Import from phone", onClick = { vm.openPhoneImport() })
+                    TvButton("Add playlist", onClick = { vm.showAddPlaylist = true })
+                }
             }
             return
         }

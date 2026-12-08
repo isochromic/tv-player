@@ -78,12 +78,13 @@ fun AppRoot(vm: AppViewModel) {
         when {
             vm.showUpdatePrompt && vm.update != null && vm.currentChannel == null -> UpdateScreen(vm)
             vm.showAddPlaylist -> AddPlaylistScreen(vm)
+            vm.showPhoneImport -> PhoneImportScreen(vm)
             vm.showTeamPicker -> TeamPickerScreen(vm)
             vm.showGroupPicker -> ChannelGroupsScreen(vm)
             vm.gameDetail != null -> GameDetailScreen(vm)
             else -> MainScreen(vm)
         }
-        if (vm.currentChannel != null && !vm.showAddPlaylist && !vm.showTeamPicker && !vm.showGroupPicker) {
+        if (vm.currentChannel != null && !vm.showAddPlaylist && !vm.showPhoneImport && !vm.showTeamPicker && !vm.showGroupPicker) {
             val mod = if (vm.playerMini) {
                 Modifier
                     .align(Alignment.TopEnd)

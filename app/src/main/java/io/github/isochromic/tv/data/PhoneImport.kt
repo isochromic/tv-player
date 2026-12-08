@@ -1,0 +1,236 @@
+package io.github.isochromic.tv.data
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * "Import from phone": a tiny receiver on the home network that the Kroma iPhone/Mac app sends
+ * saved playlists to. Nothing goes through the internet.
+ *
+ * How it stays private: the TV shows a one-time code (in the QR code and as text). The phone
+ * encrypts what it sends with a key made from that code (AES-GCM, key = SHA-256 of the code), so
+ * the code itself never travels over the network and only someone who can see the TV screen can
+ * send anything in. After [MAX_BAD_TRIES] wrong codes the receiver stops.
+ *
+ * Same rules as `ios/OrkaCore/.../TVTransfer.swift`: change both together.
+ */
+object PhoneImport {
+    const val PREFERRED_PORT = 47823
+    const val MAX_BAD_TRIES = 5
+    // No 0/O/1/I, so the code is easy to read off a TV and type on a Mac.
+    private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    fun newCode(): String {
+        val rnd = SecureRandom()
+        return buildString { repeat(10) { append(ALPHABET[rnd.nextInt(ALPHABET.length)]) } }
+    }
+
+    /** "abcde-fghjk " → "ABCDEFGHJK" */
+    fun normalizeCode(code: String): String = code.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+
+    /** How the code is shown on screen: ABCDE-FGHJK */
+    fun displayCode(code: String): String = if (code.length == 10) code.take(5) + "-" + code.drop(5) else code
+
+    fun link(address: String, code: String): String = "kroma://import?host=$address&code=$code"
+
+    /** Opens what the phone sent: 12-byte nonce, then the encrypted text and its 16-byte tag. */
+    fun open(sealed: ByteArray, code: String): ByteArray? = runCatching {
+        if (sealed.size < 12 + 16) return null
+        val key = MessageDigest.getInstance("SHA-256").digest(normalizeCode(code).toByteArray(Charsets.UTF_8))
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, sealed, 0, 12))
+        cipher.doFinal(sealed, 12, sealed.size - 12)
+    }.getOrNull()
+
+    /** The TV's address on the home network (Wi-Fi or Ethernet), or null when it isn't connected. */
+    fun localAddress(): String? = runCatching {
+        val candidates = NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+            .flatMap { nic -> nic.inetAddresses.toList().filterIsInstance<Inet4Address>().map { nic.name to it } }
+            .filter { (_, a) -> a.isSiteLocalAddress && !a.isLoopbackAddress }
+        // Prefer Ethernet / Wi-Fi over anything else (VPNs, hotspots).
+        val best = candidates.firstOrNull { (n, _) -> n.startsWith("eth") }
+            ?: candidates.firstOrNull { (n, _) -> n.startsWith("wlan") }
+            ?: candidates.firstOrNull()
+        best?.second?.hostAddress
+    }.getOrNull()
+
+    /** A QR code as a small black-on-white bitmap (one pixel per square; scale it up without smoothing). */
+    fun qrBitmap(text: String): Bitmap {
+        val hints = mapOf(EncodeHintType.MARGIN to 2, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M)
+        val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints)
+        val pixels = IntArray(m.width * m.height) { i -> if (m.get(i % m.width, i / m.width)) Color.BLACK else Color.WHITE }
+        return Bitmap.createBitmap(pixels, m.width, m.height, Bitmap.Config.ARGB_8888)
+    }
+
+    /** One playlist as the phone sends it. */
+    fun parsePlaylists(json: String): Pair<String, List<Playlist>> {
+        val o = JSONObject(json)
+        val from = o.optString("from").ifBlank { "your phone" }
+        val arr = o.optJSONArray("playlists") ?: return from to emptyList()
+        val list = (0 until arr.length()).mapNotNull { i ->
+            val p = arr.optJSONObject(i) ?: return@mapNotNull null
+            val kind = if (p.optString("kind") == Playlist.KIND_M3U) Playlist.KIND_M3U else Playlist.KIND_XTREAM
+            val server = p.optString("server").trim()
+            if (server.isEmpty()) return@mapNotNull null
+            if (kind == Playlist.KIND_XTREAM && (p.optString("username").isBlank() || p.optString("password").isBlank())) {
+                return@mapNotNull null
+            }
+            Playlist(
+                id = "",
+                name = p.optString("name").trim(),
+                server = server,
+                username = if (kind == Playlist.KIND_M3U) "" else p.optString("username").trim(),
+                password = if (kind == Playlist.KIND_M3U) "" else p.optString("password").trim(),
+                kind = kind,
+                epgUrl = p.optString("epgUrl").trim().takeIf { it.isNotEmpty() },
+            )
+        }
+        return from to list
+    }
+}
+
+/**
+ * The receiver itself: a minimal HTTP server with one endpoint, `POST /import`.
+ * [onImport] runs for each good delivery and returns (added, updated).
+ */
+class PhoneImportReceiver(
+    private val scope: CoroutineScope,
+    private val onImport: suspend (from: String, playlists: List<Playlist>) -> Pair<Int, Int>,
+    private val onEvent: (Event) -> Unit,
+) {
+    sealed class Event {
+        data class Received(val from: String, val added: Int, val updated: Int) : Event()
+        object WrongCode : Event()
+        object Stopped : Event()
+    }
+
+    val code: String = PhoneImport.newCode()
+    var port: Int = 0
+        private set
+    private var server: ServerSocket? = null
+    private var job: Job? = null
+    private var badTries = 0
+
+    /** Starts listening; returns false if no port could be opened. */
+    fun start(): Boolean {
+        val s = runCatching { ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(PhoneImport.PREFERRED_PORT)) } }
+            .recoverCatching { ServerSocket(0) }
+            .getOrNull() ?: return false
+        server = s
+        port = s.localPort
+        job = scope.launch(Dispatchers.IO) {
+            while (isActive && !s.isClosed) {
+                val socket = runCatching { s.accept() }.getOrNull() ?: break
+                launch { runCatching { socket.use { handle(it) } } }
+            }
+        }
+        return true
+    }
+
+    fun stop() {
+        runCatching { server?.close() }
+        server = null
+        job?.cancel()
+        job = null
+    }
+
+    private suspend fun handle(socket: Socket) {
+        socket.soTimeout = 15_000
+        val input = BufferedInputStream(socket.getInputStream())
+        val requestLine = readLine(input) ?: return
+        var length = 0
+        while (true) {
+            val h = readLine(input) ?: return
+            if (h.isEmpty()) break
+            val i = h.indexOf(':')
+            if (i > 0 && h.substring(0, i).trim().equals("Content-Length", ignoreCase = true)) {
+                length = h.substring(i + 1).trim().toIntOrNull() ?: 0
+            }
+        }
+        val parts = requestLine.split(' ')
+        val method = parts.getOrNull(0) ?: ""
+        val path = parts.getOrNull(1)?.substringBefore('?') ?: ""
+        when {
+            method == "GET" && path == "/kroma" -> respond(socket, 200, """{"app":"kroma","v":1}""")
+            method == "POST" && path == "/import" -> {
+                if (length <= 0 || length > MAX_BODY_SIZE) return respond(socket, 413, """{"error":"too_big"}""")
+                val body = ByteArray(length)
+                var read = 0
+                while (read < length) {
+                    val n = input.read(body, read, length - read)
+                    if (n < 0) return
+                    read += n
+                }
+                val plain = PhoneImport.open(body, code)
+                if (plain == null) {
+                    badTries++
+                    onEvent(Event.WrongCode)
+                    if (badTries >= PhoneImport.MAX_BAD_TRIES) {
+                        respond(socket, 403, """{"error":"too_many_tries"}""")
+                        stop()
+                        onEvent(Event.Stopped)
+                    } else {
+                        respond(socket, 403, """{"error":"wrong_code"}""")
+                    }
+                    return
+                }
+                val (from, playlists) = runCatching { PhoneImport.parsePlaylists(String(plain, Charsets.UTF_8)) }
+                    .getOrElse { return respond(socket, 400, """{"error":"bad_data"}""") }
+                val (added, updated) = onImport(from, playlists)
+                onEvent(Event.Received(from, added, updated))
+                respond(socket, 200, JSONObject().put("ok", true).put("added", added).put("updated", updated).toString())
+            }
+            else -> respond(socket, 404, """{"error":"not_found"}""")
+        }
+    }
+
+    private fun respond(socket: Socket, status: Int, json: String) {
+        val body = json.toByteArray(Charsets.UTF_8)
+        val reason = when (status) { 200 -> "OK"; 400 -> "Bad Request"; 403 -> "Forbidden"; 413 -> "Too Large"; else -> "Not Found" }
+        val head = "HTTP/1.1 $status $reason\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+        val out = socket.getOutputStream()
+        out.write(head.toByteArray(Charsets.US_ASCII))
+        out.write(body)
+        out.flush()
+    }
+
+    /** Reads one header line (up to CRLF). Null at end of stream or if a line is absurdly long. */
+    private fun readLine(input: InputStream): String? {
+        val buf = ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b < 0) return if (buf.size() == 0) null else buf.toString("US-ASCII")
+            if (b == '\n'.code) return buf.toString("US-ASCII").trimEnd('\r')
+            if (buf.size() > 8192) return null
+            buf.write(b)
+        }
+    }
+
+    private companion object {
+        const val MAX_BODY_SIZE = 512 * 1024
+    }
+}
