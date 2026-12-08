@@ -29,13 +29,16 @@
             The home-screen entry. It's an alias (not MainActivity itself) so TV launchers that
             cache icons, like Google TV on the onn, see a new entry and load the app icon/banner
             fresh. Keep this name from now on; renaming it would move the app in the apps row again.
+            Its icon is the wide banner on purpose: Fire TV ignores android:banner for sideloaded
+            apps and draws the home tile from this icon (a square icon gets boxed in grey).
+            Android TV / Google TV use the banner; Settings keeps the square app icon.
         -->
         <activity-alias
             android:name=".OrkaLauncher"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:banner="@drawable/banner_kroma_e"
-            android:icon="@mipmap/ic_kroma_e"
+            android:icon="@drawable/banner_kroma_e"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
