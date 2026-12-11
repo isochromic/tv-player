@@ -13,6 +13,7 @@ struct SettingsView: View {
             List {
                 playlistsSection
                 librarySection
+                homeSection
                 sportsSection
                 appearanceSection
                 aboutSection
@@ -178,6 +179,20 @@ struct SettingsView: View {
             Text("Library")
         } footer: {
             Text("Kroma only loads Live TV when it opens, so you get to your games fast. Movies and Series will sync only when you choose to.")
+        }
+    }
+
+    private var homeSection: some View {
+        Section("Home") {
+            NavigationLink {
+                FeaturedSettingsView()
+            } label: {
+                HStack {
+                    Text("Featured")
+                    Spacer()
+                    Text(model.featuredSummary).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 

@@ -1,48 +1,123 @@
 import SwiftUI
 import OrkaCore
 
-/// The front door: a short look at live games, what you watched lately, and your favorites.
+/// The front door: the featured slider, then live games, what you watched lately, and your favorites.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    sportsSection
-                    channelSection(
-                        title: "Recently watched",
-                        channels: model.recents,
-                        emptyText: "Channels you watch show up here so you can jump back in."
-                    )
-                    channelSection(
-                        title: "Favorites",
-                        channels: model.favorites,
-                        emptyText: "Touch and hold any channel, then choose Add to Favorites.",
-                        actionTitle: model.favorites.isEmpty ? nil : "See all",
-                        action: { model.tab = .favorites }
-                    )
+        let items = model.featuredItems()
+        let showFeatured = model.featured.enabled && (!items.isEmpty || model.featuredLoading)
+        let spotlight = showFeatured && model.featured.style == .spotlight
+        NavigationStack(path: $path) {
+            Group {
+                #if os(iOS)
+                if spotlight {
+                    spotlightPage(items)
+                } else {
+                    standardPage(items, compact: showFeatured)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 24)
+                #else
+                standardPage(items, compact: showFeatured, macSpotlight: spotlight)
+                #endif
             }
-            .scrollIndicators(.hidden)
             .miniPlayerInset()
             .background(OrkaBackground())
             .refreshable { await model.refreshSports() }
-            .navigationTitle("Home")
-            .largeNavigationTitle()
-            .toolbar {
-                ToolbarItem(placement: .trailingBar) {
-                    Button {
-                        model.showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
+            .modifier(FeaturedGuideLoader())
+            .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
+        }
+    }
+
+    private var actions: FeaturedActions {
+        FeaturedActions(model: model, showGame: { path.append($0) }, channelQueue: model.featuredChannels())
+    }
+
+    /// The usual large "Home" title, with the Compact slider (or the Mac's spotlight card) on top.
+    private func standardPage(_ items: [FeaturedItem], compact: Bool, macSpotlight: Bool = false) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                if macSpotlight {
+                    FeaturedSpotlight(items: items, actions: actions)
+                } else if compact {
+                    FeaturedCompact(items: items, actions: actions)
+                }
+                sections
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .navigationTitle("Home")
+        .largeNavigationTitle()
+        .toolbar {
+            ToolbarItem(placement: .trailingBar) { settingsButton }
+        }
+    }
+
+    #if os(iOS)
+    /// Spotlight: the slides run behind the status bar and our own "Home" title row.
+    private func spotlightPage(_ items: [FeaturedItem]) -> some View {
+        GeometryReader { geo in
+            let top = geo.safeAreaInsets.top
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    FeaturedSpotlight(items: items, actions: actions, topInset: top, titleRow: AnyView(titleRow(top: top)))
+                    sections
+                        .padding(.horizontal, 16)
+                        .padding(.top, 18)
+                        .padding(.bottom, 24)
                 }
             }
-            .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
+            .scrollIndicators(.hidden)
+            .ignoresSafeArea(edges: .top)
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func titleRow(top: CGFloat) -> some View {
+        HStack(alignment: .center) {
+            Text("Home")
+                .font(Brand.font(28, relativeTo: .largeTitle))
+                .foregroundStyle(.white)
+            Spacer()
+            settingsButton
+                .font(.title3)
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .glassEffect(.regular.interactive(), in: Circle())
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, top + 4)
+    }
+    #endif
+
+    private var settingsButton: some View {
+        Button {
+            model.showSettings = true
+        } label: {
+            Image(systemName: "gearshape")
+        }
+        .accessibilityLabel("Settings")
+    }
+
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            sportsSection
+            channelSection(
+                title: "Recently watched",
+                channels: model.recents,
+                emptyText: "Channels you watch show up here so you can jump back in."
+            )
+            channelSection(
+                title: "Favorites",
+                channels: model.favorites,
+                emptyText: "Touch and hold any channel, then choose Add to Favorites.",
+                actionTitle: model.favorites.isEmpty ? nil : "See all",
+                action: { model.tab = .favorites }
+            )
         }
     }
 
@@ -64,12 +139,24 @@ struct HomeView: View {
                         .padding(.vertical, 8)
                 }
             } else {
-                ForEach(home.games) { game in
-                    NavigationLink(value: game) {
-                        GameSummaryRow(game: game)
+                // One row that scrolls sideways; the next game peeks in from the right.
+                let several = home.games.count > 1
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(home.games) { game in
+                            NavigationLink(value: game) {
+                                GameSummaryRow(game: game)
+                            }
+                            .buttonStyle(.plain)
+                            .containerRelativeFrame(.horizontal) { w, _ in several ? min(w * 0.86, 420) : w }
+                        }
                     }
-                    .buttonStyle(.plain)
+                    .scrollTargetLayout()
+                    .padding(.vertical, 2)
                 }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
             }
         }
     }

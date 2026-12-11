@@ -166,6 +166,11 @@ final class AppModel {
     var accent: Color { preset.color }
     var highlight: Color { preset.highlight }
 
+    // MARK: Featured (top of Home)
+    private(set) var featured = FeaturedSettings()
+    /// Channel groups the Live TV slides come from, per playlist (empty = Favorites).
+    private(set) var featuredGroupIDs: [String] = []
+
     init() {
         let session = XtreamClient.makeSession()
         xtream = XtreamClient(session: session)
@@ -180,8 +185,10 @@ final class AppModel {
         showScores = store.showScores
         if let name = store.accentName, Brand.presets.contains(where: { $0.name == name }) { accentName = name }
         guideGroup = favorites.isEmpty ? Self.allGroup : Self.favoritesGroup
+        featured = store.load("featured_settings", as: FeaturedSettings.self) ?? FeaturedSettings()
         if let id = active?.id {
             hiddenGroups = Set(store.load("hidden_groups_\(id)", as: [String].self) ?? [])
+            featuredGroupIDs = store.load("featured_groups_\(id)", as: [String].self) ?? []
         }
 
         player.urlProvider = { [weak self] channel in self?.streamURL(for: channel) }
@@ -462,6 +469,7 @@ final class AppModel {
         visibleChannels = []
         visibleIndex = []
         hiddenGroups = Set(store.load("hidden_groups_\(id)", as: [String].self) ?? [])
+        featuredGroupIDs = store.load("featured_groups_\(id)", as: [String].self) ?? []
         liveSyncedAt = nil
         account = nil
         epg.removeAll()
@@ -484,6 +492,7 @@ final class AppModel {
         cache.remove(playlistId: id)
         guideCache.remove(playlistId: id)
         UserDefaults.standard.removeObject(forKey: "hidden_groups_\(id)")
+        UserDefaults.standard.removeObject(forKey: "featured_groups_\(id)")
         favorites.removeAll { $0.playlistId == id }
         recents.removeAll { $0.playlistId == id }
         favoriteIDs = Set(favorites.map(\.id))
@@ -867,5 +876,17 @@ final class AppModel {
     func setAccent(_ p: AccentPreset) {
         accentName = p.name
         store.accentName = p.name
+    }
+
+    // MARK: Featured
+
+    func setFeatured(_ s: FeaturedSettings) {
+        featured = s
+        store.save(s, key: "featured_settings")
+    }
+
+    func setFeaturedGroups(_ ids: [String]) {
+        featuredGroupIDs = ids
+        if let id = active?.id { store.save(ids, key: "featured_groups_\(id)") }
     }
 }
