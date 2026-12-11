@@ -118,31 +118,35 @@ extension AppModel {
         }
     }
 
-    /// Your teams first, then live games from your leagues, then what starts in the next 24 hours.
+    /// Your teams first, then live games from your leagues, then the next day's games, then later ones
+    /// (so the slider isn't empty on a quiet morning).
     func featuredGames(now: Date = Date()) -> [Game] {
         let leagues = featured.leagueSet
         let mine = favoriteTeams
-        var list = games.values.flatMap { $0 }.filter { g in
-            g.involves(mine) || leagues == nil || leagues!.contains(g.league)
+        let all = games.values.flatMap { $0 }.filter { g in
+            guard g.state != .post else { return false }
+            guard g.involves(mine) || leagues == nil || leagues!.contains(g.league) else { return false }
+            return g.state == .live || (featured.includeUpcoming && g.start.timeIntervalSince1970 > 0)
         }
-        list = list.filter { g in
-            switch g.state {
-            case .live: return true
-            case .post: return false
-            case .pre:
-                guard featured.includeUpcoming, g.start.timeIntervalSince1970 > 0 else { return false }
-                return g.start.timeIntervalSince(now) < 24 * 3600
-            }
-        }
+        var list = all
         if featured.onlyWithChannel, matcher != nil {
-            list = list.filter { !channels(for: $0).isEmpty }
+            let withChannel = all.filter { !channels(for: $0).isEmpty }
+            // Nothing in your playlist carries any of them: show the games anyway rather than nothing.
+            if !withChannel.isEmpty { list = withChannel }
         }
         let ordered = sorted(list)
-        let my = ordered.filter { $0.involves(mine) }
-        let others = ordered.filter { !$0.involves(mine) }
-        let othersLive = others.filter { $0.state == .live }
-        let othersLater = others.filter { $0.state != .live }
-        return Array((my + othersLive + othersLater).prefix(featured.slides))
+        func soon(_ g: Game) -> Bool { g.start.timeIntervalSince(now) < 24 * 3600 }
+        let live = ordered.filter { $0.state == .live }
+        let pre = ordered.filter { $0.state == .pre }
+        let groups: [[Game]] = [
+            live.filter { $0.involves(mine) },
+            live.filter { !$0.involves(mine) },
+            pre.filter { soon($0) && $0.involves(mine) },
+            pre.filter { soon($0) && !$0.involves(mine) },
+            pre.filter { !soon($0) && $0.involves(mine) },
+            pre.filter { !soon($0) && !$0.involves(mine) },
+        ]
+        return Array(groups.flatMap { $0 }.prefix(featured.slides))
     }
 
     /// Channels the Live TV slides can use, before checking the guide.

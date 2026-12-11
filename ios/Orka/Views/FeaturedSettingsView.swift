@@ -37,7 +37,7 @@ struct FeaturedSettingsView: View {
                 } footer: {
                     Text(model.featuredKindInUse == .live
                          ? "Shows what's on now in these groups, using the guide. Hidden groups are never featured."
-                         : "Your teams come first, then live games from your leagues, then games starting in the next 24 hours.")
+                         : "Your teams come first, then live games from your leagues, then the games coming up next.")
                 }
 
                 Section("Slider") {
