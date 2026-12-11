@@ -14,6 +14,7 @@ import OrkaCore
 ///   -orkaGuideGroup <name>      group shown in the Guide
 ///   -orkaSearch <text>          Search tab query
 ///   -orkaSettings 1             open Settings
+///   -orkaFeaturedStyle spotlight|compact   look of the featured slider on Home
 ///
 /// When everything is loaded it writes tmp/orka_demo_ready, which the script waits for.
 @MainActor
@@ -85,6 +86,11 @@ enum DemoMode {
         if let g = value("-orkaGuideGroup"), let c = model.groupsWithChannels.first(where: { $0.name == g }) { model.guideGroup = c.id }
         if let q = value("-orkaSearch") { model.searchQuery = q }
         if value("-orkaSettings") != nil { model.showSettings = true }
+        if let style = value("-orkaFeaturedStyle").flatMap(FeaturedStyle.init(rawValue:)) {
+            var f = model.featured
+            f.style = style
+            model.setFeatured(f)
+        }
 
         if model.active?.isM3U == true {
             if changedGroups { model.reloadGuide() }

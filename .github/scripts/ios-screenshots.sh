@@ -20,6 +20,8 @@ xcrun simctl install "$UDID" "$APP"
 
 launch() {
   xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+  # Remove the previous launch's "ready" marker, or the next wait would return at once.
+  rm -f "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/tmp/orka_demo_ready" 2>/dev/null || true
   xcrun simctl launch "$UDID" "$BUNDLE" "$@"
 }
 wait_ready() {
@@ -38,7 +40,7 @@ shot 01-welcome 2
 
 launch -orkaDemoM3U "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8" \
   -orkaKeepGroups "USA,UK,Canada,Australia,Ireland" -orkaFavorites 6 -orkaRecents 4 \
-  -orkaTeams "NFL:Dallas Cowboys|NBA:Los Angeles Lakers" -orkaTab home
+  -orkaTeams "NFL:Dallas Cowboys|NBA:Los Angeles Lakers" -orkaTab home -orkaFeaturedStyle spotlight
 wait_ready 150
 shot 02-home 3
 
@@ -48,3 +50,5 @@ launch -orkaTab sports;                         wait_ready 30; shot 05-sports 4
 launch -orkaTab favorites;                      wait_ready 30; shot 06-favorites 3
 launch -orkaTab search -orkaSearch news;        wait_ready 30; shot 07-search 3
 launch -orkaTab home -orkaSettings 1;           wait_ready 30; shot 08-settings 3
+launch -orkaTab home -orkaFeaturedStyle compact; wait_ready 30; shot 09-home-compact 4
+launch -orkaTab home -orkaFeaturedStyle spotlight; wait_ready 30
