@@ -107,6 +107,17 @@ The brand (logo, name, version) lives in Settings > About, not on Home.
 Back out of the player = mini player bar above the tab bar. Long lists use light `listPanel`
 instead of glass for smoothness; glass is for cards, controls and the mini player.
 
+**Home featured slider (Dec 2026, owner-approved mockup C + B):** top of Home, under half the screen; the
+rest of Home sits below it. `Featured.swift` (`FeaturedSettings` in UserDefaults `featured_settings`, Live TV groups
+per playlist in `featured_groups_<playlistId>`, `AppModel.featuredItems()`), views in `Views/FeaturedViews.swift`,
+Settings > Home > Featured in `Views/FeaturedSettingsView.swift`. Style: Spotlight (default; full width, behind the
+status bar and our own "Home" title row, nav bar hidden on iPhone; a rounded card on the Mac) or Compact (cards,
+next one peeking). Kind: Sports (my teams → live → next 24h → later; "only games with a channel" falls back to all
+when none match) or Live TV (chosen groups, else Favorites; guide fetched lazily for at most slides×3 channels).
+Series/Movies are listed but disabled until their syncs exist. Dot slider (no thumbnails), Watch button in the
+accent color, auto-advance every 8s. The Home "Live now/Coming up" games are one sideways row, next card peeking.
+Android TV has no Home (opens to the Guide), so it has no featured slider.
+
 **TestFlight:** App Store Connect app "Kroma: IPTV & Xtream Player" (bundle `io.github.isochromic.tv`,
 SKU `kroma-ios`; the plain name "Kroma" was taken; the home-screen name is still "Kroma"). Team ID
 `QWV5JCH6AS` is in `project.yml` (`DEVELOPMENT_TEAM`, automatic signing). `.github/workflows/testflight.yml`
