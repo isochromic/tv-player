@@ -57,6 +57,7 @@ struct SliderDots: View {
 }
 
 /// What tapping a slide or its Watch button does.
+@MainActor
 struct FeaturedActions {
     let model: AppModel
     let showGame: (Game) -> Void
