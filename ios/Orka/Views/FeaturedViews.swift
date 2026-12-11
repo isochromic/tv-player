@@ -390,7 +390,7 @@ struct FeaturedCompact: View {
                 .scrollTargetBehavior(.viewAligned)
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
-                .scrollPosition(id: $current)
+                .scrollPosition(id: $current, anchor: .leading)
                 .modifier(AutoAdvance(ids: ids, current: $current))
                 SliderDots(ids: ids, current: $current)
                     .frame(maxWidth: .infinity)
