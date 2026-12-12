@@ -171,6 +171,26 @@ final class VodModel {
         if categories[kind] == nil, !cats.isEmpty { categories[kind] = cats }
     }
 
+    /// Settings > Library > Movie / Show categories: the saved list, else just the categories from the
+    /// provider (one small request, saved; never the full catalog).
+    func loadCategoriesForSettings(_ kind: ContentKind, playlist p: Playlist?) async {
+        guard let p, !p.isM3U, let store = openStore(p) else { return }
+        let id = p.id
+        var cats = await Task.detached(priority: .userInitiated) { store.categories(kind) }.value
+        if cats.isEmpty {
+            do {
+                cats = try await client.vodCategories(p, kind: kind)
+                try? store.saveCategories(kind, cats)
+            } catch {
+                if storeFor == id { categoriesError[kind] = Self.friendly(error) }
+                return
+            }
+        }
+        guard storeFor == id, !cats.isEmpty else { return }
+        categories[kind] = cats
+        categoriesError[kind] = nil
+    }
+
     /// Catalog saved and less than a day old.
     func hasCatalog(_ kind: ContentKind) -> Bool { summaries[kind]?.syncedAt != nil }
 

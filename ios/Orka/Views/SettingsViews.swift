@@ -206,6 +206,14 @@ struct SettingsView: View {
                 }
             }
         }
+        NavigationLink {
+            VodCategoriesView(kind: kind)
+        } label: {
+            LabeledContent(kind == .series ? "Show categories" : "Movie categories") {
+                let hidden = (model.hiddenVodCategories[kind] ?? []).count
+                Text(hidden == 0 ? "All shown" : "\(hidden) hidden")
+            }
+        }
         if vod.isSyncing(kind) {
             Button("Cancel \(name) update", role: .destructive) { vod.cancel(kind) }
         } else {
@@ -645,5 +653,108 @@ struct ChannelGroupsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(tag), \(none ? "hidden" : (all ? "shown" : "partly shown"))")
+    }
+}
+
+
+/// Settings > Library > Movie / Show categories: hide the ones you don't want (per playlist).
+/// Hidden ones leave Movies/Shows, Recently added, search and the Featured slides.
+struct VodCategoriesView: View {
+    let kind: ContentKind
+    @Environment(AppModel.self) private var model
+    @State private var search = ""
+
+    var body: some View {
+        let all = model.vod.categories[kind] ?? []
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = q.isEmpty ? all : all.filter {
+            ChannelSearch.matches(nameWords: ChannelSearch.words($0.name), queryWords: ChannelSearch.words(q))
+        }
+        let countryTags = model.hiddenCountryTags
+        List {
+            if all.isEmpty {
+                if let error = model.vod.categoriesError[kind] {
+                    Text(error).foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 10) { ProgressView(); Text("Getting categories…").foregroundStyle(.secondary) }
+                }
+            } else {
+                if q.isEmpty {
+                    let prefixes = tags(all)
+                    if !prefixes.isEmpty {
+                        Section {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], spacing: 10) {
+                                ForEach(prefixes, id: \.tag) { p in chip(p.tag, ids: p.ids) }
+                            }
+                            .padding(.vertical, 6)
+                        } header: {
+                            Text("By country")
+                        } footer: {
+                            Text("Tap a tag to show or hide all of its categories.")
+                        }
+                    }
+                }
+                Section {
+                    ForEach(shown) { c in
+                        let countryHidden = ChannelSearch.groupPrefix(c.name).map { countryTags.contains($0) } ?? false
+                        Toggle(isOn: Binding(
+                            get: { model.isVodCategoryShown(kind, c.id) },
+                            set: { model.setVodCategories(kind, [c.id], visible: $0) }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(c.name).lineLimit(1)
+                                if countryHidden {
+                                    Text("Hidden by Channel groups").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text(q.isEmpty ? "Categories" : "Matching categories")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(OrkaBackground())
+        .navigationTitle(kind == .series ? "Show categories" : "Movie categories")
+        .inlineNavigationTitle()
+        .searchable(text: $search, prompt: "Find a category")
+        .toolbar {
+            ToolbarItem(placement: .trailingBar) {
+                Menu {
+                    Button("Show all") { model.setVodCategories(kind, all.map(\.id), visible: true) }
+                    Button("Hide all", role: .destructive) { model.setVodCategories(kind, all.map(\.id), visible: false) }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+        }
+        .task { await model.vod.loadCategoriesForSettings(kind, playlist: model.active) }
+    }
+
+    private func tags(_ cats: [ChannelCategory]) -> [(tag: String, ids: [String])] {
+        var map: [String: [String]] = [:]
+        for c in cats { if let t = ChannelSearch.groupPrefix(c.name) { map[t, default: []].append(c.id) } }
+        return map.map { ($0.key, $0.value) }.sorted { a, b in a.ids.count != b.ids.count ? a.ids.count > b.ids.count : a.tag < b.tag }
+    }
+
+    private func chip(_ tag: String, ids: [String]) -> some View {
+        let visible = ids.filter { model.isVodCategoryShown(kind, $0) }.count
+        let all = visible == ids.count
+        let none = visible == 0
+        return Button {
+            model.setVodCategories(kind, ids, visible: none)
+        } label: {
+            VStack(spacing: 2) {
+                Text(tag).font(.headline)
+                Text("\(ids.count) categor\(ids.count == 1 ? "y" : "ies")").font(.caption2)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(all ? model.accent.opacity(0.85) : Color.white.opacity(none ? 0.04 : 0.12),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .foregroundStyle(all ? Color.black : (none ? Color.secondary : Color.primary))
+        }
+        .buttonStyle(.plain)
     }
 }

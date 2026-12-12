@@ -202,6 +202,7 @@ final class AppModel {
         if let id = active?.id {
             hiddenGroups = Set(store.load("hidden_groups_\(id)", as: [String].self) ?? [])
             featuredGroupIDs = store.load("featured_groups_\(id)", as: [String].self) ?? []
+            loadHiddenVod(id)
         }
 
         player.urlProvider = { [weak self] channel in self?.streamURL(for: channel) }
@@ -488,6 +489,7 @@ final class AppModel {
         visibleIndex = []
         hiddenGroups = Set(store.load("hidden_groups_\(id)", as: [String].self) ?? [])
         featuredGroupIDs = store.load("featured_groups_\(id)", as: [String].self) ?? []
+        loadHiddenVod(id)
         liveSyncedAt = nil
         account = nil
         epg.removeAll()
@@ -512,6 +514,7 @@ final class AppModel {
         vod.removePlaylist(id)
         UserDefaults.standard.removeObject(forKey: "hidden_groups_\(id)")
         UserDefaults.standard.removeObject(forKey: "featured_groups_\(id)")
+        for k in [ContentKind.movies, .series] { UserDefaults.standard.removeObject(forKey: "hidden_vod_\(k.rawValue)_\(id)") }
         favorites.removeAll { $0.playlistId == id }
         recents.removeAll { $0.playlistId == id }
         favoriteIDs = Set(favorites.map(\.id))
@@ -595,24 +598,51 @@ final class AppModel {
         return Set(groupPrefixes().filter { $0.ids.allSatisfy { hiddenGroups.contains($0) } }.map(\.tag))
     }
 
+    // Movie and show categories hidden by hand (Settings > Library > Movie / Show categories),
+    // per playlist in UserDefaults `hidden_vod_<movies|series>_<playlistId>`.
+    private(set) var hiddenVodCategories: [ContentKind: Set<String>] = [:]
+
+    private func loadHiddenVod(_ playlistId: String) {
+        for k in [ContentKind.movies, .series] {
+            hiddenVodCategories[k] = Set(store.load("hidden_vod_\(k.rawValue)_\(playlistId)", as: [String].self) ?? [])
+        }
+    }
+
+    func isVodCategoryShown(_ kind: ContentKind, _ id: String) -> Bool { !(hiddenVodCategories[kind] ?? []).contains(id) }
+
+    func setVodCategories(_ kind: ContentKind, _ ids: [String], visible: Bool) {
+        var set = hiddenVodCategories[kind] ?? []
+        if visible { set.subtract(ids) } else { set.formUnion(ids) }
+        hiddenVodCategories[kind] = set
+        if let id = active?.id { store.save(Array(set), key: "hidden_vod_\(kind.rawValue)_\(id)") }
+    }
+
+    /// Categories shown in Movies/Shows: not hidden by hand, and not in a country hidden in Channel groups.
     func visibleVodCategories(_ kind: ContentKind) -> [ChannelCategory] {
         let cats = vod.categories[kind] ?? []
-        let hidden = hiddenCountryTags
-        guard !hidden.isEmpty else { return cats }
-        return cats.filter { c in ChannelSearch.groupPrefix(c.name).map { !hidden.contains($0) } ?? true }
+        let ids = hiddenVodCategories[kind] ?? []
+        let tags = hiddenCountryTags
+        guard !ids.isEmpty || !tags.isEmpty else { return cats }
+        return cats.filter { c in
+            !ids.contains(c.id) && (ChannelSearch.groupPrefix(c.name).map { !tags.contains($0) } ?? true)
+        }
     }
 
     func visibleVodItems(_ items: [VodItem]) -> [VodItem] {
-        let hidden = hiddenCountryTags
-        guard !hidden.isEmpty else { return items }
+        let tags = hiddenCountryTags
+        let byHand = hiddenVodCategories
+        guard !tags.isEmpty || byHand.values.contains(where: { !$0.isEmpty }) else { return items }
         var names: [String: String] = [:]
-        for k in [ContentKind.movies, .series] {
-            for c in vod.categories[k] ?? [] { names["\(k.rawValue):\(c.id)"] = c.name }
+        if !tags.isEmpty {
+            for k in [ContentKind.movies, .series] {
+                for c in vod.categories[k] ?? [] { names["\(k.rawValue):\(c.id)"] = c.name }
+            }
         }
         return items.filter { item in
+            if byHand[item.kind]?.contains(item.categoryId) == true { return false }
             guard let name = names["\(item.kind.rawValue):\(item.categoryId)"],
                   let tag = ChannelSearch.groupPrefix(name) else { return true }
-            return !hidden.contains(tag)
+            return !tags.contains(tag)
         }
     }
 
