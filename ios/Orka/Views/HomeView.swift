@@ -37,6 +37,7 @@ struct HomeView: View {
             .modifier(FeaturedGuideLoader())
             .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
             .navigationDestination(for: FavoritesRoute.self) { _ in FavoritesList() }
+            .searchButton()
         }
     }
 
@@ -93,6 +94,14 @@ struct HomeView: View {
                 .font(Brand.font(28, relativeTo: .largeTitle))
                 .foregroundStyle(.white)
             Spacer()
+            NavigationLink(value: SearchRoute()) {
+                Image(systemName: "magnifyingglass")
+                    .font(.title3)
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: Circle())
+            }
+            .accessibilityLabel("Search")
             settingsButton
                 .font(.title3)
                 .foregroundStyle(.white)

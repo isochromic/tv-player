@@ -40,15 +40,26 @@ struct FavoritesList: View {
     }
 }
 
+/// Mac: the Search sidebar item. iPhone: pushed from the magnifying glass on each tab (`searchButton()`).
 struct SearchView: View {
+    var body: some View {
+        NavigationStack {
+            SearchResults(autoFocus: false)
+                .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+        }
+    }
+}
+
+struct SearchResults: View {
+    var autoFocus: Bool
     @Environment(AppModel.self) private var model
+    @State private var searchActive = false
     @State private var results: [Channel] = []
     @State private var movies: [VodItem] = []
     @State private var shows: [VodItem] = []
 
     var body: some View {
         @Bindable var model = model
-        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     if model.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -83,8 +94,8 @@ struct SearchView: View {
             .miniPlayerInset()
             .background(OrkaBackground())
             .navigationTitle("Search")
-            .searchable(text: $model.searchQuery, prompt: "Channels, movies and shows")
-            .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+            .searchable(text: $model.searchQuery, isPresented: $searchActive, prompt: "Channels, movies and shows")
+            .onAppear { if autoFocus && model.searchQuery.isEmpty { searchActive = true } }
             .task(id: model.searchQuery) {
                 try? await Task.sleep(for: .milliseconds(200))
                 if Task.isCancelled { return }
@@ -100,6 +111,40 @@ struct SearchView: View {
                 }
                 if !Task.isCancelled { movies = m; shows = sh }
             }
+    }
+}
+
+/// Opens Search inside the current tab (the iPhone tab bar has room for five tabs, so Search isn't one).
+struct SearchRoute: Hashable {}
+
+extension View {
+    /// iPhone: a magnifying glass at the top right that opens Search. `vodPages` registers the movie/show
+    /// pages search results open (skip it where the screen already does).
+    func searchButton(vodPages: Bool = true) -> some View { modifier(SearchButtonModifier(vodPages: vodPages)) }
+}
+
+struct SearchButtonModifier: ViewModifier {
+    let vodPages: Bool
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        let base = content
+            .toolbar {
+                ToolbarItem(placement: .trailingBar) {
+                    NavigationLink(value: SearchRoute()) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Search")
+                }
+            }
+            .navigationDestination(for: SearchRoute.self) { _ in SearchResults(autoFocus: true) }
+        if vodPages {
+            base.navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+        } else {
+            base
         }
+        #else
+        content
+        #endif
     }
 }

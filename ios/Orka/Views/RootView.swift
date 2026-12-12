@@ -21,7 +21,8 @@ struct RootView: View {
                     Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
                     Tab("Movies", systemImage: "film", value: AppTab.movies) { VodBrowseView(kind: .movies) }
                     Tab("Shows", systemImage: "tv", value: AppTab.shows) { VodBrowseView(kind: .series) }
-                    Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
+                    // The iPhone tab bar holds five items and a search tab counts as one, so Search opens
+                    // from a magnifying glass at the top of each tab instead (`searchButton()`).
                 }
                 .minimizesTabBarOnScroll()
                 #endif

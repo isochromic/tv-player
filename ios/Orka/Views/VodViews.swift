@@ -41,11 +41,14 @@ struct VodBrowseView: View {
                     unavailable
                 }
             }
+            // Fills the screen from the first frame (the loading state used to show a narrow strip).
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .miniPlayerInset()
             .background(OrkaBackground())
             .navigationTitle(VodModel.title(kind))
             .largeNavigationTitle()
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+            .searchButton(vodPages: false)
             .sheet(isPresented: $showPanel) { VodSyncPanel(kind: kind) }
         }
         .task(id: model.active?.id) { model.vod.open(kind, playlist: model.active) }
@@ -78,6 +81,11 @@ struct VodBrowseView: View {
                         Button("Try again") { vod.sync(kind, playlist: model.active) }.font(.footnote.weight(.semibold))
                     }
                     .padding(.horizontal, 16)
+                } else if vod.hasCatalog(kind) {
+                    // After an update finishes the strip goes away; this says it's done and when.
+                    Label(vod.statusLine(kind), systemImage: "checkmark.circle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
                 }
                 if cats.isEmpty {
                     if let error = vod.categoriesError[kind] {
@@ -106,6 +114,7 @@ struct VodBrowseView: View {
             }
             .padding(.top, 4)
             .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
     }
@@ -400,7 +409,9 @@ struct VodSyncPanel: View {
             .disabled(!vod.isSyncing(kind))
         }
         .padding(22)
-        .presentationDetents([.medium, .large])
+        // Full height so nothing is cut off. Swiping it away keeps the update running; the strip reopens it.
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 480)
         #endif

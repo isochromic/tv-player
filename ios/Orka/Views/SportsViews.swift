@@ -52,6 +52,7 @@ struct SportsView: View {
                 }
             }
             .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
+            .searchButton()
         }
     }
 
@@ -161,11 +162,19 @@ struct GameDetailView: View {
     }
 
     private func searchButton(_ text: String) -> some View {
+        #if os(iOS)
+        // Search opens inside the Sports tab (it isn't a tab of its own on iPhone).
+        NavigationLink(value: SearchRoute()) { Text(text) }
+            .simultaneousGesture(TapGesture().onEnded { model.searchQuery = text })
+            .buttonStyle(.glass)
+            .lineLimit(1)
+        #else
         Button(text) {
             model.searchQuery = text
             model.tab = .search
         }
         .buttonStyle(.glass)
         .lineLimit(1)
+        #endif
     }
 }
