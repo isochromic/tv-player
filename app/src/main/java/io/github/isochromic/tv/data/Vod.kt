@@ -353,6 +353,10 @@ class VodStore(context: Context, playlistId: String) :
     fun recentlyAdded(kind: VodKind, limit: Int = 40): List<VodItem> =
         query(kind, "added IS NOT NULL ORDER BY added DESC LIMIT $limit", emptyArray())
 
+    /** Best-rated titles with a poster, for Home's slides when TMDB isn't available. */
+    fun topRated(kind: VodKind, limit: Int = 60): List<VodItem> =
+        query(kind, "rating IS NOT NULL AND rating <= 10 AND poster IS NOT NULL AND poster != '' ORDER BY rating DESC, added DESC LIMIT $limit", emptyArray())
+
     /** Whole-word search: every word typed must start a word of the title. */
     fun search(kind: VodKind, q: String, limit: Int = 100): List<VodItem> {
         val words = VodText.queryWords(q)

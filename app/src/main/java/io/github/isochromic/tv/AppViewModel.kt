@@ -16,6 +16,8 @@ import androidx.media3.common.MimeTypes
 import io.github.isochromic.tv.data.AccountInfo
 import io.github.isochromic.tv.data.Category
 import io.github.isochromic.tv.data.Channel
+import io.github.isochromic.tv.data.FeaturedPicker
+import io.github.isochromic.tv.data.Tmdb
 import io.github.isochromic.tv.data.LiveData
 import io.github.isochromic.tv.data.Playlist
 import io.github.isochromic.tv.data.Prefs
@@ -717,6 +719,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     setVod(kind) { VodStatus(summary = sum) }
                     vodRecent = vodRecent + (kind to recent)
                     if (cats.isNotEmpty()) vodCategories = vodCategories + (kind to cats)
+                    // Home's slides pick again from the new catalog (TMDB's list stays cached).
+                    if (vodTop.containsKey(kind)) { vodTop = vodTop - kind; loadTopForHome(kind) }
                     // Shelves reload from the full catalog the next time they show.
                     vodShelves = vodShelves.filterKeys { !it.startsWith(kind.key + ":") }
                 }
@@ -746,6 +750,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vodCategories = emptyMap()
         vodShelves = emptyMap()
         vodRecent = emptyMap()
+        vodTop = emptyMap()
+        vodTopLoading.clear()
         vodCategoriesError = emptyMap()
         vodResumes = emptyMap()
         vodResumesFor = null
@@ -1196,9 +1202,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Home's Movies/Shows slides: recently added titles with a poster, from the saved catalog only. */
+    /**
+     * Home's Movies/Shows slides: this week's TMDB trending titles the playlist has, best rated first,
+     * topped up with its own best-rated titles reshuffled weekly. From the saved catalog only.
+     */
     fun featuredVod(kind: VodKind): List<VodItem> =
-        visibleVodItems(vodRecent[kind].orEmpty()).filter { it.poster != null }.take(featured.slides)
+        visibleVodItems(vodTop[kind].orEmpty()).filter { it.poster != null }.take(featured.slides)
+
+    var vodTop by mutableStateOf<Map<VodKind, List<VodItem>>>(emptyMap())
+        private set
+    private val vodTopLoading = HashSet<VodKind>()
+
+    /**
+     * Works out the slides above. The only network call is TMDB's weekly list, at most once a day per
+     * kind (cached in Prefs); without a key (BuildConfig.TMDB_KEY empty) or offline it's the fallback alone.
+     */
+    fun loadTopForHome(kind: VodKind) {
+        val p = active ?: return
+        if (p.isM3u || vodTop.containsKey(kind) || kind in vodTopLoading) return
+        vodTopLoading += kind
+        val store = openVodStore(p)
+        val key = BuildConfig.TMDB_KEY
+        val cacheKey = "tmdb_trending_${kind.key}"
+        val cached = Tmdb.fromJson(prefs.string(cacheKey))
+        val fetchedAt = prefs.string("${cacheKey}_at")?.toLongOrNull() ?: 0L
+        viewModelScope.launch {
+            val (items, cats) = withContext(Dispatchers.IO) {
+                var titles = cached
+                if (key.isNotEmpty() && System.currentTimeMillis() - fetchedAt > 24 * 3600_000L) {
+                    val fresh = runCatching { Tmdb.fetchTrending(http, kind, key) }.getOrDefault(emptyList())
+                    if (fresh.isNotEmpty()) {
+                        titles = fresh
+                        prefs.putString(cacheKey, Tmdb.toJson(fresh))
+                        prefs.putString("${cacheKey}_at", System.currentTimeMillis().toString())
+                    }
+                }
+                runCatching {
+                    val trending = FeaturedPicker.trending(titles) { store.search(kind, it, 30) }
+                    val seen = trending.map { it.key }.toHashSet()
+                    val fallback = FeaturedPicker.weeklyShuffle(store.topRated(kind)).filter { it.key !in seen }
+                    (trending + fallback).take(40) to store.categories(kind)
+                }.getOrDefault(emptyList<VodItem>() to emptyList())
+            }
+            vodTopLoading -= kind
+            if (vodStoreFor != p.id) return@launch
+            vodTop = vodTop + (kind to items)
+            if (!vodCategories.containsKey(kind) && cats.isNotEmpty()) vodCategories = vodCategories + (kind to cats)
+        }
+    }
 
     /** Reads Recently added for Home's slides (disk only, never the network or a sync). */
     fun loadRecentForHome(kind: VodKind) {

@@ -17,6 +17,9 @@ android {
         targetSdk = 34
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
+        // TMDB key for Home's "top this week" Movies/Shows (repo secret TMDB_API_KEY). Empty = fallback.
+        val tmdbKey = (System.getenv("TMDB_API_KEY") ?: "").filter { it.isLetterOrDigit() || it in "._-" }
+        buildConfigField("String", "TMDB_KEY", "\"$tmdbKey\"")
     }
 
     signingConfigs {

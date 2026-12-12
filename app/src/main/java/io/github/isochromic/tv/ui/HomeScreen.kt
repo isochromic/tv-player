@@ -119,7 +119,7 @@ fun HomeScreen(vm: AppViewModel) {
     LaunchedEffect(vodKinds, vm.active?.id) {
         if (vodKinds.isEmpty()) return@LaunchedEffect
         delay(3_000)
-        vodKinds.forEach { vm.loadRecentForHome(it) }
+        vodKinds.forEach { vm.loadTopForHome(it) }
     }
     val actions = remember(vm) { FeaturedActions(vm) }
 

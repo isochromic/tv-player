@@ -7,8 +7,8 @@ import org.json.JSONObject
 enum class FeaturedKind(val title: String, val note: String) {
     SPORTS("Sports", "Live and upcoming games"),
     LIVE("Live TV", "What's on now in your groups"),
-    SERIES("Shows", "Recently added, once Shows has been opened"),
-    MOVIES("Movies", "Recently added, once Movies has been opened");
+    SERIES("Shows", "Top this week, once Shows has been opened"),
+    MOVIES("Movies", "Top this week, once Movies has been opened");
 
     /** Movies and Shows come from the saved catalog (downloaded when Movies/Shows is first opened). */
     val isAvailable: Boolean get() = true
