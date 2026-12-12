@@ -679,6 +679,17 @@ final class AppModel {
         store.save(favorites, key: "favorites")
     }
 
+    /// Settings > History and the Recently watched card menu.
+    func clearRecents() {
+        recents = []
+        store.save(recents, key: "recents")
+    }
+
+    func removeRecent(_ ch: Channel) {
+        recents.removeAll { $0.id == ch.id }
+        store.save(recents, key: "recents")
+    }
+
     private func noteWatched(_ ch: Channel) {
         if ch.isVod { return } // movies and episodes have their own Continue watching
         recents.removeAll { $0.id == ch.id }

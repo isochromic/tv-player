@@ -146,7 +146,8 @@ struct HomeView: View {
             channelSection(
                 title: "Recently watched",
                 channels: model.recents,
-                emptyText: "Channels you watch show up here so you can jump back in."
+                emptyText: "Channels you watch show up here so you can jump back in.",
+                removable: true
             )
             channelSection(
                 title: "Favorites",
@@ -204,7 +205,8 @@ struct HomeView: View {
         channels: [Channel],
         emptyText: String,
         actionTitle: String? = nil,
-        action: (() -> Void)? = nil
+        action: (() -> Void)? = nil,
+        removable: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: title, actionTitle: actionTitle, action: action)
@@ -219,7 +221,7 @@ struct HomeView: View {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 12) {
                         ForEach(channels) { channel in
-                            ChannelCard(channel: channel, queue: channels)
+                            ChannelCard(channel: channel, queue: channels, removable: removable)
                         }
                     }
                     .padding(.vertical, 2)

@@ -127,6 +127,8 @@ struct ChannelCard: View {
     @Environment(AppModel.self) private var model
     let channel: Channel
     let queue: [Channel]
+    /// Recently watched: the menu also offers "Remove from Recently watched".
+    var removable = false
 
     var body: some View {
         let now = model.nowNext(channel).now
@@ -154,6 +156,13 @@ struct ChannelCard: View {
             } label: {
                 Label(model.isFavorite(channel) ? "Remove from Favorites" : "Add to Favorites",
                       systemImage: model.isFavorite(channel) ? "star.slash" : "star")
+            }
+            if removable {
+                Button(role: .destructive) {
+                    model.removeRecent(channel)
+                } label: {
+                    Label("Remove from Recently watched", systemImage: "xmark.circle")
+                }
             }
         }
         .task(id: channel.id) {

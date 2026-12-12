@@ -355,6 +355,24 @@ final class VodModel {
         saveResumes()
     }
 
+    /// Settings > History: titles in Continue watching for the loaded playlist.
+    var continueWatchingCount: Int {
+        continueWatching(.movies).count + continueWatching(.series).count
+    }
+
+    /// Clears Continue watching and the resume points behind it, for one playlist.
+    func clearContinueWatching(_ playlistId: String) {
+        loadResumes(playlistId)
+        resumes = [:]
+        saveResumes()
+    }
+
+    /// Takes one movie or show (every episode) out of Continue watching.
+    func removeFromContinueWatching(_ item: VodItem) {
+        resumes = resumes.filter { $0.value.item.id != item.id }
+        saveResumes()
+    }
+
     /// Unfinished movies and shows, newest first; one entry per show (its latest episode).
     func continueWatching(_ kind: ContentKind) -> [Resume] {
         var seen = Set<String>()

@@ -117,6 +117,12 @@ class Prefs(context: Context) {
         sp.edit().putString("hidden_groups_$playlistId", arr.toString()).apply()
     }
 
+    /** Movie or show categories hidden by hand ("movies" / "series"), per playlist. */
+    fun hiddenVod(kindKey: String, playlistId: String): Set<String> = stringList("hidden_vod_${kindKey}_$playlistId").toSet()
+
+    fun saveHiddenVod(kindKey: String, playlistId: String, ids: Set<String>) =
+        saveStringList("hidden_vod_${kindKey}_$playlistId", ids.toList())
+
     fun clearHiddenGroups(playlistId: String) {
         sp.edit().remove("hidden_groups_$playlistId").apply()
     }

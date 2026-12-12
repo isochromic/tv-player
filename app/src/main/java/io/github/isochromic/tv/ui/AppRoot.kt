@@ -87,6 +87,7 @@ fun AppRoot(vm: AppViewModel) {
             vm.showPhoneImport -> PhoneImportScreen(vm)
             vm.showTeamPicker -> TeamPickerScreen(vm)
             vm.showGroupPicker -> ChannelGroupsScreen(vm)
+            vm.showVodCategories != null -> VodCategoriesScreen(vm, vm.showVodCategories!!)
             vm.showFeaturedSettings -> FeaturedSettingsScreen(vm)
             vm.gameDetail != null -> GameDetailScreen(vm)
             vm.vodDetail != null -> VodDetailScreen(vm)

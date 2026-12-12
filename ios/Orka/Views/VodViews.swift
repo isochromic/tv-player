@@ -347,6 +347,13 @@ private struct VodResumeCard: View {
             .frame(width: 200, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive) {
+                model.vod.removeFromContinueWatching(resume.item)
+            } label: {
+                Label("Remove from Continue watching", systemImage: "xmark.circle")
+            }
+        }
     }
 }
 

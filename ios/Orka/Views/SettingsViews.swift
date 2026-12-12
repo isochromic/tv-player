@@ -8,6 +8,12 @@ struct SettingsView: View {
     @State private var editing: Playlist?
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
     @State private var showSendToTV = false
+    @State private var confirmClear: ClearHistory?
+
+    private enum ClearHistory: Identifiable {
+        case recents, continueWatching
+        var id: Self { self }
+    }
 
     var body: some View {
         NavigationStack {
@@ -17,6 +23,7 @@ struct SettingsView: View {
                 homeSection
                 sportsSection
                 appearanceSection
+                historySection
                 aboutSection
             }
             .scrollContentBackground(.hidden)
@@ -259,6 +266,55 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    /// Clear Recently watched (Home) and Continue watching (Movies and Shows).
+    private var historySection: some View {
+        let hasVod = model.active.map { !$0.isM3U } ?? false
+        let resumeCount = model.vod.continueWatchingCount
+        return Section {
+            Button(role: .destructive) {
+                confirmClear = .recents
+            } label: {
+                LabeledContent("Clear Recently watched",
+                               value: model.recents.isEmpty ? "Empty" : "\(model.recents.count)")
+            }
+            .disabled(model.recents.isEmpty)
+            if hasVod {
+                Button(role: .destructive) {
+                    confirmClear = .continueWatching
+                } label: {
+                    LabeledContent("Clear Continue watching",
+                                   value: resumeCount == 0 ? "Empty" : "\(resumeCount)")
+                }
+                .disabled(resumeCount == 0)
+            }
+        } header: {
+            Text("History")
+        } footer: {
+            Text("You can also remove one channel or title: touch and hold it on Home, Movies or Shows.")
+        }
+        .task(id: model.active?.id) {
+            if let id = model.active?.id { model.vod.loadResumes(id) }
+        }
+        .confirmationDialog(
+            confirmClear == .recents ? "Clear Recently watched?" : "Clear Continue watching?",
+            isPresented: Binding(get: { confirmClear != nil }, set: { if !$0 { confirmClear = nil } }),
+            titleVisibility: .visible,
+            presenting: confirmClear
+        ) { which in
+            Button("Clear", role: .destructive) {
+                switch which {
+                case .recents: model.clearRecents()
+                case .continueWatching:
+                    if let id = model.active?.id { model.vod.clearContinueWatching(id) }
+                }
+            }
+        } message: { which in
+            Text(which == .recents
+                 ? "The channels row on Home starts empty again."
+                 : "Movies and shows you started will start from the beginning.")
         }
     }
 
