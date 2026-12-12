@@ -109,7 +109,7 @@ struct SearchResults: View {
                     m = await model.vod.search(.movies, q, playlist: model.active)
                     sh = await model.vod.search(.series, q, playlist: model.active)
                 }
-                if !Task.isCancelled { movies = m; shows = sh }
+                if !Task.isCancelled { movies = model.visibleVodItems(m); shows = model.visibleVodItems(sh) }
             }
     }
 }

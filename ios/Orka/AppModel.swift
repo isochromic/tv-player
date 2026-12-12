@@ -581,6 +581,43 @@ final class AppModel {
         rebuildVisible()
     }
 
+    // MARK: Movies and Shows follow channel groups
+
+    /// When on, a country whose live groups are all hidden is hidden in Movies and Shows too
+    /// (Settings > Library > Channel groups).
+    var vodFollowsGroups: Bool = UserDefaults.standard.object(forKey: "vod_follow_groups") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(vodFollowsGroups, forKey: "vod_follow_groups") }
+    }
+
+    /// Country tags ("NL", "FR"...) whose live groups are all hidden.
+    var hiddenCountryTags: Set<String> {
+        guard vodFollowsGroups, !hiddenGroups.isEmpty else { return [] }
+        return Set(groupPrefixes().filter { $0.ids.allSatisfy { hiddenGroups.contains($0) } }.map(\.tag))
+    }
+
+    func visibleVodCategories(_ kind: ContentKind) -> [ChannelCategory] {
+        let cats = vod.categories[kind] ?? []
+        let hidden = hiddenCountryTags
+        guard !hidden.isEmpty else { return cats }
+        return cats.filter { c in ChannelSearch.groupPrefix(c.name).map { !hidden.contains($0) } ?? true }
+    }
+
+    func visibleVodItems(_ items: [VodItem]) -> [VodItem] {
+        let hidden = hiddenCountryTags
+        guard !hidden.isEmpty else { return items }
+        var names: [String: String] = [:]
+        for k in [ContentKind.movies, .series] {
+            for c in vod.categories[k] ?? [] { names["\(k.rawValue):\(c.id)"] = c.name }
+        }
+        return items.filter { item in
+            guard let name = names["\(item.kind.rawValue):\(item.categoryId)"],
+                  let tag = ChannelSearch.groupPrefix(name) else { return true }
+            return !hidden.contains(tag)
+        }
+    }
+
+    func isVodItemVisible(_ item: VodItem) -> Bool { !visibleVodItems([item]).isEmpty }
+
     /// Region tags found in group names ("US", "FR", ...) with their group ids, biggest first.
     func groupPrefixes() -> [(tag: String, ids: [String])] {
         var map: [String: [String]] = [:]

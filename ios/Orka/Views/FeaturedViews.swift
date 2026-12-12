@@ -62,6 +62,8 @@ struct FeaturedActions {
     let model: AppModel
     let showGame: (Game) -> Void
     let channelQueue: [Channel]
+    /// Opens a movie's or show's page.
+    var showVod: (VodItem) -> Void = { _ in }
 
     func watch(_ item: FeaturedItem) {
         switch item {
@@ -70,6 +72,14 @@ struct FeaturedActions {
             if let first = chs.first { model.play(first, in: chs) } else { showGame(g) }
         case .channel(let c):
             model.play(c, in: channelQueue.isEmpty ? [c] : channelQueue)
+        case .vod(let v):
+            // Movies the iPhone can play start right away (from where you stopped); shows open their page.
+            if v.kind == .movies, v.playsOnApple, let p = model.active,
+               let ch = model.vod.channel(for: v, episode: nil, playlist: p) {
+                model.playVod([ch], index: 0)
+            } else {
+                showVod(v)
+            }
         }
     }
 
@@ -77,6 +87,7 @@ struct FeaturedActions {
         switch item {
         case .game(let g): showGame(g)
         case .channel: watch(item)
+        case .vod(let v): showVod(v)
         }
     }
 
@@ -87,6 +98,9 @@ struct FeaturedActions {
             if let net = g.networks.first, !net.isEmpty { return "Watch on \(net)" }
             return "Watch"
         case .channel: return "Watch"
+        case .vod(let v):
+            if v.kind == .series { return "Open show" }
+            return v.playsOnApple ? "Play" : "Details"
         }
     }
 }
@@ -103,6 +117,13 @@ private struct FeaturedArt: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color(hex: 0x10131F)
+            if case .vod(let v) = item {
+                // The poster, blurred, fills the slide behind its sharp copy.
+                RemoteImage(url: v.poster.flatMap(URL.init(string:)), fill: true) { Color.clear }
+                    .blur(radius: 30)
+                    .opacity(0.55)
+                    .clipped()
+            }
             RadialGradient(colors: [model.accent.opacity(0.42), .clear], center: .topLeading, startRadius: 0, endRadius: big ? 420 : 300)
             RadialGradient(colors: [glow.opacity(0.5), .clear], center: UnitPoint(x: 0.8, y: 0.35), startRadius: 0, endRadius: big ? 260 : 180)
             logos
@@ -115,6 +136,7 @@ private struct FeaturedArt: View {
         switch item {
         case .game(let g): return g.state == .live ? Brand.live.opacity(0.7) : model.highlight
         case .channel: return Color(hex: 0x5A78FF)
+        case .vod: return Color(hex: 0xB48CFF)
         }
     }
 
@@ -137,6 +159,11 @@ private struct FeaturedArt: View {
         case .channel(let c):
             ChannelLogo(channel: c, width: big ? 132 : 88, height: big ? 92 : 60)
                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        case .vod(let v):
+            RemoteImage(url: v.poster.flatMap(URL.init(string:)), fill: true) { Color.white.opacity(0.06) }
+                .frame(width: big ? 110 : 72, height: big ? 165 : 108)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
         }
     }
 }
@@ -213,6 +240,9 @@ private struct FeaturedText: View {
             } else {
                 PlainChip(text: model.groupName(c.categoryId))
             }
+        case .vod(let v):
+            PlainChip(text: v.kind == .series ? "New show" : "New movie")
+            if let r = v.rating, r > 0 { PlainChip(text: String(format: "★ %.1f", r), color: Brand.star) }
         }
     }
 
@@ -220,6 +250,7 @@ private struct FeaturedText: View {
         switch item {
         case .game(let g): return g.title
         case .channel(let c): return model.nowNext(c).now?.title ?? c.name
+        case .vod(let v): return v.name
         }
     }
 
@@ -235,6 +266,11 @@ private struct FeaturedText: View {
             return parts.joined(separator: " · ")
         case .channel(let c):
             return model.nowNext(c).now == nil ? "" : c.name
+        case .vod(let v):
+            var parts: [String] = [v.kind == .series ? "Show" : "Movie"]
+            if let y = v.year { parts.append(String(y)) }
+            if v.kind == .movies && !v.playsOnApple { parts.append("Plays on your TV") }
+            return parts.joined(separator: " · ")
         }
     }
 

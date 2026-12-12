@@ -10,7 +10,7 @@ enum FeaturedKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .sports: return "Sports"
         case .live: return "Live TV"
-        case .series: return "Series"
+        case .series: return "Shows"
         case .movies: return "Movies"
         }
     }
@@ -19,8 +19,8 @@ enum FeaturedKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .sports: return "Live and upcoming games"
         case .live: return "What's on now in your groups"
-        case .series: return "Coming when Series sync arrives"
-        case .movies: return "Coming when Movies sync arrives"
+        case .series: return "Recently added, once Shows has been opened"
+        case .movies: return "Recently added, once Movies has been opened"
         }
     }
 
@@ -33,8 +33,16 @@ enum FeaturedKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Series and Movies need their own (manual) sync first, which doesn't exist yet.
-    var isAvailable: Bool { self == .sports || self == .live }
+    /// Movies and Shows come from the saved catalog (downloaded when Movies/Shows is first opened).
+    var isAvailable: Bool { true }
+
+    var contentKind: ContentKind? {
+        switch self {
+        case .movies: return .movies
+        case .series: return .series
+        default: return nil
+        }
+    }
 }
 
 enum FeaturedStyle: String, Codable, CaseIterable, Identifiable {
@@ -100,11 +108,13 @@ struct FeaturedSettings: Codable, Equatable {
 enum FeaturedItem: Identifiable, Hashable {
     case game(Game)
     case channel(Channel)
+    case vod(VodItem)
 
     var id: String {
         switch self {
         case .game(let g): return "g-" + g.id
         case .channel(let c): return "c-" + c.id
+        case .vod(let v): return "v-" + v.id
         }
     }
 }
@@ -129,6 +139,7 @@ extension AppModel {
         let lists: [[FeaturedItem]] = featuredKindsInUse.map { kind in
             switch kind {
             case .live: return featuredChannels(now: now).map { .channel($0) }
+            case .movies, .series: return featuredVod(kind.contentKind ?? .movies).map { .vod($0) }
             default: return featuredGames(now: now).map { .game($0) }
             }
         }
@@ -202,5 +213,15 @@ extension AppModel {
     /// One line for Settings: "Sports · Spotlight" or "Off".
     var featuredSummary: String {
         featured.enabled ? "\(featuredKindsTitle) · \(featured.style.title)" : "Off"
+    }
+}
+
+extension AppModel {
+    /// Movies or Shows slides: recently added titles with a poster (movies the iPhone can play first),
+    /// from the saved catalog only. Empty until that catalog exists; Home loads it a moment after launch.
+    func featuredVod(_ kind: ContentKind) -> [VodItem] {
+        let list = visibleVodItems(vod.recent[kind] ?? []).filter { $0.poster != nil }
+        let playable = list.filter { kind == .series || $0.playsOnApple }
+        return Array((playable.isEmpty ? list : playable).prefix(featured.slides))
     }
 }

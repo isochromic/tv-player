@@ -152,6 +152,25 @@ final class VodModel {
 
     static func shelfKey(_ kind: ContentKind, _ category: String) -> String { "\(kind.rawValue):\(category)" }
 
+    /// Home's Movies/Shows slides: read Recently added from the saved catalog (disk only, never the
+    /// network, never a sync). Called by Home a few seconds after it appears.
+    func loadRecentForHome(_ kind: ContentKind, playlist p: Playlist?) {
+        guard let p, !p.isM3U, recent[kind] == nil, let store = openStore(p) else { return }
+        let id = p.id
+        Task.detached(priority: .utility) { [weak self] in
+            let items = store.recentlyAdded(kind)
+            let cats = store.categories(kind)
+            await self?.setRecent(kind, items, categories: cats, playlistId: id)
+        }
+    }
+
+    private func setRecent(_ kind: ContentKind, _ items: [VodItem], categories cats: [ChannelCategory], playlistId: String) {
+        guard storeFor == playlistId, recent[kind] == nil else { return }
+        recent[kind] = items
+        // Category names let hidden countries apply to the slides too.
+        if categories[kind] == nil, !cats.isEmpty { categories[kind] = cats }
+    }
+
     /// Catalog saved and less than a day old.
     func hasCatalog(_ kind: ContentKind) -> Bool { summaries[kind]?.syncedAt != nil }
 

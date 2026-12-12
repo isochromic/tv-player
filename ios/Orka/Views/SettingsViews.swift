@@ -573,6 +573,14 @@ struct ChannelGroupsView: View {
                     } footer: {
                         Text("Tap a tag to show or hide all of its groups. To keep only one country, choose Hide all from the menu, then tap its tag.")
                     }
+                    Section {
+                        Toggle("Also hide in Movies and Shows", isOn: Binding(
+                            get: { model.vodFollowsGroups },
+                            set: { model.vodFollowsGroups = $0 }
+                        ))
+                    } footer: {
+                        Text("A country with all its groups hidden here is hidden in Movies and Shows too, so \"|NL| NETFLIX\" goes when NL is hidden. Categories without a country tag always show.")
+                    }
                 }
             }
             Section(q.isEmpty ? "Groups" : "Matching groups") {

@@ -76,7 +76,9 @@ struct VodBrowseView: View {
 
     private var browse: some View {
         let vod = model.vod
-        let cats = vod.categories[kind] ?? []
+        let allCats = vod.categories[kind] ?? []
+        // Countries hidden in Channel groups are hidden here too (unless that's turned off).
+        let cats = model.visibleVodCategories(kind)
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if library {
@@ -103,7 +105,12 @@ struct VodBrowseView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                 }
-                if cats.isEmpty {
+                if cats.isEmpty && !allCats.isEmpty {
+                    Text("Every \(VodModel.title(kind).lowercased()) category is in a country you've hidden in Settings > Library > Channel groups.")
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 20)
+                } else if cats.isEmpty {
                     if let error = vod.categoriesError[kind] {
                         VStack(spacing: 10) {
                             Text(error).foregroundStyle(.secondary)
@@ -180,7 +187,7 @@ struct VodBrowseView: View {
                 .scrollIndicators(.hidden)
             }
         }
-        if let recent = vod.recent[kind], !recent.isEmpty {
+        if let recent = vod.recent[kind].map({ model.visibleVodItems($0) }), !recent.isEmpty {
             VodShelf(title: "Recently added", items: recent, seeAll: nil)
         }
         LazyVStack(alignment: .leading, spacing: 22) {

@@ -37,12 +37,31 @@ struct HomeView: View {
             .modifier(FeaturedGuideLoader())
             .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
             .navigationDestination(for: FavoritesRoute.self) { _ in FavoritesList() }
-            .searchButton()
+            .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+            .searchButton(vodPages: false)
+            .task(id: featuredVodKey) {
+                // Movies/Shows slides read the saved catalog, a few seconds after launch so the
+                // live channels and scores come first. Never the network, never a sync.
+                guard !featuredVodKey.isEmpty else { return }
+                try? await Task.sleep(for: .seconds(3))
+                if Task.isCancelled { return }
+                for k in model.featuredKindsInUse.compactMap(\.contentKind) {
+                    model.vod.loadRecentForHome(k, playlist: model.active)
+                }
+            }
         }
     }
 
+    /// Changes when the picked Movies/Shows slides or the playlist change.
+    private var featuredVodKey: String {
+        guard model.featured.enabled else { return "" }
+        let kinds = model.featuredKindsInUse.compactMap(\.contentKind).map(\.rawValue)
+        return kinds.isEmpty ? "" : (model.active?.id ?? "") + ":" + kinds.joined(separator: ",")
+    }
+
     private var actions: FeaturedActions {
-        FeaturedActions(model: model, showGame: { path.append($0) }, channelQueue: model.featuredChannels())
+        FeaturedActions(model: model, showGame: { path.append($0) }, channelQueue: model.featuredChannels(),
+                        showVod: { path.append($0) })
     }
 
     /// The usual large "Home" title, with the Compact slider (or the Mac's spotlight card) on top.
@@ -89,10 +108,9 @@ struct HomeView: View {
     }
 
     private func titleRow(top: CGFloat) -> some View {
+        // No "Home" title over the Spotlight (it didn't line up with the other screens' titles);
+        // just the buttons, top right.
         HStack(alignment: .center) {
-            Text("Home")
-                .font(Brand.font(28, relativeTo: .largeTitle))
-                .foregroundStyle(.white)
             Spacer()
             NavigationLink(value: SearchRoute()) {
                 Image(systemName: "magnifyingglass")
