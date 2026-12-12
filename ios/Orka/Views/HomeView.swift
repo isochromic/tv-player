@@ -6,6 +6,15 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var path = NavigationPath()
 
+    /// iPhone: Favorites moved off the tab bar (Movies and Shows took its place), so push it here.
+    private func showFavorites() {
+        #if os(macOS)
+        model.tab = .favorites
+        #else
+        path.append(FavoritesRoute())
+        #endif
+    }
+
     var body: some View {
         let items = model.featuredItems()
         let showFeatured = model.featured.enabled && (!items.isEmpty || model.featuredLoading)
@@ -27,6 +36,7 @@ struct HomeView: View {
             .refreshable { await model.refreshSports() }
             .modifier(FeaturedGuideLoader())
             .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
+            .navigationDestination(for: FavoritesRoute.self) { _ in FavoritesList() }
         }
     }
 
@@ -116,7 +126,7 @@ struct HomeView: View {
                 channels: model.favorites,
                 emptyText: "Touch and hold any channel, then choose Add to Favorites.",
                 actionTitle: model.favorites.isEmpty ? nil : "See all",
-                action: { model.tab = .favorites }
+                action: { showFavorites() }
             )
         }
     }
@@ -193,3 +203,5 @@ struct HomeView: View {
         }
     }
 }
+
+struct FavoritesRoute: Hashable {}

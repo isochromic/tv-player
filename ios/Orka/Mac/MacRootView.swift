@@ -23,6 +23,8 @@ struct MacMainView: View {
                 sidebarRow("Home", "house", .home)
                 sidebarRow("Guide", "list.bullet.rectangle", .guide)
                 sidebarRow("Sports", "sportscourt", .sports)
+                sidebarRow("Movies", "film", .movies)
+                sidebarRow("Shows", "tv", .shows)
                 sidebarRow("Favorites", "star", .favorites)
                 sidebarRow("Search", "magnifyingglass", .search)
 
@@ -42,6 +44,8 @@ struct MacMainView: View {
                 case .home: HomeView()
                 case .guide: MacGuideView()
                 case .sports: SportsView()
+                case .movies: VodBrowseView(kind: .movies)
+                case .shows: VodBrowseView(kind: .series)
                 case .favorites: FavoritesView()
                 case .search: SearchView()
                 }

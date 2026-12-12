@@ -21,6 +21,9 @@ final class VodModel {
 
     static let kinds: [ContentKind] = [.movies, .series]
 
+    /// Shown to the user as "Shows".
+    static func title(_ kind: ContentKind) -> String { kind == .series ? "Shows" : "Movies" }
+
     func isSyncing(_ kind: ContentKind) -> Bool { states[kind] == .syncing }
 
     func hasFailed(_ kind: ContentKind) -> Bool {
@@ -94,6 +97,11 @@ final class VodModel {
         }
         if let store {
             summaries[kind] = store.summary(kind)
+            if error == nil {
+                recent[kind] = store.recentlyAdded(kind)
+                // Shelves reload from the full catalog next time they show.
+                shelves = shelves.filter { !$0.key.hasPrefix(kind.rawValue + ":") }
+            }
         }
     }
 
@@ -111,6 +119,16 @@ final class VodModel {
         states.removeAll()
         progress.removeAll()
         summaries.removeAll()
+        categories.removeAll()
+        shelves.removeAll()
+        recent.removeAll()
+        categoriesError.removeAll()
+        shelfLoading.removeAll()
+        openedAt.removeAll()
+        movieInfos.removeAll()
+        seriesInfos.removeAll()
+        resumes.removeAll()
+        resumesFor = nil
         store = nil
         storeFor = nil
     }
@@ -118,6 +136,199 @@ final class VodModel {
     func removePlaylist(_ id: String) {
         if storeFor == id { reset() }
         VodStore.remove(playlistId: id)
+        UserDefaults.standard.removeObject(forKey: "vod_resume_\(id)")
+    }
+
+    // MARK: Browsing (only once Movies or Shows is opened)
+
+    private(set) var categories: [ContentKind: [ChannelCategory]] = [:]
+    private(set) var shelves: [String: [VodItem]] = [:]
+    private(set) var recent: [ContentKind: [VodItem]] = [:]
+    private(set) var categoriesError: [ContentKind: String] = [:]
+    @ObservationIgnored private var shelfLoading = Set<String>()
+    @ObservationIgnored private var openedAt: [ContentKind: Date] = [:]
+    @ObservationIgnored private var movieInfos: [String: MovieInfo] = [:]
+    @ObservationIgnored private var seriesInfos: [String: SeriesInfo] = [:]
+
+    static func shelfKey(_ kind: ContentKind, _ category: String) -> String { "\(kind.rawValue):\(category)" }
+
+    /// Catalog saved and less than a day old.
+    func hasCatalog(_ kind: ContentKind) -> Bool { summaries[kind]?.syncedAt != nil }
+
+    /// Movies or Shows was opened: show what's saved at once, fetch categories if there are none,
+    /// and (re)build the full catalog in the background when it's missing or over a day old.
+    func open(_ kind: ContentKind, playlist p: Playlist?) {
+        guard let p, !p.isM3U, let store = openStore(p) else { return }
+        if let last = openedAt[kind], Date().timeIntervalSince(last) < 60 { return }
+        openedAt[kind] = Date()
+        loadResumes(p.id)
+        let id = p.id
+        let client = self.client
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let summary = store.summary(kind)
+            var cats = store.categories(kind)
+            let recent = store.recentlyAdded(kind)
+            await self?.applyOpened(kind, playlistId: id, summary: summary, categories: cats, recent: recent)
+            if cats.isEmpty {
+                do {
+                    cats = try await client.vodCategories(p, kind: kind)
+                    try? store.saveCategories(kind, cats)
+                    await self?.applyOpened(kind, playlistId: id, summary: summary, categories: cats, recent: recent)
+                } catch {
+                    await self?.setCategoriesError(kind, playlistId: id, error)
+                }
+            }
+            let stale = summary?.syncedAt.map { Date().timeIntervalSince($0) > 24 * 3600 } ?? true
+            if stale { await self?.sync(kind, playlist: p) }
+        }
+    }
+
+    private func applyOpened(_ kind: ContentKind, playlistId: String, summary: VodStore.Summary?,
+                             categories cats: [ChannelCategory], recent items: [VodItem]) {
+        guard storeFor == playlistId else { return }
+        if let summary { summaries[kind] = summary }
+        if !cats.isEmpty { categories[kind] = cats; categoriesError[kind] = nil }
+        recent[kind] = items
+    }
+
+    private func setCategoriesError(_ kind: ContentKind, playlistId: String, _ error: Error) {
+        guard storeFor == playlistId, (categories[kind] ?? []).isEmpty else { return }
+        categoriesError[kind] = Self.friendly(error)
+        openedAt[kind] = nil
+    }
+
+    /// One category's titles, loaded when its row scrolls into view: from the saved catalog if
+    /// there is one, else from the provider (and saved for next time).
+    func loadShelf(_ kind: ContentKind, category: String, playlist p: Playlist?) {
+        let key = Self.shelfKey(kind, category)
+        guard let p, shelves[key] == nil, !shelfLoading.contains(key), let store = openStore(p) else { return }
+        shelfLoading.insert(key)
+        let client = self.client
+        let id = p.id
+        let fromStore = hasCatalog(kind)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var items = store.items(kind, category: category)
+            if items.isEmpty && !fromStore {
+                if let fetched = try? await client.vodItems(p, kind: kind, categoryId: category) {
+                    items = fetched
+                    try? store.replaceCategory(kind, category: category, items: fetched)
+                }
+            }
+            await self?.setShelf(key, items, playlistId: id)
+        }
+    }
+
+    private func setShelf(_ key: String, _ items: [VodItem], playlistId: String) {
+        shelfLoading.remove(key)
+        guard storeFor == playlistId else { return }
+        shelves[key] = items
+    }
+
+    /// Search the saved catalog (whole words, like channel search).
+    func search(_ kind: ContentKind, _ query: String, playlist p: Playlist?) async -> [VodItem] {
+        guard let p, !p.isM3U, let store = openStore(p) else { return [] }
+        return await Task.detached(priority: .userInitiated) { store.search(kind, query) }.value
+    }
+
+    func movieInfo(_ item: VodItem, playlist p: Playlist) async throws -> MovieInfo {
+        if let hit = movieInfos[item.id] { return hit }
+        let info = try await client.movieInfo(p, item: item)
+        movieInfos[item.id] = info
+        return info
+    }
+
+    func seriesInfo(_ item: VodItem, playlist p: Playlist) async throws -> SeriesInfo {
+        if let hit = seriesInfos[item.id] { return hit }
+        let info = try await client.seriesInfo(p, item: item)
+        seriesInfos[item.id] = info
+        return info
+    }
+
+    // MARK: Watching and resuming
+
+    struct Resume: Codable, Hashable {
+        var item: VodItem
+        var episode: Episode?
+        var position: Double
+        var duration: Double
+        var updated: Date
+
+        var fraction: Double { duration > 0 ? min(1, position / duration) : 0 }
+        var finished: Bool { fraction > 0.95 }
+    }
+
+    /// Keyed by the player's stream id ("vod.m.<id>" or "vod.e.<episode id>"), per playlist.
+    private(set) var resumes: [String: Resume] = [:]
+    @ObservationIgnored private var resumesFor: String?
+    @ObservationIgnored private var nowPlaying: [String: (VodItem, Episode?)] = [:]
+
+    func loadResumes(_ playlistId: String) {
+        guard resumesFor != playlistId else { return }
+        resumesFor = playlistId
+        if let data = UserDefaults.standard.data(forKey: "vod_resume_\(playlistId)"),
+           let saved = try? JSONDecoder().decode([String: Resume].self, from: data) {
+            resumes = saved
+        } else {
+            resumes = [:]
+        }
+    }
+
+    private func saveResumes() {
+        guard let id = resumesFor, let data = try? JSONEncoder().encode(resumes) else { return }
+        UserDefaults.standard.set(data, forKey: "vod_resume_\(id)")
+    }
+
+    static func streamId(_ item: VodItem, _ episode: Episode?) -> String {
+        if let episode { return "vod.e.\(episode.id)" }
+        return "vod.m.\(item.itemId)"
+    }
+
+    /// Something to play in the player, built from a movie or an episode.
+    func channel(for item: VodItem, episode: Episode?, playlist p: Playlist) -> Channel? {
+        let address: URL?
+        if let episode {
+            address = XtreamClient.episodeURL(p, episode)
+        } else {
+            address = XtreamClient.movieURL(p, streamId: item.itemId, ext: item.ext)
+        }
+        guard let url = address else { return nil }
+        let sid = Self.streamId(item, episode)
+        nowPlaying[sid] = (item, episode)
+        let name = episode.map { "\(item.name) · S\($0.season) E\($0.number)" } ?? item.name
+        return Channel(playlistId: p.id, streamId: sid, num: 0, name: name, logo: item.poster,
+                       categoryId: "", epgId: nil, url: url.absoluteString)
+    }
+
+    func resumePosition(for channel: Channel) -> Double? {
+        guard let r = resumes[channel.streamId], !r.finished, r.position > 10 else { return nil }
+        return r.position - 3
+    }
+
+    func progressChanged(_ channel: Channel, position: Double, duration: Double) {
+        guard let entry = nowPlaying[channel.streamId], duration > 0 else { return }
+        loadResumes(channel.playlistId)
+        resumes[channel.streamId] = Resume(item: entry.0, episode: entry.1, position: position, duration: duration, updated: Date())
+        saveResumes()
+    }
+
+    func startOver(_ channel: Channel) {
+        resumes[channel.streamId] = nil
+        saveResumes()
+    }
+
+    /// Unfinished movies and shows, newest first; one entry per show (its latest episode).
+    func continueWatching(_ kind: ContentKind) -> [Resume] {
+        var seen = Set<String>()
+        return resumes.values
+            .filter { $0.item.kind == kind && $0.position > 30 }
+            .sorted { $0.updated > $1.updated }
+            .filter { seen.insert($0.item.id).inserted }
+            .filter { !$0.finished || $0.episode != nil }
+    }
+
+    /// The latest episode watched of a show, if any.
+    func lastEpisode(of item: VodItem) -> Resume? {
+        resumes.values.filter { $0.item.id == item.id && $0.episode != nil }.max { $0.updated < $1.updated }
     }
 
     // MARK: Text
@@ -159,4 +370,9 @@ final class VodModel {
         }
         return (error as? LocalizedError)?.errorDescription ?? "Something went wrong."
     }
+}
+
+extension Channel {
+    /// A movie or episode played through the live player (see VodModel.channel(for:)).
+    var isVod: Bool { streamId.hasPrefix("vod.") }
 }

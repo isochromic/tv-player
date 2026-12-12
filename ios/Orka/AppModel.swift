@@ -4,7 +4,7 @@ import SwiftUI
 import OrkaCore
 
 enum AppTab: Hashable {
-    case home, guide, sports, favorites, search
+    case home, guide, sports, movies, shows, favorites, search
 }
 
 /// Where each kind of content stands. Only Live TV syncs on its own; Movies and Series are
@@ -196,6 +196,10 @@ final class AppModel {
         player.urlProvider = { [weak self] channel in self?.streamURL(for: channel) }
         player.headersProvider = { [weak self] channel in self?.streamHeaders(for: channel) ?? [:] }
         player.onTuned = { [weak self] channel in self?.noteWatched(channel) }
+        player.resumePosition = { [weak self] channel in self?.vod.resumePosition(for: channel) }
+        player.onVodProgress = { [weak self] channel, position, duration in
+            self?.vod.progressChanged(channel, position: position, duration: duration)
+        }
         player.onPictureInPictureStarted = { [weak self] in self?.showPlayer = false }
         player.onRestoreFromPictureInPicture = { [weak self] in self?.showPlayer = true }
     }
@@ -582,6 +586,7 @@ final class AppModel {
     func isFavorite(_ ch: Channel) -> Bool { favoriteIDs.contains(ch.id) }
 
     func toggleFavorite(_ ch: Channel) {
+        if ch.isVod { return }
         if favoriteIDs.contains(ch.id) {
             favorites.removeAll { $0.id == ch.id }
             favoriteIDs.remove(ch.id)
@@ -597,6 +602,7 @@ final class AppModel {
     }
 
     private func noteWatched(_ ch: Channel) {
+        if ch.isVod { return } // movies and episodes have their own Continue watching
         recents.removeAll { $0.id == ch.id }
         recents.insert(ch, at: 0)
         if recents.count > 20 { recents.removeLast(recents.count - 20) }
@@ -616,6 +622,21 @@ final class AppModel {
         } else {
             player.start(queue: [channel], index: 0)
         }
+        showPlayer = true
+    }
+
+    /// Plays a movie or an episode (a queue of episodes lets CH+/CH- move between them).
+    func playVod(_ queue: [Channel], index: Int, fromStart: Bool = false) {
+        guard queue.indices.contains(index) else { return }
+        vod.pauseForPlayback()
+        let target = queue[index]
+        if player.current?.id == target.id {
+            if fromStart { player.seek(to: 0) }
+            showPlayer = true
+            return
+        }
+        if fromStart { vod.startOver(target) }
+        player.start(queue: queue, index: index)
         showPlayer = true
     }
 

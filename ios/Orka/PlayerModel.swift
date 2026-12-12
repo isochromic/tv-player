@@ -23,6 +23,17 @@ final class PlayerModel {
     private(set) var failed = false
 
     var current: Channel? { queue.indices.contains(index) ? queue[index] : nil }
+    /// A movie or episode (not live): seeking covers the whole file, the end is the end.
+    var isVod: Bool { current?.isVod ?? false }
+    /// Seconds watched and total, for a movie or episode's seek bar.
+    private(set) var vodPosition: Double = 0
+    private(set) var vodDuration: Double = 0
+    /// Where a movie or episode should start (resume), asked when it loads.
+    @ObservationIgnored var resumePosition: (@MainActor (Channel) -> Double?)?
+    /// Reports how far into a movie or episode we are (every few seconds, and when it stops).
+    @ObservationIgnored var onVodProgress: (@MainActor (Channel, Double, Double) -> Void)?
+    @ObservationIgnored private var pendingSeek: Double?
+    @ObservationIgnored private var timeObserver: Any?
 
     @ObservationIgnored let avPlayer = AVPlayer()
     @ObservationIgnored var urlProvider: (@MainActor (Channel) -> URL?)?
@@ -58,6 +69,9 @@ final class PlayerModel {
     private let stallTimeout: Duration = .seconds(15)
 
     init() {
+        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 600), queue: .main) { [weak self] time in
+            Task { @MainActor in self?.tick(time.seconds) }
+        }
         avPlayer.publisher(for: \.timeControlStatus)
             .receive(on: RunLoop.main)
             .sink { [weak self] value in
@@ -78,6 +92,7 @@ final class PlayerModel {
     // MARK: Control
 
     func start(queue: [Channel], index: Int) {
+        reportVodProgress()
         zapTask?.cancel()
         activateAudio()
         self.queue = queue
@@ -89,6 +104,7 @@ final class PlayerModel {
     /// Channel up/down. A short delay lets you flick through several channels without starting each stream.
     func zap(_ delta: Int) {
         guard !queue.isEmpty else { return }
+        reportVodProgress()
         index = ((index + delta) % queue.count + queue.count) % queue.count
         status = "Loading…"
         failed = false
@@ -131,6 +147,7 @@ final class PlayerModel {
     /// After a long pause the spot we stopped at may have dropped out of the live stream's
     /// window; playing from there fails, so jump to "live" instead.
     private func jumpToLiveIfBehind() {
+        guard !isVod else { return }
         guard let item = avPlayer.currentItem,
               let range = item.seekableTimeRanges.last?.timeRangeValue,
               range.duration.seconds > 1 else { return }
@@ -159,6 +176,7 @@ final class PlayerModel {
     }
 
     func stop() {
+        reportVodProgress()
         zapTask?.cancel()
         cancelRetry()
         stallTask?.cancel()
@@ -174,6 +192,9 @@ final class PlayerModel {
         failed = false
         isPaused = false
         retries = 0
+        vodPosition = 0
+        vodDuration = 0
+        pendingSeek = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         // Hand the audio back so music or podcasts can resume. (The Mac has no audio session.)
         #if os(iOS)
@@ -228,7 +249,7 @@ final class PlayerModel {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: c.name,
             MPMediaItemPropertyArtist: "Kroma",
-            MPNowPlayingInfoPropertyIsLiveStream: true,
+            MPNowPlayingInfoPropertyIsLiveStream: !c.isVod,
             MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : 1.0,
         ]
     }
@@ -280,7 +301,13 @@ final class PlayerModel {
     // MARK: Seeking (within what the stream keeps buffered)
 
     /// Jumps back or forward within the live stream's buffer. Forward past the end lands on "live".
+    /// For a movie or episode the whole file can be sought.
     func seek(by seconds: Double) {
+        if isVod {
+            let end = vodDuration > 0 ? vodDuration - 1 : .greatestFiniteMagnitude
+            seek(to: min(max(0, avPlayer.currentTime().seconds + seconds), end))
+            return
+        }
         guard let item = avPlayer.currentItem,
               let range = item.seekableTimeRanges.last?.timeRangeValue,
               range.duration.seconds > 1 else { return }
@@ -404,6 +431,9 @@ final class PlayerModel {
     // MARK: Loading and reconnecting
 
     private func load() {
+        vodPosition = 0
+        vodDuration = 0
+        pendingSeek = current.flatMap { c in c.isVod ? resumePosition?(c) : nil }
         cancelRetry()
         failed = false
         retries = 0
@@ -420,6 +450,8 @@ final class PlayerModel {
         }
         // Some M3U channels only play with a particular app name or referring site.
         let headers = headersProvider?(channel) ?? [:]
+        // A movie that dropped picks up where it was.
+        if channel.isVod, pendingSeek == nil, vodPosition > 5 { pendingSeek = vodPosition }
         let asset = headers.isEmpty
             ? AVURLAsset(url: url)
             : AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
@@ -446,8 +478,8 @@ final class PlayerModel {
             .publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: item)
             .merge(with: NotificationCenter.default.publisher(for: AVPlayerItem.failedToPlayToEndTimeNotification, object: item))
             .sink { [weak self] _ in
-                // Live streams shouldn't end; treat it as a dropped connection.
-                Task { @MainActor in self?.connectionDropped() }
+                // Live streams shouldn't end; treat it as a dropped connection. A movie just ends.
+                Task { @MainActor in self?.itemEnded() }
             }
     }
 
@@ -455,7 +487,12 @@ final class PlayerModel {
         guard item === avPlayer.currentItem else { return }
         switch value {
         case .failed: connectionDropped()
-        case .readyToPlay: if !retryPending { status = "" }
+        case .readyToPlay:
+            if !retryPending { status = "" }
+            if let to = pendingSeek {
+                pendingSeek = nil
+                avPlayer.seek(to: CMTime(seconds: to, preferredTimescale: 600))
+            }
         default: break
         }
     }
@@ -489,6 +526,40 @@ final class PlayerModel {
                 self.connectionDropped()
             }
         }
+    }
+
+    private func itemEnded() {
+        guard isVod else { connectionDropped(); return }
+        if let item = avPlayer.currentItem, item.status == .failed || item.error != nil {
+            connectionDropped()
+            return
+        }
+        isPaused = true
+        stallTask?.cancel()
+        status = "Finished"
+        if vodDuration > 0 { vodPosition = vodDuration }
+        reportVodProgress()
+        updateNowPlaying()
+    }
+
+    private func tick(_ seconds: Double) {
+        guard isVod, seconds.isFinite, pendingSeek == nil else { return }
+        vodPosition = seconds
+        if let d = avPlayer.currentItem?.duration.seconds, d.isFinite, d > 0 { vodDuration = d }
+        // Saved every 10 seconds of watching.
+        if Int(seconds) % 10 == 0 { reportVodProgress() }
+    }
+
+    private func reportVodProgress() {
+        guard let c = current, c.isVod, vodDuration > 0 else { return }
+        onVodProgress?(c, vodPosition, vodDuration)
+    }
+
+    /// Movies and episodes: jump to a spot (the seek bar).
+    func seek(to seconds: Double) {
+        guard isVod else { return }
+        vodPosition = seconds
+        avPlayer.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
     }
 
     private func connectionDropped() {

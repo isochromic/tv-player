@@ -80,6 +80,8 @@ enum DemoMode {
         case "guide": model.tab = .guide
         case "sports": model.tab = .sports
         case "favorites": model.tab = .favorites
+        case "movies": model.tab = .movies
+        case "shows": model.tab = .shows
         case "search": model.tab = .search
         case "home": model.tab = .home
         default: break

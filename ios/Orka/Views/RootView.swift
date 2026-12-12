@@ -19,7 +19,8 @@ struct RootView: View {
                     Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
                     Tab("Guide", systemImage: "list.bullet.rectangle", value: AppTab.guide) { GuideView() }
                     Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
-                    Tab("Favorites", systemImage: "star.fill", value: AppTab.favorites) { FavoritesView() }
+                    Tab("Movies", systemImage: "film", value: AppTab.movies) { VodBrowseView(kind: .movies) }
+                    Tab("Shows", systemImage: "tv", value: AppTab.shows) { VodBrowseView(kind: .series) }
                     Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
                 }
                 .minimizesTabBarOnScroll()

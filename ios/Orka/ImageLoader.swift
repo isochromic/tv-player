@@ -26,6 +26,12 @@ final class ImageLoader {
             guard let (data, _) = try? await URLSession.shared.data(for: request),
                   let image = PlatformImage(data: data) else { return nil }
             #if canImport(UIKit)
+            // Movie posters often arrive at full size; shrink them so long shelves stay light.
+            let w = image.size.width * image.scale
+            if w > 500, image.size.width > 0 {
+                let target = CGSize(width: 400, height: (400 * image.size.height / image.size.width).rounded())
+                if let small = image.preparingThumbnail(of: target) { return small }
+            }
             return image.preparingForDisplay() ?? image
             #else
             return image
@@ -46,6 +52,8 @@ final class ImageLoader {
 /// A remote image with a placeholder, backed by ImageLoader.
 struct RemoteImage<Placeholder: View>: View {
     let url: URL?
+    /// Fill the frame (posters) instead of fitting inside it (logos).
+    var fill = false
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var loaded: PlatformImage?
 
@@ -53,7 +61,7 @@ struct RemoteImage<Placeholder: View>: View {
         let image = loaded ?? url.flatMap { ImageLoader.shared.cached($0) }
         Group {
             if let image {
-                Image(platformImage: image).resizable().scaledToFit()
+                Image(platformImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
             } else {
                 placeholder()
             }

@@ -127,6 +127,9 @@ struct MacPlayerView: View {
 
     private func controlBar(_ player: PlayerModel) -> some View {
         VStack(spacing: 12) {
+            if player.isVod && player.vodDuration > 0 {
+                VodSeekBar(player: player)
+            }
             if let channel = player.current, let now = model.nowNext(channel).now {
                 HStack(spacing: 10) {
                     Text(now.start.formatted(date: .omitted, time: .shortened))
@@ -152,7 +155,7 @@ struct MacPlayerView: View {
                 Spacer(minLength: 12)
                 plain("info.circle", "Stream info (⌘I)") { ui.showInfo.toggle() }
                 plain("list.bullet", "Channel list (⌘L)") { ui.showChannels.toggle() }
-                if let channel = player.current {
+                if let channel = player.current, !channel.isVod {
                     plain(model.isFavorite(channel) ? "star.fill" : "star", "Favorite (⌘D)") { model.toggleFavorite(channel) }
                 }
                 plain("pip.enter", "Picture in picture (⌥⌘P)") { player.togglePictureInPicture() }
@@ -303,7 +306,9 @@ struct KromaCommands: Commands {
             Button("Home") { model.tab = .home }.keyboardShortcut("1")
             Button("Guide") { model.tab = .guide }.keyboardShortcut("2")
             Button("Sports") { model.tab = .sports }.keyboardShortcut("3")
-            Button("Favorites") { model.tab = .favorites }.keyboardShortcut("4")
+            Button("Movies") { model.tab = .movies }.keyboardShortcut("4")
+            Button("Shows") { model.tab = .shows }.keyboardShortcut("5")
+            Button("Favorites") { model.tab = .favorites }.keyboardShortcut("6")
             Button("Search") { model.tab = .search }.keyboardShortcut("f")
         }
 

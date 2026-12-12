@@ -162,9 +162,11 @@ struct PlayerView: View {
                     }
                     .shadow(radius: 6)
                     Spacer(minLength: 0)
-                    roundButton(model.isFavorite(channel) ? "star.fill" : "star", label: "Favorite") {
-                        model.toggleFavorite(channel)
-                        poke()
+                    if !channel.isVod {
+                        roundButton(model.isFavorite(channel) ? "star.fill" : "star", label: "Favorite") {
+                            model.toggleFavorite(channel)
+                            poke()
+                        }
                     }
                 }
                 if AVPictureInPictureController.isPictureInPictureSupported() {
@@ -185,8 +187,12 @@ struct PlayerView: View {
                             .foregroundStyle(player.failed ? .red : .white)
                     }
                     // Channel down · back 15s · play/pause · ahead 15s · channel up
+                    if player.isVod && player.vodDuration > 0 {
+                        VodSeekBar(player: player)
+                    }
+                    let channelButtons = !(player.isVod && player.queue.count < 2)
                     HStack(spacing: 14) {
-                        channelButton(up: false) { player.zap(-1); poke() }
+                        if channelButtons { channelButton(up: false) { player.zap(-1); poke() } }
                         roundButton("gobackward.15", size: 50, label: "Back 15 seconds") { player.seek(by: -15); poke() }
                         roundButton(player.isPaused || player.failed ? "play.fill" : "pause.fill", size: 66,
                                     label: player.isPaused ? "Play" : "Pause") {
@@ -194,7 +200,7 @@ struct PlayerView: View {
                             poke()
                         }
                         roundButton("goforward.15", size: 50, label: "Ahead 15 seconds") { player.seek(by: 15); poke() }
-                        channelButton(up: true) { player.zap(1); poke() }
+                        if channelButtons { channelButton(up: true) { player.zap(1); poke() } }
                     }
                     if let now = nn.now {
                         VStack(alignment: .leading, spacing: 6) {
