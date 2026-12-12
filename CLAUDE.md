@@ -188,8 +188,11 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
 - iPhone/Mac can't play MKV/AVI (AVPlayer): such titles are shown but marked (`VodFormat.playsOnApple`).
 - Progress: non-blocking strip right next to the Movies/Shows title; selecting it opens a panel (steps,
   Cancel, "Keep browsing"). Progress updates at most twice a second.
-- Screens (Dec 2026): iPhone uses mockup option A (Alex's pick): tabs Home, Guide, Sports, Movies, Shows, and
-  Search as the round iOS 26 search tab; Favorites moved to Home ("See all" pushes `FavoritesRoute`). Mac: Movies
+- Screens (Dec 2026): the iPhone tab bar fits only 5 items and a `role: .search` tab counts as one (option A
+  as first drawn put Shows under More). Default (Alex's pick, "option 1"): tabs Home, Guide, Sports, Movies, Shows;
+  Search is a top-right magnifying glass on each tab (`searchButton()` → `SearchRoute` → `SearchResults`).
+  Settings > Home > Tabs (`TabLayout`, UserDefaults `tab_layout`) can switch to one Library tab (Movies | Shows
+  segmented picker) plus the round Search tab. Favorites moved to Home ("See all" pushes `FavoritesRoute`). Mac: Movies
   ⌘4 / Shows ⌘5 sidebar items. TV: `Section.MOVIES`/`SHOWS` menu items (`ui/VodScreens.kt`: title + strip,
   Continue watching, Recently added, one lazily loaded row per category; `VodSyncPanel`; `VodDetailScreen` via
   `vm.vodDetail`). Opening a screen = `openVod` (saved data at once, categories if none, auto-sync if the catalog
