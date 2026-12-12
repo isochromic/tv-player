@@ -39,12 +39,14 @@ public struct Team: Codable, Hashable, Identifiable, Sendable {
     public var nickname: String
     public var abbr: String
     public var logo: String?
+    /// ESPN's team color as hex without "#" (e.g. "003594"), when it has one. Fills Home's Spotlight.
+    public var color: String?
 
     /// e.g. "NFL:19"
     public var key: String { "\(league.rawValue):\(teamId)" }
     public var id: String { key }
 
-    public init(league: League, teamId: String, displayName: String, shortName: String, nickname: String, abbr: String, logo: String?) {
+    public init(league: League, teamId: String, displayName: String, shortName: String, nickname: String, abbr: String, logo: String?, color: String? = nil) {
         self.league = league
         self.teamId = teamId
         self.displayName = displayName
@@ -52,6 +54,7 @@ public struct Team: Codable, Hashable, Identifiable, Sendable {
         self.nickname = nickname
         self.abbr = abbr
         self.logo = logo
+        self.color = color
     }
 }
 
@@ -230,6 +233,17 @@ public struct SportsClient: Sendable {
         )
     }
 
+    /// "color" unless it's near-black or white (some teams), then "alternateColor"; nil if neither is usable.
+    static func teamColor(_ t: [String: Any]) -> String? {
+        func usable(_ h: String?) -> String? {
+            guard let h, h.count == 6, let v = Int(h, radix: 16) else { return nil }
+            let r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255
+            let lum = (r * 299 + g * 587 + b * 114) / 1000
+            return lum < 18 || lum > 235 ? nil : h.uppercased()
+        }
+        return usable(t.str("color")) ?? usable(t.str("alternateColor"))
+    }
+
     static func parseTeam(_ t: [String: Any], league: League) -> Team? {
         guard let id = t.str("id"), let display = t.str("displayName") ?? t.str("name") else { return nil }
         let logo = t.str("logo") ?? ((t["logos"] as? [[String: Any]])?.first)?.str("href")
@@ -240,7 +254,8 @@ public struct SportsClient: Sendable {
             shortName: t.str("shortDisplayName") ?? display,
             nickname: t.str("name") ?? t.str("shortDisplayName") ?? display,
             abbr: t.str("abbreviation") ?? String(display.prefix(3)).uppercased(),
-            logo: logo
+            logo: logo,
+            color: teamColor(t)
         )
     }
 

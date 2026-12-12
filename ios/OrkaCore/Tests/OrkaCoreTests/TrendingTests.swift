@@ -15,17 +15,19 @@ final class TrendingTests: XCTestCase {
     }
 
     func testParseTrendingMoviesAndShows() {
-        let movies = #"{"results":[{"title":"Dune: Part Two","original_title":"Dune: Part Two","release_date":"2024-02-27","vote_average":8.1},{"title":""}]}"#
+        let movies = #"{"results":[{"title":"Dune: Part Two","original_title":"Dune: Part Two","release_date":"2024-02-27","vote_average":8.1,"backdrop_path":"/abc.jpg"},{"title":""}]}"#
         let m = TMDB.parseTrending(Data(movies.utf8), kind: .movies)
         XCTAssertEqual(m.count, 1)
         XCTAssertEqual(m[0].year, 2024)
         XCTAssertNil(m[0].originalTitle)
         XCTAssertEqual(m[0].rating ?? 0, 8.1, accuracy: 0.001)
+        XCTAssertEqual(m[0].backdrop, "https://image.tmdb.org/t/p/w1280/abc.jpg")
         let tv = #"{"results":[{"name":"Shōgun","original_name":"SHOGUN","first_air_date":"2024-02-27","vote_average":8.6}]}"#
         let t = TMDB.parseTrending(Data(tv.utf8), kind: .series, startRank: 20)
         XCTAssertEqual(t[0].title, "Shōgun")
         XCTAssertEqual(t[0].originalTitle, "SHOGUN")
         XCTAssertEqual(t[0].rank, 20)
+        XCTAssertNil(t[0].backdrop)
     }
 
     func testMatchingNeedsSameTitleAndCloseYear() {

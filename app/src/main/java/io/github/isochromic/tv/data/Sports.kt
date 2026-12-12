@@ -28,6 +28,8 @@ data class Team(
     val nickname: String,
     val abbr: String,
     val logo: String?,
+    /** ESPN's team color as hex without "#", when usable. Fills Home's Spotlight. */
+    val color: String? = null,
 ) {
     val key: String get() = "${league.name}:$id"
 }
@@ -148,6 +150,17 @@ class SportsClient(private val http: OkHttpClient) {
             .getOrDefault(0)
     }
 
+    /** "color" unless near-black or white, then "alternateColor"; null if neither is usable (same as iOS). */
+    private fun teamColor(t: JSONObject): String? {
+        fun usable(h: String?): String? {
+            if (h == null || h.length != 6) return null
+            val v = h.toIntOrNull(16) ?: return null
+            val lum = (((v shr 16) and 255) * 299 + ((v shr 8) and 255) * 587 + (v and 255) * 114) / 1000
+            return if (lum < 18 || lum > 235) null else h.uppercase()
+        }
+        return usable(t.str("color")) ?: usable(t.str("alternateColor"))
+    }
+
     private fun parseTeam(league: League, t: JSONObject): Team? {
         val id = t.str("id") ?: return null
         val display = t.str("displayName") ?: t.str("name") ?: return null
@@ -160,6 +173,7 @@ class SportsClient(private val http: OkHttpClient) {
             nickname = t.str("name") ?: t.str("shortDisplayName") ?: display,
             abbr = t.str("abbreviation") ?: display.take(3).uppercase(),
             logo = logo,
+            color = teamColor(t),
         )
     }
 

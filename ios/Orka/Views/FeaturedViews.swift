@@ -221,6 +221,7 @@ private struct FeaturedText: View {
 
     @ViewBuilder
     private var chips: some View {
+        if big { PlainChip(text: kindLabel) }
         switch item {
         case .game(let g):
             switch g.state {
@@ -241,8 +242,18 @@ private struct FeaturedText: View {
                 PlainChip(text: model.groupName(c.categoryId))
             }
         case .vod(let v):
-            PlainChip(text: v.kind == .series ? "New show" : "New movie")
+            if !big { PlainChip(text: kindLabel) }
             if let r = v.rating, r > 0 { PlainChip(text: String(format: "★ %.1f", r), color: Brand.star) }
+            if let n = model.vod.trendRank[v.id] { PlainChip(text: "#\(n) this week") }
+        }
+    }
+
+    /// Which kind of slide this is ("SPORTS", "LIVE TV", "MOVIES", "SHOWS"); it stands in for a screen title.
+    private var kindLabel: String {
+        switch item {
+        case .game: return "SPORTS"
+        case .channel: return "LIVE TV"
+        case .vod(let v): return v.kind == .series ? "SHOWS" : "MOVIES"
         }
     }
 
@@ -301,8 +312,9 @@ private struct WatchButton: View {
 
 // MARK: Spotlight
 
-/// Full-width slides. On iPhone it runs behind the status bar and the "Home" title (`topInset`
-/// = the space they take); on the Mac it's a rounded card at the top of the page.
+/// Full-width slides whose picture fills the whole slide. On iPhone it runs behind the status bar and
+/// the Search/Settings buttons (`topInset` = the space they take; no "Home" title, owner's pick
+/// "option 4"); on the Mac it's a rounded card at the top of the page.
 struct FeaturedSpotlight: View {
     @Environment(AppModel.self) private var model
     let items: [FeaturedItem]
@@ -344,9 +356,10 @@ struct FeaturedSpotlight: View {
         }
         .frame(height: height)
         .overlay(alignment: .bottomTrailing) {
+            // Level with the Watch button (42 tall, 16 from the bottom).
             SliderDots(ids: ids, current: $current)
-                .padding(.trailing, 18)
-                .padding(.bottom, 14 + 9)
+                .padding(.trailing, titleRow == nil ? 24 : 16)
+                .padding(.bottom, 16 + (42 - 23) / 2)
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
@@ -358,12 +371,13 @@ struct FeaturedSpotlight: View {
 
     private func page(_ item: FeaturedItem) -> some View {
         ZStack(alignment: .bottomLeading) {
-            FeaturedArt(item: item, logoTop: topInset + (titleRow == nil ? 24 : 56), big: true)
+            SpotlightArt(item: item, topInset: topInset)
             LinearGradient(
                 stops: [
-                    .init(color: .black.opacity(0.35), location: 0),
-                    .init(color: .clear, location: 0.3),
-                    .init(color: Brand.background.opacity(0.6), location: 0.62),
+                    .init(color: Brand.background.opacity(0.55), location: 0),
+                    .init(color: Brand.background.opacity(0.05), location: 0.28),
+                    .init(color: Brand.background.opacity(0.35), location: 0.55),
+                    .init(color: Brand.background.opacity(0.92), location: 0.84),
                     .init(color: Brand.background, location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom
@@ -372,12 +386,101 @@ struct FeaturedSpotlight: View {
             .onTapGesture { actions.open(item) }
             VStack(alignment: .leading, spacing: 10) {
                 FeaturedText(item: item, big: true)
-                WatchButton(title: actions.watchTitle(item), big: true) { actions.watch(item) }
+                HStack(spacing: 10) {
+                    WatchButton(title: actions.watchTitle(item), big: true) { actions.watch(item) }
+                    Spacer(minLength: 0)
+                    // Room for the dots, which sit over the pages so they don't slide along.
+                    Color.clear.frame(width: dotsWidth, height: 1)
+                }
             }
-            .padding(.leading, titleRow == nil ? 24 : 16)
-            .padding(.trailing, 130)
-            .padding(.bottom, 14)
+            .padding(.horizontal, titleRow == nil ? 24 : 16)
+            .padding(.bottom, 16)
         }
+    }
+
+    private var dotsWidth: CGFloat { items.count > 1 ? CGFloat(items.count - 1) * 13 + 22 : 0 }
+}
+
+/// What fills a whole Spotlight slide: the movie's or show's wide picture (else its poster), the two
+/// teams' colors with big logos, or the channel's logo on a color glow.
+private struct SpotlightArt: View {
+    @Environment(AppModel.self) private var model
+    let item: FeaturedItem
+    var topInset: CGFloat
+
+    var body: some View {
+        ZStack {
+            Color(hex: 0x10131F)
+            switch item {
+            case .vod(let v): vodArt(v)
+            case .game(let g): gameArt(g)
+            case .channel(let c): channelArt(c)
+            }
+        }
+        .clipped()
+    }
+
+    @ViewBuilder
+    private func vodArt(_ v: VodItem) -> some View {
+        let wide = model.vod.backdrops[v.id]
+        let poster = v.poster.flatMap(URL.init(string:))
+        // Color.clear sets the size; the picture overlays it, so a filled picture can't widen the page.
+        Color.clear.overlay {
+            if let wide, !wide.isEmpty {
+                RemoteImage(url: URL(string: wide), fill: true) {
+                    RemoteImage(url: poster, fill: true) { Color.clear }.blur(radius: 24)
+                }
+            } else {
+                // Until the wide picture is known (or when there's none) the poster fills the slide,
+                // softened while we wait.
+                RemoteImage(url: poster, fill: true) { Color.clear }
+                    .blur(radius: wide == nil ? 24 : 0)
+            }
+        }
+        .clipped()
+        .task(id: v.id) { model.vod.loadBackdrop(v, playlist: model.active) }
+    }
+
+    private func gameArt(_ g: Game) -> some View {
+        let away = teamColor(g.away.team, fallback: model.accent)
+        let home = teamColor(g.home.team, fallback: model.highlight)
+        return GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let logo = min(w * 0.6, h * 0.62)
+            ZStack {
+                LinearGradient(stops: [.init(color: away, location: 0), .init(color: away, location: 0.496),
+                                       .init(color: home, location: 0.504), .init(color: home, location: 1)],
+                               startPoint: UnitPoint(x: 0, y: 0.25), endPoint: UnitPoint(x: 1, y: 0.75))
+                TeamLogo(team: g.away.team, size: logo)
+                    .opacity(0.4)
+                    .position(x: logo * 0.38, y: topInset + (h - topInset) * 0.4)
+                TeamLogo(team: g.home.team, size: logo)
+                    .opacity(0.4)
+                    .position(x: w - logo * 0.38, y: topInset + (h - topInset) * 0.4)
+            }
+        }
+    }
+
+    private func channelArt(_ c: Channel) -> some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack {
+                Color(hex: 0x141A33)
+                RadialGradient(colors: [Color(hex: 0x5A78FF).opacity(0.75), .clear],
+                               center: UnitPoint(x: 0.6, y: 0.4), startRadius: 0, endRadius: 320)
+                RadialGradient(colors: [model.accent.opacity(0.35), .clear],
+                               center: UnitPoint(x: 0.1, y: 0.1), startRadius: 0, endRadius: 260)
+                ChannelLogo(channel: c, width: 200, height: 140)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.2)))
+                    .position(x: geo.size.width / 2, y: topInset + (h - topInset) * 0.36)
+            }
+        }
+    }
+
+    private func teamColor(_ t: Team, fallback: Color) -> Color {
+        guard let hex = t.color, let v = UInt32(hex, radix: 16) else { return fallback.opacity(0.55) }
+        return Color(hex: v)
     }
 }
 

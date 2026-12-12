@@ -14,19 +14,23 @@ public struct TrendingTitle: Codable, Hashable, Sendable {
     public var rating: Double?
     /// 0 = most trending.
     public var rank: Int
+    /// Wide picture (image.tmdb.org, 1280 wide) for the Spotlight background.
+    public var backdrop: String?
 
-    public init(title: String, originalTitle: String?, year: Int?, rating: Double?, rank: Int) {
+    public init(title: String, originalTitle: String?, year: Int?, rating: Double?, rank: Int, backdrop: String? = nil) {
         self.title = title
         self.originalTitle = originalTitle
         self.year = year
         self.rating = rating
         self.rank = rank
+        self.backdrop = backdrop
     }
 }
 
 public enum TMDB {
     /// Pages of 20 to read (60 titles per kind).
     public static let pages = 3
+    public static let imageBase = "https://image.tmdb.org/t/p/w1280"
 
     /// A v4 "API Read Access Token" goes in a header; a v3 key goes in the address.
     public static func request(_ kind: ContentKind, page: Int, key: String) -> URLRequest? {
@@ -68,8 +72,9 @@ public enum TMDB {
             let date = r[tv ? "first_air_date" : "release_date"] as? String
             let year = date.flatMap { Int($0.prefix(4)) }
             let rating = (r["vote_average"] as? NSNumber)?.doubleValue
+            let backdrop = (r["backdrop_path"] as? String).flatMap { $0.hasPrefix("/") ? imageBase + $0 : nil }
             out.append(TrendingTitle(title: title, originalTitle: original == title ? nil : original,
-                                     year: year, rating: rating, rank: startRank + out.count))
+                                     year: year, rating: rating, rank: startRank + out.count, backdrop: backdrop))
         }
         return out
     }
@@ -124,6 +129,11 @@ public enum FeaturedPicker {
     /// The playlist's own titles that are trending this week, highest rated first (TMDB's rating,
     /// then the trending order). `lookup` searches the catalog; at most one title per trending entry.
     public static func trending(_ titles: [TrendingTitle], lookup: (String) -> [VodItem]) -> [VodItem] {
+        trendingMatches(titles, lookup: lookup).map(\.0)
+    }
+
+    /// Same, with the TMDB entry each title matched (for its backdrop and trending position).
+    public static func trendingMatches(_ titles: [TrendingTitle], lookup: (String) -> [VodItem]) -> [(VodItem, TrendingTitle)] {
         var picked: [(VodItem, TrendingTitle)] = []
         var seen = Set<String>()
         for t in titles {
@@ -138,7 +148,7 @@ public enum FeaturedPicker {
             let ra = a.1.rating ?? a.0.rating ?? 0, rb = b.1.rating ?? b.0.rating ?? 0
             return ra != rb ? ra > rb : a.1.rank < b.1.rank
         }
-        return picked.map(\.0)
+        return picked
     }
 
     /// The fallback: the best-rated titles, in an order that changes once a week (same all week).

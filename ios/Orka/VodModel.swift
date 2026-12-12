@@ -128,6 +128,8 @@ final class VodModel {
         shelves.removeAll()
         recent.removeAll()
         top.removeAll()
+        trendRank.removeAll()
+        backdrops.removeAll()
         topLoading.removeAll()
         categoriesError.removeAll()
         shelfLoading.removeAll()
@@ -215,19 +217,52 @@ final class VodModel {
                     UserDefaults.standard.set(data, forKey: cacheKey)
                 }
             }
-            let trending = FeaturedPicker.trending(titles) { store.search(kind, $0, limit: 30) }
+            let matches = FeaturedPicker.trendingMatches(titles) { store.search(kind, $0, limit: 30) }
+            let trending = matches.map(\.0)
             let seen = Set(trending.map(\.id))
+            // "#1 this week" = place among the playlist's own trending titles, in TMDB's order.
+            var ranks: [String: Int] = [:]
+            for (i, m) in matches.sorted(by: { $0.1.rank < $1.1.rank }).enumerated() { ranks[m.0.id] = i + 1 }
+            var backdrops: [String: String] = [:]
+            for m in matches { if let b = m.1.backdrop { backdrops[m.0.id] = b } }
             let fallback = FeaturedPicker.weeklyShuffle(store.topRated(kind)).filter { !seen.contains($0.id) }
             let cats = store.categories(kind)
-            await self?.setTop(kind, Array((trending + fallback).prefix(40)), categories: cats, playlistId: id)
+            await self?.setTop(kind, Array((trending + fallback).prefix(40)), ranks: ranks, backdrops: backdrops,
+                               categories: cats, playlistId: id)
         }
     }
 
-    private func setTop(_ kind: ContentKind, _ items: [VodItem], categories cats: [ChannelCategory], playlistId: String) {
+    private func setTop(_ kind: ContentKind, _ items: [VodItem], ranks: [String: Int], backdrops new: [String: String],
+                        categories cats: [ChannelCategory], playlistId: String) {
         topLoading.remove(kind)
         guard storeFor == playlistId else { return }
         top[kind] = items
+        trendRank.merge(ranks) { $1 }
+        backdrops.merge(new) { old, _ in old }
         if categories[kind] == nil, !cats.isEmpty { categories[kind] = cats }
+    }
+
+    /// Place in this week's trending list (1 = most trending of the playlist's titles), for the slide chip.
+    private(set) var trendRank: [String: Int] = [:]
+    /// Wide pictures that fill the Spotlight, by item id ("" = the title has none; use its poster).
+    /// From TMDB's list when it matched, else the provider's title info, asked for only when the slide shows.
+    private(set) var backdrops: [String: String] = [:]
+    @ObservationIgnored private var backdropLoading = Set<String>()
+
+    func loadBackdrop(_ item: VodItem, playlist p: Playlist?) {
+        guard let p, backdrops[item.id] == nil, !backdropLoading.contains(item.id) else { return }
+        backdropLoading.insert(item.id)
+        Task { [weak self] in
+            guard let self else { return }
+            var url: String?
+            if item.kind == .series {
+                url = (try? await self.seriesInfo(item, playlist: p))?.backdrop
+            } else {
+                url = (try? await self.movieInfo(item, playlist: p))?.backdrop
+            }
+            self.backdropLoading.remove(item.id)
+            self.backdrops[item.id] = url ?? ""
+        }
     }
 
     /// Settings > Library > Movie / Show categories: the saved list, else just the categories from the
