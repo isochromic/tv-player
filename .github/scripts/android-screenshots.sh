@@ -35,6 +35,12 @@ launch() {
   wait_ready
 }
 
+# The emulator's network can take a moment after boot; without it the playlist can't be added.
+for i in $(seq 1 60); do
+  adb shell ping -c 1 -W 2 raw.githubusercontent.com >/dev/null 2>&1 && break
+  sleep 2
+done
+
 launch --es demo_section home --es demo_featured spotlight,sports
 
 # Home: Spotlight slider, then the rows under it.

@@ -18,7 +18,7 @@ enum class FeaturedStyle(val title: String, val note: String) {
     /** Big, full width, behind the "Home" title. */
     SPOTLIGHT("Spotlight", "Big, full width, behind the title"),
     /** Smaller cards with the next one peeking in. */
-    COMPACT("Compact", "Smaller cards, more of Home on screen"),
+    COMPACT("Compact", "Smaller cards, more Home"),
 }
 
 data class FeaturedSettings(
