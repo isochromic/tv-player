@@ -19,8 +19,8 @@ enum FeaturedKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .sports: return "Live and upcoming games"
         case .live: return "What's on now in your groups"
-        case .series: return "Recently added, once Shows has been opened"
-        case .movies: return "Recently added, once Movies has been opened"
+        case .series: return "Top this week, once Shows has been opened"
+        case .movies: return "Top this week, once Movies has been opened"
         }
     }
 
@@ -217,10 +217,11 @@ extension AppModel {
 }
 
 extension AppModel {
-    /// Movies or Shows slides: recently added titles with a poster (movies the iPhone can play first),
-    /// from the saved catalog only. Empty until that catalog exists; Home loads it a moment after launch.
+    /// Movies or Shows slides: this week's trending titles the playlist has, best rated first
+    /// (TMDB), topped up with its best-rated titles reshuffled weekly; movies the iPhone can play first.
+    /// From the saved catalog only. Empty until that catalog exists; Home loads it a moment after launch.
     func featuredVod(_ kind: ContentKind) -> [VodItem] {
-        let list = visibleVodItems(vod.recent[kind] ?? []).filter { $0.poster != nil }
+        let list = visibleVodItems(vod.top[kind] ?? []).filter { $0.poster != nil }
         let playable = list.filter { kind == .series || $0.playsOnApple }
         return Array((playable.isEmpty ? list : playable).prefix(featured.slides))
     }

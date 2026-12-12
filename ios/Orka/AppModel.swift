@@ -204,6 +204,7 @@ final class AppModel {
             featuredGroupIDs = store.load("featured_groups_\(id)", as: [String].self) ?? []
         }
 
+        vod.activePlaylist = { [weak self] in self?.active }
         player.urlProvider = { [weak self] channel in self?.streamURL(for: channel) }
         player.headersProvider = { [weak self] channel in self?.streamHeaders(for: channel) ?? [:] }
         player.onTuned = { [weak self] channel in self?.noteWatched(channel) }

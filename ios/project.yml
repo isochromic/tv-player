@@ -30,6 +30,8 @@ targets:
       properties:
         CFBundleDisplayName: Kroma
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        # TMDB key for "top this week" (repo secret TMDB_API_KEY, passed in by testflight.yml). Empty = fallback.
+        TMDBKey: "$(TMDB_API_KEY)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UIAppFonts:
           - KronaOne-Regular.ttf
@@ -84,6 +86,8 @@ targets:
         CFBundleDisplayName: Kroma
         CFBundleName: Kroma
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        # TMDB key for "top this week" (repo secret TMDB_API_KEY, passed in by testflight.yml). Empty = fallback.
+        TMDBKey: "$(TMDB_API_KEY)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         # Mac apps load bundled fonts from this folder (inside Contents/Resources).
         ATSApplicationFontsPath: "."

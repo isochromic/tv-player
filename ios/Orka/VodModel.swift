@@ -99,6 +99,11 @@ final class VodModel {
             summaries[kind] = store.summary(kind)
             if error == nil {
                 recent[kind] = store.recentlyAdded(kind)
+                // Home's slides pick again from the new catalog (TMDB's list stays cached).
+                if top[kind] != nil, let id = storeFor, let p = activePlaylist?(), p.id == id {
+                    top[kind] = nil
+                    loadTopForHome(kind, playlist: p)
+                }
                 // Shelves reload from the full catalog next time they show.
                 shelves = shelves.filter { !$0.key.hasPrefix(kind.rawValue + ":") }
             }
@@ -122,6 +127,8 @@ final class VodModel {
         categories.removeAll()
         shelves.removeAll()
         recent.removeAll()
+        top.removeAll()
+        topLoading.removeAll()
         categoriesError.removeAll()
         shelfLoading.removeAll()
         openedAt.removeAll()
@@ -168,6 +175,58 @@ final class VodModel {
         guard storeFor == playlistId, recent[kind] == nil else { return }
         recent[kind] = items
         // Category names let hidden countries apply to the slides too.
+        if categories[kind] == nil, !cats.isEmpty { categories[kind] = cats }
+    }
+
+    // MARK: Featured "Top this week"
+
+    /// Home's Movies/Shows slides: the playlist's titles that are trending on TMDB this week, best
+    /// rated first, topped up with its own best-rated titles (reshuffled weekly). Without a TMDB key
+    /// or offline, only the latter. Reads the saved catalog; the only network call is TMDB's list,
+    /// at most once a day per kind.
+    private(set) var top: [ContentKind: [VodItem]] = [:]
+    /// Set by AppModel, so a finished sync can refresh Home's slides.
+    @ObservationIgnored var activePlaylist: (() -> Playlist?)?
+    @ObservationIgnored private var topLoading = Set<ContentKind>()
+
+    static var tmdbKey: String? {
+        let k = (Bundle.main.object(forInfoDictionaryKey: "TMDBKey") as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return k.isEmpty || k.hasPrefix("$(") ? nil : k
+    }
+
+    private struct TrendingCache: Codable {
+        var fetched: Date
+        var titles: [TrendingTitle]
+    }
+
+    func loadTopForHome(_ kind: ContentKind, playlist p: Playlist?) {
+        guard let p, !p.isM3U, top[kind] == nil, !topLoading.contains(kind), let store = openStore(p) else { return }
+        topLoading.insert(kind)
+        let id = p.id
+        let cacheKey = "tmdb_trending_\(kind.rawValue)"
+        let cached = UserDefaults.standard.data(forKey: cacheKey).flatMap { try? JSONDecoder().decode(TrendingCache.self, from: $0) }
+        let key = Self.tmdbKey
+        Task.detached(priority: .utility) { [weak self] in
+            var titles = cached?.titles ?? []
+            let stale = cached.map { Date().timeIntervalSince($0.fetched) > 24 * 3600 } ?? true
+            if stale, let key, let fresh = try? await TMDB.fetchTrending(kind, key: key), !fresh.isEmpty {
+                titles = fresh
+                if let data = try? JSONEncoder().encode(TrendingCache(fetched: Date(), titles: fresh)) {
+                    UserDefaults.standard.set(data, forKey: cacheKey)
+                }
+            }
+            let trending = FeaturedPicker.trending(titles) { store.search(kind, $0, limit: 30) }
+            let seen = Set(trending.map(\.id))
+            let fallback = FeaturedPicker.weeklyShuffle(store.topRated(kind)).filter { !seen.contains($0.id) }
+            let cats = store.categories(kind)
+            await self?.setTop(kind, Array((trending + fallback).prefix(40)), categories: cats, playlistId: id)
+        }
+    }
+
+    private func setTop(_ kind: ContentKind, _ items: [VodItem], categories cats: [ChannelCategory], playlistId: String) {
+        topLoading.remove(kind)
+        guard storeFor == playlistId else { return }
+        top[kind] = items
         if categories[kind] == nil, !cats.isEmpty { categories[kind] = cats }
     }
 

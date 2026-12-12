@@ -41,6 +41,7 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
       TEAM_ID: QWV5JCH6AS
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
@@ -97,6 +98,7 @@ jobs:
             DEVELOPMENT_TEAM="$TEAM_ID" \
             ${{ matrix.archive_signing }} \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            TMDB_API_KEY="$TMDB_API_KEY" \
             | tee build.log | tail -n 30
 
       - name: Sign and upload to TestFlight

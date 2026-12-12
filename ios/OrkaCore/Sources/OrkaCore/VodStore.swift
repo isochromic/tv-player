@@ -74,6 +74,12 @@ public final class VodStore: @unchecked Sendable {
                      [.text(kind.rawValue), .int(limit)], Self.row(kind))
     }
 
+    /// Best-rated titles with a poster, for the featured slider when TMDB isn't available.
+    public func topRated(_ kind: ContentKind, limit: Int = 60) -> [VodItem] {
+        reader.query("SELECT \(Self.columns) FROM items WHERE kind = ? AND rating IS NOT NULL AND rating <= 10 AND poster IS NOT NULL AND poster != '' ORDER BY rating DESC, added DESC LIMIT ?",
+                     [.text(kind.rawValue), .int(limit)], Self.row(kind))
+    }
+
     public func item(_ kind: ContentKind, id: String) -> VodItem? {
         reader.query("SELECT \(Self.columns) FROM items WHERE kind = ? AND id = ?", [.text(kind.rawValue), .text(id)], Self.row(kind)).first
     }

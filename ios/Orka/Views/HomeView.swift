@@ -41,12 +41,13 @@ struct HomeView: View {
             .searchButton(vodPages: false)
             .task(id: featuredVodKey) {
                 // Movies/Shows slides read the saved catalog, a few seconds after launch so the
-                // live channels and scores come first. Never the network, never a sync.
+                // live channels and scores come first. Never a sync; the only network call is TMDB's
+                // weekly trending list, at most once a day.
                 guard !featuredVodKey.isEmpty else { return }
                 try? await Task.sleep(for: .seconds(3))
                 if Task.isCancelled { return }
                 for k in model.featuredKindsInUse.compactMap(\.contentKind) {
-                    model.vod.loadRecentForHome(k, playlist: model.active)
+                    model.vod.loadTopForHome(k, playlist: model.active)
                 }
             }
         }
