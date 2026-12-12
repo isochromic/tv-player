@@ -67,7 +67,7 @@ fun FeaturedSettingsScreen(vm: AppViewModel) {
 @Composable
 private fun FeaturedOptions(vm: AppViewModel, firstFocus: FocusRequester, openGroups: () -> Unit) {
     val s = vm.featured
-    fun set(value: FeaturedSettings) = vm.setFeatured(value)
+    fun set(value: FeaturedSettings) = vm.updateFeatured(value)
     fun onOff(b: Boolean) = if (b) "On" else "Off"
 
     LazyColumn(

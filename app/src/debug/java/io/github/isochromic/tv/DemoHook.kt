@@ -83,7 +83,7 @@ object DemoHook {
                     runCatching { FeaturedStyle.valueOf(word) }.getOrNull()?.let { f = f.copy(style = it) }
                     runCatching { FeaturedKind.valueOf(word) }.getOrNull()?.let { f = f.copy(kind = it) }
                 }
-                vm.setFeatured(f)
+                vm.updateFeatured(f)
             }
             if (open == "featured") vm.showFeaturedSettings = true
             if (group != null) vm.groupsWithChannels().firstOrNull { it.name == group }?.let { vm.guideCategory = it.id }

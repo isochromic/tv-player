@@ -887,7 +887,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return "Coming up" to (upcoming.filter { it.involves(favoriteTeams) } + upcoming.filterNot { it.involves(favoriteTeams) }).take(10)
     }
 
-    fun setFeatured(value: FeaturedSettings) {
+    fun updateFeatured(value: FeaturedSettings) {
         featured = value
         prefs.featuredSettings = value.toJson()
     }
