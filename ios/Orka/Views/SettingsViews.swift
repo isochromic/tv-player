@@ -8,6 +8,12 @@ struct SettingsView: View {
     @State private var editing: Playlist?
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
     @State private var showSendToTV = false
+    @State private var confirmClear: ClearHistory?
+
+    private enum ClearHistory: Identifiable {
+        case recents, continueWatching
+        var id: Self { self }
+    }
 
     var body: some View {
         NavigationStack {
@@ -17,6 +23,7 @@ struct SettingsView: View {
                 homeSection
                 sportsSection
                 appearanceSection
+                historySection
                 aboutSection
             }
             .scrollContentBackground(.hidden)
@@ -206,6 +213,14 @@ struct SettingsView: View {
                 }
             }
         }
+        NavigationLink {
+            VodCategoriesView(kind: kind)
+        } label: {
+            LabeledContent(kind == .series ? "Show categories" : "Movie categories") {
+                let hidden = (model.hiddenVodCategories[kind] ?? []).count
+                Text(hidden == 0 ? "All shown" : "\(hidden) hidden")
+            }
+        }
         if vod.isSyncing(kind) {
             Button("Cancel \(name) update", role: .destructive) { vod.cancel(kind) }
         } else {
@@ -251,6 +266,55 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    /// Clear Recently watched (Home) and Continue watching (Movies and Shows).
+    private var historySection: some View {
+        let hasVod = model.active.map { !$0.isM3U } ?? false
+        let resumeCount = model.vod.continueWatchingCount
+        return Section {
+            Button(role: .destructive) {
+                confirmClear = .recents
+            } label: {
+                LabeledContent("Clear Recently watched",
+                               value: model.recents.isEmpty ? "Empty" : "\(model.recents.count)")
+            }
+            .disabled(model.recents.isEmpty)
+            if hasVod {
+                Button(role: .destructive) {
+                    confirmClear = .continueWatching
+                } label: {
+                    LabeledContent("Clear Continue watching",
+                                   value: resumeCount == 0 ? "Empty" : "\(resumeCount)")
+                }
+                .disabled(resumeCount == 0)
+            }
+        } header: {
+            Text("History")
+        } footer: {
+            Text("You can also remove one channel or title: touch and hold it on Home, Movies or Shows.")
+        }
+        .task(id: model.active?.id) {
+            if let id = model.active?.id { model.vod.loadResumes(id) }
+        }
+        .confirmationDialog(
+            confirmClear == .recents ? "Clear Recently watched?" : "Clear Continue watching?",
+            isPresented: Binding(get: { confirmClear != nil }, set: { if !$0 { confirmClear = nil } }),
+            titleVisibility: .visible,
+            presenting: confirmClear
+        ) { which in
+            Button("Clear", role: .destructive) {
+                switch which {
+                case .recents: model.clearRecents()
+                case .continueWatching:
+                    if let id = model.active?.id { model.vod.clearContinueWatching(id) }
+                }
+            }
+        } message: { which in
+            Text(which == .recents
+                 ? "The channels row on Home starts empty again."
+                 : "Movies and shows you started will start from the beginning.")
         }
     }
 
@@ -645,5 +709,108 @@ struct ChannelGroupsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(tag), \(none ? "hidden" : (all ? "shown" : "partly shown"))")
+    }
+}
+
+
+/// Settings > Library > Movie / Show categories: hide the ones you don't want (per playlist).
+/// Hidden ones leave Movies/Shows, Recently added, search and the Featured slides.
+struct VodCategoriesView: View {
+    let kind: ContentKind
+    @Environment(AppModel.self) private var model
+    @State private var search = ""
+
+    var body: some View {
+        let all = model.vod.categories[kind] ?? []
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = q.isEmpty ? all : all.filter {
+            ChannelSearch.matches(nameWords: ChannelSearch.words($0.name), queryWords: ChannelSearch.words(q))
+        }
+        let countryTags = model.hiddenCountryTags
+        List {
+            if all.isEmpty {
+                if let error = model.vod.categoriesError[kind] {
+                    Text(error).foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 10) { ProgressView(); Text("Getting categories…").foregroundStyle(.secondary) }
+                }
+            } else {
+                if q.isEmpty {
+                    let prefixes = tags(all)
+                    if !prefixes.isEmpty {
+                        Section {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], spacing: 10) {
+                                ForEach(prefixes, id: \.tag) { p in chip(p.tag, ids: p.ids) }
+                            }
+                            .padding(.vertical, 6)
+                        } header: {
+                            Text("By country")
+                        } footer: {
+                            Text("Tap a tag to show or hide all of its categories.")
+                        }
+                    }
+                }
+                Section {
+                    ForEach(shown) { c in
+                        let countryHidden = ChannelSearch.groupPrefix(c.name).map { countryTags.contains($0) } ?? false
+                        Toggle(isOn: Binding(
+                            get: { model.isVodCategoryShown(kind, c.id) },
+                            set: { model.setVodCategories(kind, [c.id], visible: $0) }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(c.name).lineLimit(1)
+                                if countryHidden {
+                                    Text("Hidden by Channel groups").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text(q.isEmpty ? "Categories" : "Matching categories")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(OrkaBackground())
+        .navigationTitle(kind == .series ? "Show categories" : "Movie categories")
+        .inlineNavigationTitle()
+        .searchable(text: $search, prompt: "Find a category")
+        .toolbar {
+            ToolbarItem(placement: .trailingBar) {
+                Menu {
+                    Button("Show all") { model.setVodCategories(kind, all.map(\.id), visible: true) }
+                    Button("Hide all", role: .destructive) { model.setVodCategories(kind, all.map(\.id), visible: false) }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+        }
+        .task { await model.vod.loadCategoriesForSettings(kind, playlist: model.active) }
+    }
+
+    private func tags(_ cats: [ChannelCategory]) -> [(tag: String, ids: [String])] {
+        var map: [String: [String]] = [:]
+        for c in cats { if let t = ChannelSearch.groupPrefix(c.name) { map[t, default: []].append(c.id) } }
+        return map.map { ($0.key, $0.value) }.sorted { a, b in a.ids.count != b.ids.count ? a.ids.count > b.ids.count : a.tag < b.tag }
+    }
+
+    private func chip(_ tag: String, ids: [String]) -> some View {
+        let visible = ids.filter { model.isVodCategoryShown(kind, $0) }.count
+        let all = visible == ids.count
+        let none = visible == 0
+        return Button {
+            model.setVodCategories(kind, ids, visible: none)
+        } label: {
+            VStack(spacing: 2) {
+                Text(tag).font(.headline)
+                Text("\(ids.count) categor\(ids.count == 1 ? "y" : "ies")").font(.caption2)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(all ? model.accent.opacity(0.85) : Color.white.opacity(none ? 0.04 : 0.12),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .foregroundStyle(all ? Color.black : (none ? Color.secondary : Color.primary))
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -128,6 +128,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Every channel from the provider, hidden groups included (favorites use this). */
     var allChannels by mutableStateOf<List<Channel>>(emptyList())
         private set
+    // Movie and show categories hidden by hand (Settings > Movie / Show categories), per playlist.
+    var hiddenVodCategories by mutableStateOf<Map<VodKind, Set<String>>>(emptyMap())
+        private set
     /** Group ids hidden in Settings > Channel groups (saved per playlist). */
     var hiddenGroups by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -135,6 +138,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var groupCounts by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
     var showGroupPicker by mutableStateOf(false)
+    /** Settings > Movie / Show categories. */
+    var showVodCategories by mutableStateOf<VodKind?>(null)
 
     // M3U guide (XMLTV) status, shown in Settings
     var guideSyncing by mutableStateOf(false)
@@ -258,6 +263,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         active?.id?.let {
             hiddenGroups = prefs.hiddenGroups(it)
             featuredGroupIds = prefs.featuredGroups(it)
+            hiddenVodCategories = loadHiddenVod(it)
         }
         loadActive()
         checkForUpdate(manual = false)
@@ -433,6 +439,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         allChannels = emptyList()
         groupCounts = emptyMap()
         hiddenGroups = prefs.hiddenGroups(id)
+        hiddenVodCategories = loadHiddenVod(id)
         featuredGroupIds = prefs.featuredGroups(id)
         account = null
         epgStates.values.forEach { it.value = null }
@@ -459,6 +466,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.saveRecents(recents)
         prefs.saveFeaturedGroups(id, emptyList())
         prefs.putString("vod_resume_$id", null)
+        VodKind.values().forEach { prefs.saveHiddenVod(it.key, id, emptySet()) }
         if (activeId == id || playlists.none { it.id == activeId }) {
             val next = playlists.firstOrNull()
             if (next != null) setActive(next.id) else {
@@ -1014,6 +1022,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .filter { !it.finished || it.episode != null }
     }
 
+    /** Settings > History: how many titles Continue watching holds for this playlist. */
+    fun continueWatchingCount(): Int {
+        val p = active ?: return 0
+        if (vodResumesFor != p.id) return 0
+        return VodKind.values().sumOf { continueWatching(it).size }
+    }
+
+    /** Reads the saved resume points (small; for Settings > History). */
+    fun loadResumesForSettings() {
+        active?.let { loadVodResumes(it.id) }
+    }
+
+    /** Clears Continue watching (and the resume points behind it) for the playlist in use. */
+    fun clearContinueWatching() {
+        val p = active ?: return
+        loadVodResumes(p.id)
+        vodResumes = emptyMap()
+        saveVodResumes()
+    }
+
+    /** Clears Recently watched on Home (every playlist). */
+    fun clearRecents() {
+        recents = emptyList()
+        prefs.saveRecents(recents)
+    }
+
     fun lastEpisode(item: VodItem): VodResume? =
         vodResumes.values.filter { it.item.key == item.key && it.episode != null }.maxByOrNull { it.updatedMs }
 
@@ -1184,21 +1218,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return groupPrefixes().filter { (_, ids) -> ids.all { it in hiddenGroups } }.map { it.first }.toSet()
     }
 
+
+    private fun loadHiddenVod(playlistId: String): Map<VodKind, Set<String>> =
+        VodKind.values().associateWith { prefs.hiddenVod(it.key, playlistId) }
+
+    fun isVodCategoryShown(kind: VodKind, id: String) = id !in hiddenVodCategories[kind].orEmpty()
+
+    fun setVodCategories(kind: VodKind, ids: Collection<String>, visible: Boolean) {
+        val cur = hiddenVodCategories[kind].orEmpty()
+        val next = if (visible) cur - ids.toSet() else cur + ids
+        hiddenVodCategories = hiddenVodCategories + (kind to next)
+        active?.id?.let { prefs.saveHiddenVod(kind.key, it, next) }
+    }
+
+    /** For Settings: the saved categories, else just the categories from the provider (never the full catalog). */
+    fun loadVodCategoriesForSettings(kind: VodKind) {
+        val p = active ?: return
+        if (p.isM3u) return
+        val store = openVodStore(p)
+        viewModelScope.launch {
+            var cats = withContext(Dispatchers.IO) { runCatching { store.categories(kind) }.getOrDefault(emptyList()) }
+            if (cats.isEmpty()) {
+                try {
+                    cats = client.vodCategories(p, kind)
+                    withContext(Dispatchers.IO) { store.saveCategories(kind, cats) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (vodStoreFor == p.id) vodCategoriesError = vodCategoriesError + (kind to friendly(e))
+                    return@launch
+                }
+            }
+            if (vodStoreFor != p.id || cats.isEmpty()) return@launch
+            vodCategories = vodCategories + (kind to cats)
+            vodCategoriesError = vodCategoriesError - kind
+        }
+    }
+
+    /** Categories shown in Movies/Shows: not hidden by hand, and not in a country hidden in Channel groups. */
     fun visibleVodCategories(kind: VodKind): List<Category>? {
         val cats = vodCategories[kind] ?: return null
-        val hidden = hiddenCountryTags()
-        if (hidden.isEmpty()) return cats
-        return cats.filter { c -> ChannelSearch.groupPrefix(c.name)?.let { it !in hidden } ?: true }
+        val ids = hiddenVodCategories[kind].orEmpty()
+        val tags = hiddenCountryTags()
+        if (ids.isEmpty() && tags.isEmpty()) return cats
+        return cats.filter { c -> c.id !in ids && (ChannelSearch.groupPrefix(c.name)?.let { it !in tags } ?: true) }
     }
 
     fun visibleVodItems(items: List<VodItem>): List<VodItem> {
-        val hidden = hiddenCountryTags()
-        if (hidden.isEmpty() || items.isEmpty()) return items
+        val tags = hiddenCountryTags()
+        val byHand = hiddenVodCategories
+        if (items.isEmpty() || (tags.isEmpty() && byHand.values.all { it.isEmpty() })) return items
         val names = HashMap<String, String>()
-        vodCategories.forEach { (k, cats) -> cats.forEach { names["${k.key}:${it.id}"] = it.name } }
+        if (tags.isNotEmpty()) vodCategories.forEach { (k, cats) -> cats.forEach { names["${k.key}:${it.id}"] = it.name } }
         return items.filter { item ->
+            if (item.categoryId in byHand[item.kind].orEmpty()) return@filter false
             val tag = names["${item.kind.key}:${item.categoryId}"]?.let { ChannelSearch.groupPrefix(it) }
-            tag == null || tag !in hidden
+            tag == null || tag !in tags
         }
     }
 

@@ -92,7 +92,10 @@ fun SearchScreen(vm: AppViewModel) {
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     // Movies/Shows: read the saved counts only now (never at launch).
-    LaunchedEffect(vm.active?.id) { vm.loadVodSummaries() }
+    LaunchedEffect(vm.active?.id) {
+        vm.loadVodSummaries()
+        vm.loadResumesForSettings()
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 40.dp),
@@ -165,6 +168,15 @@ fun SettingsScreen(vm: AppViewModel) {
                         hint = if (syncing) "Downloading in the background; it pauses while a stream starts. Press OK to cancel."
                         else "Downloads only when you ask, never at launch. Press OK to update now.",
                         onClick = { if (syncing) vm.cancelVod(kind) else vm.syncVod(kind) },
+                    )
+                }
+                item(key = "vodcats_${kind.key}") {
+                    val hidden = vm.hiddenVodCategories[kind].orEmpty().size
+                    SettingToggle(
+                        title = if (kind == VodKind.SERIES) "Show categories" else "Movie categories",
+                        value = if (hidden == 0) "All shown" else "$hidden hidden",
+                        hint = "Pick which categories show in ${kind.label}. Press OK to choose.",
+                        onClick = { vm.showVodCategories = kind },
                     )
                 }
             }
@@ -251,6 +263,29 @@ fun SettingsScreen(vm: AppViewModel) {
             )
         }
 
+        item { SettingHeader("History") }
+        item(key = "clear_recents") {
+            ClearRow(
+                title = "Recently watched",
+                count = vm.recents.size,
+                noun = "channel",
+                hint = "The channels row on Home. Press OK twice to clear it.",
+                onClear = { vm.clearRecents() },
+            )
+        }
+        if (vm.active?.isM3u == false) {
+            item(key = "clear_continue") {
+                val count = remember(vm.vodResumes, vm.active?.id) { vm.continueWatchingCount() }
+                ClearRow(
+                    title = "Continue watching",
+                    count = count,
+                    noun = "title",
+                    hint = "Movies and shows you started, with where you stopped. Press OK twice to clear them.",
+                    onClear = { vm.clearContinueWatching() },
+                )
+            }
+        }
+
         item { SettingHeader("About") }
         item {
             val u = vm.update
@@ -280,6 +315,36 @@ internal fun SettingHeader(text: String) {
         fontWeight = FontWeight.SemiBold,
         color = AppColors.Accent,
         modifier = Modifier.padding(top = 20.dp, bottom = 6.dp, start = 4.dp),
+    )
+}
+
+/** A Settings row that clears something: the first OK asks, a second OK within 4 seconds clears. */
+@Composable
+private fun ClearRow(title: String, count: Int, noun: String, hint: String, onClear: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(4_000)
+            armed = false
+        }
+    }
+    SettingToggle(
+        title = title,
+        value = when {
+            count == 0 -> "Empty"
+            armed -> "Press OK again to clear"
+            else -> "$count $noun${if (count == 1) "" else "s"} · Clear"
+        },
+        hint = hint,
+        onClick = {
+            if (count == 0) return@SettingToggle
+            if (armed) {
+                onClear()
+                armed = false
+            } else {
+                armed = true
+            }
+        },
     )
 }
 
