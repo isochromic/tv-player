@@ -4,6 +4,12 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,6 +90,7 @@ private val SPOTLIGHT_HEIGHT = 300.dp
 private val COMPACT_HEIGHT = 186.dp
 private val COMPACT_WIDTH = 560.dp
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(vm: AppViewModel) {
     // Scores stay fresh while Home is open (the Sports screen runs the same loop while it's open instead).
@@ -112,12 +119,19 @@ fun HomeScreen(vm: AppViewModel) {
     val recents = remember(vm.recents, vm.allChannels) { vm.recentChannels() }
     val favorites = remember(vm.favorites, vm.allChannels) { vm.favoriteChannels() }
 
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // TVs scroll the focused item up to a third of the screen by default, which cut the slider's top off.
+    // Home scrolls only as far as needed, and all the way up whenever the slider takes focus.
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "featured") {
+            Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) } }) {
             when {
                 !vm.featured.enabled -> Box(Modifier.padding(start = startPad, top = 32.dp)) { ScreenTitle("Home") }
                 vm.featured.style == FeaturedStyle.SPOTLIGHT ->
@@ -126,6 +140,7 @@ fun HomeScreen(vm: AppViewModel) {
                     ScreenTitle("Home")
                     FeaturedCompact(vm, items, actions, endPad)
                 }
+            }
             }
         }
 
@@ -166,6 +181,21 @@ fun HomeScreen(vm: AppViewModel) {
             item(key = "favorites") {
                 ChannelSection(vm, "Favorites", favorites, "On any channel, hold OK to add it to your favorites.", startPad, endPad)
             }
+        }
+    }
+    }
+}
+
+/** Scrolls just enough to show the focused item (the phone behavior), instead of the TV's pivot. */
+@OptIn(ExperimentalFoundationApi::class)
+private val MinimalScroll = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val trailing = offset + size
+        return when {
+            offset >= 0 && trailing <= containerSize -> 0f
+            offset < 0 && trailing > containerSize -> 0f
+            abs(offset) < abs(trailing - containerSize) -> offset
+            else -> trailing - containerSize
         }
     }
 }
