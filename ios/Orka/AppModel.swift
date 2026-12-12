@@ -85,6 +85,8 @@ final class AppModel {
     @ObservationIgnored private var matchCache: [String: [Channel]] = [:]
     @ObservationIgnored private var sportsLoop: Task<Void, Never>?
     let player = PlayerModel()
+    /// Movies and Series. Idle until opened: nothing in it runs at launch.
+    let vod = VodModel()
 
     // MARK: Navigation
     var tab: AppTab = .home
@@ -463,6 +465,7 @@ final class AppModel {
     }
 
     func setActive(_ id: String) {
+        if id != activeID { vod.reset() }
         activeID = id
         store.activeID = id
         library = Library()
@@ -491,6 +494,7 @@ final class AppModel {
         store.savePlaylists(playlists)
         cache.remove(playlistId: id)
         guideCache.remove(playlistId: id)
+        vod.removePlaylist(id)
         UserDefaults.standard.removeObject(forKey: "hidden_groups_\(id)")
         UserDefaults.standard.removeObject(forKey: "featured_groups_\(id)")
         favorites.removeAll { $0.playlistId == id }
@@ -602,6 +606,7 @@ final class AppModel {
     // MARK: Playback
 
     func play(_ channel: Channel, in queue: [Channel]) {
+        vod.pauseForPlayback()
         if player.current?.id == channel.id {
             showPlayer = true
             return

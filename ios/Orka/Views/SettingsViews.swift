@@ -173,12 +173,42 @@ struct SettingsView: View {
                 Button("Update guide now") { model.loadGuide(force: true) }
                     .disabled(model.guideState == .syncing)
             }
-            LabeledContent("Movies") { Text("Coming soon").foregroundStyle(.secondary) }
-            LabeledContent("Series") { Text("Coming soon").foregroundStyle(.secondary) }
+            if model.active?.isM3U == false {
+                ForEach(VodModel.kinds, id: \.self) { kind in
+                    vodRow(kind)
+                }
+            } else {
+                LabeledContent("Movies and Shows") { Text("Xtream logins only").foregroundStyle(.secondary) }
+            }
         } header: {
             Text("Library")
         } footer: {
-            Text("Kroma only loads Live TV when it opens, so you get to your games fast. Movies and Series will sync only when you choose to.")
+            Text("Kroma only loads Live TV when it opens, so you get to your games fast. Movies and Shows download only when you ask, in the background, and pause while a stream starts.")
+        }
+        .onAppear { model.vod.loadSummaries(for: model.active) }
+    }
+
+    @ViewBuilder
+    private func vodRow(_ kind: ContentKind) -> some View {
+        let vod = model.vod
+        let name = kind == .series ? "Shows" : "Movies"
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent(name) {
+                Text(vod.statusLine(kind))
+                    .foregroundStyle(vod.hasFailed(kind) ? Color.red : Color.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
+            }
+            if vod.isSyncing(kind) {
+                if let f = vod.progress[kind]?.fraction {
+                    ProgressView(value: f).tint(model.accent)
+                }
+            }
+        }
+        if vod.isSyncing(kind) {
+            Button("Cancel \(name) update", role: .destructive) { vod.cancel(kind) }
+        } else {
+            Button("Update \(name) now") { vod.sync(kind, playlist: model.active) }
         }
     }
 
