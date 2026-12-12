@@ -89,7 +89,7 @@ public enum TitleMatch {
         s = s.replacingOccurrences(of: #"[\(\[\{][^\)\]\}]*[\)\]\}]"#, with: " ", options: .regularExpression)
         // "|EN| Title", "EN - Title", "EN: Title", "4K-EN - Title" (short tag only).
         s = s.replacingOccurrences(of: #"^\s*\|[^|]{1,8}\|\s*"#, with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"^\s*[A-Za-z0-9]{1,4}([\-|][A-Za-z0-9]{1,4})?\s*[-:|]\s+"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"^\s*[A-Z0-9]{1,4}([\-|][A-Z0-9]{1,4})?\s*[-:|]\s+"#, with: "", options: .regularExpression)
         var words = VodSearch.words(s).split(separator: " ").map(String.init)
         words.removeAll { noise.contains($0) }
         if let last = words.last, last.count == 4, let y = Int(last), (1900...2100).contains(y), words.count > 1 {
