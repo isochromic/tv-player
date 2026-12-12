@@ -25,6 +25,16 @@ private fun lineIcon(name: String, vararg paths: String): ImageVector {
 }
 
 object OrkaIcons {
+    val Home = lineIcon(
+        "Home",
+        "M3,11 L12,3.5 L21,11",
+        "M5.5,9.5 V19 A1.5,1.5 0 0 0 7,20.5 H17 A1.5,1.5 0 0 0 18.5,19 V9.5",
+        "M10,20.5 V14.5 H14 V20.5",
+    )
+    /** Solid play triangle (the Watch buttons). */
+    val PlayFilled: ImageVector = ImageVector.Builder("PlayFilled", 24.dp, 24.dp, 24f, 24f)
+        .addPath(pathData = addPathNodes("M7,4.5 L20,12 L7,19.5 Z"), fill = SolidColor(Color.White))
+        .build()
     val LiveTv = lineIcon(
         "LiveTv",
         "M4,7 H20 A2,2 0 0 1 22,9 V18 A2,2 0 0 1 20,20 H4 A2,2 0 0 1 2,18 V9 A2,2 0 0 1 4,7 Z",
@@ -67,6 +77,7 @@ object OrkaIcons {
     )
 
     fun of(s: Section): ImageVector = when (s) {
+        Section.HOME -> Home
         Section.GUIDE -> Guide
         Section.SPORTS -> Sports
         Section.FAVORITES -> Favorites

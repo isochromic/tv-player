@@ -122,7 +122,38 @@ class Prefs(context: Context) {
         sp.edit().putString(KEY_TEAMS, arr.toString()).apply()
     }
 
+    /** Settings > Home > Featured (JSON, see FeaturedSettings). */
+    var featuredSettings: String?
+        get() = sp.getString(KEY_FEATURED, null)
+        set(v) = sp.edit().putString(KEY_FEATURED, v).apply()
+
+    /** Live TV groups the Home slider features, per playlist (none = Favorites). */
+    fun featuredGroups(playlistId: String): List<String> = stringList("featured_groups_$playlistId")
+
+    fun saveFeaturedGroups(playlistId: String, ids: List<String>) = saveStringList("featured_groups_$playlistId", ids)
+
+    /** Recently watched channel keys, newest first. */
+    fun recents(): List<String> = stringList(KEY_RECENTS)
+
+    fun saveRecents(keys: List<String>) = saveStringList(KEY_RECENTS, keys)
+
+    private fun stringList(key: String): List<String> {
+        val raw = sp.getString(key, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveStringList(key: String, list: List<String>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        sp.edit().putString(key, arr.toString()).apply()
+    }
+
     private companion object {
+        const val KEY_FEATURED = "featured_settings"
+        const val KEY_RECENTS = "recent_channels"
         const val KEY_SCORES = "show_scores"
         const val KEY_ACCENT = "accent_color_v2" // v2: the Kroma teal became the default; older choices reset
         const val KEY_GUIDE_LIST = "guide_list_view"

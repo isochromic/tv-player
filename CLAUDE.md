@@ -46,7 +46,7 @@ No DI, no Room yet. State lives in `AppViewModel` as Compose `mutableStateOf`.
   `tvapp.apk` to cache, installs via FileProvider (`${applicationId}.files`).
 - `data/Sports.kt` — ESPN public scoreboard/teams (`site.api.espn.com`) and
   `ChannelMatcher` (matches games to channels by network aliases and team names).
-- `ui/` — `AppRoot` (screen switching + sidebar), `GuideScreen` (EPG grid:
+- `ui/` — `AppRoot` (screen switching + sidebar), `HomeScreen` (featured slider + rows), `GuideScreen` (EPG grid:
   2-hour window, ◀▶ at the edge shifts time, per-channel `get_short_epg` fetched lazily for
   visible rows, max 4 at once, cached 30 min in `AppViewModel.epg`; or List view —
   `GuideListRow`, big channel rows with now-playing + progress, `vm.guideList`), `SportsScreen`
@@ -116,7 +116,14 @@ next one peeking). Kind: Sports (my teams → live → next 24h → later; "only
 when none match) or Live TV (chosen groups, else Favorites; guide fetched lazily for at most slides×3 channels).
 Series/Movies are listed but disabled until their syncs exist. Dot slider (no thumbnails), Watch button in the
 accent color, auto-advance every 8s. The Home "Live now/Coming up" games are one sideways row, next card peeking.
-Android TV has no Home (opens to the Guide), so it has no featured slider.
+Android TV got the same Home + slider (Dec 2026): `ui/HomeScreen.kt` (first menu item `Section.HOME`; the
+Spotlight runs full width behind the menu and the "Home" title, so `MainScreen` gives Home no padding), settings in
+`ui/FeaturedSettingsScreen.kt` (Settings > Home > Featured, `vm.showFeaturedSettings`), logic in `AppViewModel`
+(`featuredItems()`, same ordering rules as iOS), `data/Featured.kt` (Prefs `featured_settings` JSON, Live TV groups
+`featured_groups_<playlistId>`). Remote: ◀ ▶ on the Watch button moves between slides (◀ on the first goes to the menu);
+games with channels get a "Game details" button; Compact cards play on OK, hold OK = game details, and only auto-advance
+while focus isn't on them. Below: Live now/Coming up games row, Recently watched (Prefs `recent_channels`, set in
+`play()`/`zap()`), Favorites. Home runs the scores refresh loop while open (as the Sports screen does).
 
 **TestFlight:** App Store Connect app "Kroma: IPTV & Xtream Player" (bundle `io.github.isochromic.tv`,
 SKU `kroma-ios`; the plain name "Kroma" was taken; the home-screen name is still "Kroma"). Team ID
@@ -217,8 +224,8 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
 
 ## Product decisions already made
 
-- App opens to the TV Guide (the old Live TV list section was removed; the guide's List view
-  replaces it). No forced login. No teams are pre-selected.
+- App opens to Home (featured slider + games row; added Dec 2026, before that it opened to the TV Guide).
+  The old Live TV list section was removed; the guide's List view replaces it. No forced login. No teams are pre-selected.
 - Clean dark UI inspired by Nuvio; Sports section inspired by Lume's Sports Hub.
 - Player: OK = pause/play, up/down = change channel (invertible in Settings), Back = shrink to a
   small window (top-right, `AppViewModel.playerMini`) while browsing; Back again stops it;

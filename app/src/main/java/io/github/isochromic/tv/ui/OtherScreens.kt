@@ -165,6 +165,15 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
             }
         }
+        item { SettingHeader("Home") }
+        item {
+            SettingToggle(
+                title = "Featured",
+                value = vm.featuredSummary,
+                hint = "The slider at the top of Home: games or what's on now, big or compact.",
+                onClick = { vm.showFeaturedSettings = true },
+            )
+        }
         item { SettingHeader("Sports") }
         item {
             SettingToggle(
@@ -242,7 +251,7 @@ fun SettingsScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun SettingHeader(text: String) {
+internal fun SettingHeader(text: String) {
     Text(
         text,
         fontSize = 15.sp,
@@ -253,7 +262,7 @@ private fun SettingHeader(text: String) {
 }
 
 @Composable
-private fun SettingToggle(title: String, value: String, hint: String, onClick: () -> Unit) {
+internal fun SettingToggle(title: String, value: String, hint: String, onClick: () -> Unit) {
     TvRow(onClick = onClick) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 17.sp)

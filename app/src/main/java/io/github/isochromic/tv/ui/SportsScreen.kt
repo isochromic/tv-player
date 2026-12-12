@@ -55,7 +55,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private val LiveRed = Color(0xFFFF4D4D)
+internal val LiveRed = Color(0xFFFF4D4D)
 
 @Composable
 fun SportsScreen(vm: AppViewModel) {
@@ -133,7 +133,7 @@ fun SportsScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun SectionBlock(title: String, content: @Composable () -> Unit) {
+internal fun SectionBlock(title: String, content: @Composable () -> Unit) {
     Column {
         Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
         Spacer(Modifier.height(10.dp))
@@ -156,7 +156,7 @@ private fun GameRow(title: String, games: List<Game>, vm: AppViewModel) {
 private val CardShape = RoundedCornerShape(14.dp)
 
 @Composable
-private fun PromptCard(title: String, body: String, onClick: () -> Unit) {
+internal fun PromptCard(title: String, body: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = onClick,
@@ -175,7 +175,7 @@ private fun PromptCard(title: String, body: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GameCard(game: Game, vm: AppViewModel) {
+internal fun GameCard(game: Game, vm: AppViewModel) {
     val matches = remember(game, vm.channels) { vm.matchesFor(game) }
     val showScore = vm.showScores && game.state != GameState.PRE
     var focused by remember { mutableStateOf(false) }
@@ -254,7 +254,7 @@ private fun StatusText(game: Game, size: Int) {
     }
 }
 
-private fun startLabel(ms: Long): String {
+internal fun startLabel(ms: Long): String {
     if (ms == 0L) return "Upcoming"
     val now = Calendar.getInstance()
     val then = Calendar.getInstance().apply { timeInMillis = ms }

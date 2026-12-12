@@ -70,7 +70,7 @@ const val MINI_PLAYER_MARGIN = 24
 
 /** True while the small player window is on screen (something plays and Back shrank it). */
 val AppViewModel.miniPlayerShowing: Boolean get() = playerMini && currentChannel != null
-private val SIDEBAR_COLLAPSED = 76.dp
+internal val SIDEBAR_COLLAPSED = 76.dp
 private val SIDEBAR_EXPANDED = 230.dp
 
 @Composable
@@ -86,6 +86,7 @@ fun AppRoot(vm: AppViewModel) {
             vm.showPhoneImport -> PhoneImportScreen(vm)
             vm.showTeamPicker -> TeamPickerScreen(vm)
             vm.showGroupPicker -> ChannelGroupsScreen(vm)
+            vm.showFeaturedSettings -> FeaturedSettingsScreen(vm)
             vm.gameDetail != null -> GameDetailScreen(vm)
             else -> MainScreen(vm)
         }
@@ -119,6 +120,8 @@ private fun MainScreen(vm: AppViewModel) {
     // the player...) come first.
     BackHandler(enabled = !sidebarOpen) { runCatching { menuFocus.requestFocus() } }
     val isGuide = vm.section == Section.GUIDE
+    // Home lays itself out: the Spotlight slider runs full width behind the menu and the title.
+    val isHome = vm.section == Section.HOME
     // TV Guide, TiviMate-style: inside the channels the menu slides away and the guide uses the full
     // width; otherwise the guide sits beside the collapsed menu. Done as a slide (read only while
     // drawing), so the guide isn't re-laid out on every animation frame.
@@ -132,6 +135,7 @@ private fun MainScreen(vm: AppViewModel) {
     // Search, Sports, Settings) stop short of it on the right, so no row or button sits underneath.
     val contentEnd = when {
         isGuide -> 24.dp
+        isHome -> 0.dp
         vm.miniPlayerShowing -> (MINI_PLAYER_WIDTH + MINI_PLAYER_MARGIN + 20).dp
         else -> 40.dp
     }
@@ -139,12 +143,21 @@ private fun MainScreen(vm: AppViewModel) {
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(start = if (isGuide) 24.dp else SIDEBAR_COLLAPSED + 28.dp, top = 32.dp, end = contentEnd)
+                .padding(
+                    start = when {
+                        isHome -> 0.dp
+                        isGuide -> 24.dp
+                        else -> SIDEBAR_COLLAPSED + 28.dp
+                    },
+                    top = if (isHome) 0.dp else 32.dp,
+                    end = contentEnd,
+                )
                 .graphicsLayer { translationX = contentShift.toPx() }
                 .focusRequester(contentFocus)
                 .focusGroup()
         ) {
             when (vm.section) {
+                Section.HOME -> HomeScreen(vm)
                 Section.GUIDE -> GuideScreen(vm)
                 Section.SPORTS -> SportsScreen(vm)
                 Section.FAVORITES -> FavoritesScreen(vm)

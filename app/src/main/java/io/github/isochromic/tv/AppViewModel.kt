@@ -27,6 +27,9 @@ import io.github.isochromic.tv.data.ChannelSearch
 import io.github.isochromic.tv.data.Xmltv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.isochromic.tv.data.FeaturedItem
+import io.github.isochromic.tv.data.FeaturedKind
+import io.github.isochromic.tv.data.FeaturedSettings
 import io.github.isochromic.tv.data.Game
 import io.github.isochromic.tv.data.GameState
 import io.github.isochromic.tv.data.League
@@ -50,6 +53,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 enum class Section(val label: String) {
+    HOME("Home"),
     GUIDE("TV Guide"),
     SPORTS("Sports"),
     FAVORITES("Favorites"),
@@ -65,6 +69,7 @@ private const val EPG_MAX_CHANNELS = 800
 
 /** Guide data for one channel. */
 class EpgEntry(val programs: List<Program>, val fetchedMs: Long, val failed: Boolean)
+private const val MAX_RECENTS = 20
 private const val REFRESH_AFTER_MS = 12 * 60 * 60 * 1000L
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -136,7 +141,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     // Navigation
-    var section by mutableStateOf(Section.GUIDE)
+    var section by mutableStateOf(Section.HOME)
     var searchQuery by mutableStateOf("")
 
     // Settings
@@ -211,6 +216,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var updateJob: Job? = null
 
+    // Home
+    /** Settings > Home > Featured. */
+    var featured by mutableStateOf(FeaturedSettings.fromJson(prefs.featuredSettings))
+        private set
+    /** Live TV groups the slider features for the playlist in use (empty = Favorites). */
+    var featuredGroupIds by mutableStateOf<List<String>>(emptyList())
+        private set
+    var showFeaturedSettings by mutableStateOf(false)
+    /** Recently watched channel keys, newest first. */
+    var recents by mutableStateOf(prefs.recents())
+        private set
+
     /** After leaving the player, the list focuses this channel again. */
     var pendingFocusKey by mutableStateOf<String?>(null)
 
@@ -218,7 +235,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         prefs.accentColor.takeIf { it != 0 }?.let { AppColors.setAccent(Color(it)) }
-        active?.id?.let { hiddenGroups = prefs.hiddenGroups(it) }
+        active?.id?.let {
+            hiddenGroups = prefs.hiddenGroups(it)
+            featuredGroupIds = prefs.featuredGroups(it)
+        }
         loadActive()
         checkForUpdate(manual = false)
     }
@@ -392,6 +412,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         allChannels = emptyList()
         groupCounts = emptyMap()
         hiddenGroups = prefs.hiddenGroups(id)
+        featuredGroupIds = prefs.featuredGroups(id)
         account = null
         epgStates.values.forEach { it.value = null }
         guideJob?.cancel()
@@ -411,6 +432,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.clearHiddenGroups(id)
         favorites = favorites.filterNot { it.startsWith("$id:") }
         prefs.saveFavorites(favorites)
+        recents = recents.filterNot { it.startsWith("$id:") }
+        prefs.saveRecents(recents)
+        prefs.saveFeaturedGroups(id, emptyList())
         if (activeId == id || playlists.none { it.id == activeId }) {
             val next = playlists.firstOrNull()
             if (next != null) setActive(next.id) else {
@@ -421,6 +445,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 allChannels = emptyList()
                 groupCounts = emptyMap()
                 hiddenGroups = emptySet()
+                featuredGroupIds = emptyList()
                 account = null
             }
         }
@@ -849,6 +874,104 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return list[i] to list.getOrNull(i + 1)
     }
 
+    // ---- Home --------------------------------------------------------------
+
+    /** Games for the Home row: live ones (your teams first), or else the next ones coming up. */
+    fun homeGames(): Pair<String, List<Game>> {
+        val all = games.values.flatten()
+        val live = sortedGames(all.filter { it.state == GameState.LIVE })
+        if (live.isNotEmpty()) {
+            return "Live now" to (live.filter { it.involves(favoriteTeams) } + live.filterNot { it.involves(favoriteTeams) }).take(10)
+        }
+        val upcoming = sortedGames(all.filter { it.state == GameState.PRE })
+        return "Coming up" to (upcoming.filter { it.involves(favoriteTeams) } + upcoming.filterNot { it.involves(favoriteTeams) }).take(10)
+    }
+
+    fun setFeatured(value: FeaturedSettings) {
+        featured = value
+        prefs.featuredSettings = value.toJson()
+    }
+
+    fun toggleFeaturedGroup(id: String) {
+        val p = active ?: return
+        featuredGroupIds = if (id in featuredGroupIds) featuredGroupIds - id else featuredGroupIds + id
+        prefs.saveFeaturedGroups(p.id, featuredGroupIds)
+    }
+
+    /** Series and Movies fall back to Sports until they can be synced. */
+    val featuredKindInUse: FeaturedKind get() = if (featured.kind.isAvailable) featured.kind else FeaturedKind.SPORTS
+
+    /** True while the first scores are still loading, so Home can hold the space instead of jumping. */
+    val featuredLoading: Boolean
+        get() = featured.enabled && featuredKindInUse == FeaturedKind.SPORTS && sportsUpdatedMs == 0L
+
+    fun featuredItems(): List<FeaturedItem> {
+        if (!featured.enabled) return emptyList()
+        return when (featuredKindInUse) {
+            FeaturedKind.LIVE -> featuredChannels().map { FeaturedItem.ChannelSlide(it) }
+            else -> featuredGames().map { FeaturedItem.GameSlide(it) }
+        }
+    }
+
+    /** Your teams first, then live games from your leagues, then the next day's games, then later ones. */
+    fun featuredGames(): List<Game> {
+        val leagues = featured.leagues
+        val mine = favoriteTeams
+        val now = System.currentTimeMillis()
+        val all = games.values.flatten().filter { g ->
+            g.state != GameState.POST &&
+                (g.involves(mine) || leagues == null || g.league in leagues) &&
+                (g.state == GameState.LIVE || (featured.includeUpcoming && g.startMs > 0))
+        }
+        var list = all
+        if (featured.onlyWithChannel && channels.isNotEmpty()) {
+            // Nothing in your playlist carries any of them: show the games anyway rather than nothing.
+            val withChannel = all.filter { matchesFor(it).isNotEmpty() }
+            if (withChannel.isNotEmpty()) list = withChannel
+        }
+        val ordered = sortedGames(list)
+        fun soon(g: Game) = g.startMs - now < 24 * 3600_000L
+        val live = ordered.filter { it.state == GameState.LIVE }
+        val pre = ordered.filter { it.state == GameState.PRE }
+        return listOf(
+            live.filter { it.involves(mine) },
+            live.filterNot { it.involves(mine) },
+            pre.filter { soon(it) && it.involves(mine) },
+            pre.filter { soon(it) && !it.involves(mine) },
+            pre.filter { !soon(it) && it.involves(mine) },
+            pre.filter { !soon(it) && !it.involves(mine) },
+        ).flatten().take(featured.slides)
+    }
+
+    /** Channels the Live TV slides can use, before checking the guide. */
+    fun featuredChannelPool(): List<Channel> {
+        val groups = featuredGroupIds.filter { isGroupVisible(it) }
+        var pool = if (groups.isEmpty()) {
+            favoriteChannels()
+        } else {
+            val set = groups.toSet()
+            channels.filter { it.categoryId in set }
+        }
+        if (featured.favoritesFirst && groups.isNotEmpty()) {
+            pool = pool.filter { isFavorite(it) } + pool.filterNot { isFavorite(it) }
+        }
+        // Only the first few get a guide lookup, so a big group never floods the provider.
+        return pool.take(maxOf(featured.slides * 3, 12))
+    }
+
+    fun featuredChannels(): List<Channel> {
+        val pool = featuredChannelPool()
+        if (featured.onlyWithGuide) {
+            val on = pool.filter { nowAndNext(it).first != null }
+            if (on.isNotEmpty()) return on.take(featured.slides)
+        }
+        return pool.take(featured.slides)
+    }
+
+    /** One line for Settings: "Sports · Spotlight" or "Off". */
+    val featuredSummary: String
+        get() = if (featured.enabled) "${featuredKindInUse.title} · ${featured.style.title}" else "Off"
+
     // ---- Updates ---------------------------------------------------------
 
     fun checkForUpdate(manual: Boolean) {
@@ -974,6 +1097,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playQueue = queue
         playIndex = index
         playerMini = false
+        queue.getOrNull(index)?.let { addRecent(it) }
+    }
+
+    /** Puts a channel at the front of Recently watched (Home). */
+    private fun addRecent(ch: Channel) {
+        if (recents.firstOrNull() == ch.key) return
+        recents = (listOf(ch.key) + recents.filterNot { it == ch.key }).take(MAX_RECENTS)
+        prefs.saveRecents(recents)
+    }
+
+    fun recentChannels(): List<Channel> {
+        val byKey = allChannels.associateBy { it.key }
+        return recents.mapNotNull { byKey[it] }
     }
 
     /** Back to full screen from the small window. */
@@ -990,6 +1126,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun zap(delta: Int) {
         if (playQueue.isEmpty()) return
         playIndex = (playIndex + delta).mod(playQueue.size)
+        currentChannel?.let { addRecent(it) }
     }
 
     fun stopPlayback() {

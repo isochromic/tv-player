@@ -3,6 +3,8 @@ package io.github.isochromic.tv
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import io.github.isochromic.tv.data.FeaturedKind
+import io.github.isochromic.tv.data.FeaturedStyle
 import io.github.isochromic.tv.data.League
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -17,8 +19,10 @@ import kotlin.coroutines.resume
  *   demo_keep       comma-separated group names to keep shown (the rest are hidden)
  *   demo_favorites  how many channels to mark as favorites
  *   demo_teams      "NFL:Dallas Cowboys|NBA:Los Angeles Lakers"
- *   demo_section    guide | sports | favorites | search | settings
+ *   demo_section    home | guide | sports | favorites | search | settings
  *   demo_group      group name to show in the TV Guide
+ *   demo_featured   Home slider: "spotlight" | "compact", optionally with ",live" or ",sports"
+ *   demo_open       "featured" opens Settings > Home > Featured
  *
  * Logs "READY" under the tag OrkaDemo when everything is loaded.
  */
@@ -33,7 +37,9 @@ object DemoHook {
         val teams = i.getStringExtra("demo_teams")?.split('|').orEmpty()
         val section = i.getStringExtra("demo_section")
         val group = i.getStringExtra("demo_group")
-        if (m3u == null && section == null && keep.isEmpty() && teams.isEmpty() && group == null) return
+        val featured = i.getStringExtra("demo_featured")?.split(',')?.map { it.trim().uppercase() }.orEmpty()
+        val open = i.getStringExtra("demo_open")
+        if (m3u == null && section == null && keep.isEmpty() && teams.isEmpty() && group == null && featured.isEmpty() && open == null) return
 
         activity.lifecycleScope.launch {
             if (vm.playlists.isEmpty() && m3u != null) {
@@ -71,6 +77,15 @@ object DemoHook {
             if (section != null) {
                 runCatching { Section.valueOf(section.uppercase()) }.getOrNull()?.let { vm.section = it }
             }
+            if (featured.isNotEmpty()) {
+                var f = vm.featured
+                featured.forEach { word ->
+                    runCatching { FeaturedStyle.valueOf(word) }.getOrNull()?.let { f = f.copy(style = it) }
+                    runCatching { FeaturedKind.valueOf(word) }.getOrNull()?.let { f = f.copy(kind = it) }
+                }
+                vm.setFeatured(f)
+            }
+            if (open == "featured") vm.showFeaturedSettings = true
             if (group != null) vm.groupsWithChannels().firstOrNull { it.name == group }?.let { vm.guideCategory = it.id }
 
             if (vm.active?.isM3u == true) {
