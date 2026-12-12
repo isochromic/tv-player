@@ -190,11 +190,14 @@ fun HomeScreen(vm: AppViewModel) {
 @OptIn(ExperimentalFoundationApi::class)
 private val MinimalScroll = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val trailing = offset + size
+        // A little room at the edges, so a focused card's grown size and outline stay on screen.
+        val margin = minOf(48f, containerSize / 10)
+        val leading = offset - margin
+        val trailing = offset + size + margin
         return when {
-            offset >= 0 && trailing <= containerSize -> 0f
-            offset < 0 && trailing > containerSize -> 0f
-            abs(offset) < abs(trailing - containerSize) -> offset
+            leading >= 0 && trailing <= containerSize -> 0f
+            leading < 0 && trailing > containerSize -> 0f
+            abs(leading) < abs(trailing - containerSize) -> leading
             else -> trailing - containerSize
         }
     }
@@ -411,7 +414,7 @@ private fun FeaturedCompact(
             LazyRow(
                 state = listState,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(start = 0.dp, end = endPad, top = 12.dp, bottom = 10.dp),
+                contentPadding = PaddingValues(start = 8.dp, end = endPad, top = 12.dp, bottom = 10.dp),
             ) {
                 itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                     CompactCard(
