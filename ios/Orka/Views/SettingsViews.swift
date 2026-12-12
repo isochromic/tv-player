@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showAdd = false
     @State private var editing: Playlist?
+    @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
     @State private var showSendToTV = false
 
     var body: some View {
@@ -213,7 +214,12 @@ struct SettingsView: View {
     }
 
     private var homeSection: some View {
-        Section("Home") {
+        Section {
+            #if os(iOS)
+            Picker("Tabs", selection: $tabLayout) {
+                ForEach(TabLayout.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            #endif
             NavigationLink {
                 FeaturedSettingsView()
             } label: {
@@ -223,6 +229,12 @@ struct SettingsView: View {
                     Text(model.featuredSummary).foregroundStyle(.secondary)
                 }
             }
+        } header: {
+            Text("Home")
+        } footer: {
+            #if os(iOS)
+            Text("One Library tab puts Movies and Shows together and brings back the round Search button.")
+            #endif
         }
     }
 

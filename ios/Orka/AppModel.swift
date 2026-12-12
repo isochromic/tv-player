@@ -4,7 +4,18 @@ import SwiftUI
 import OrkaCore
 
 enum AppTab: Hashable {
-    case home, guide, sports, movies, shows, favorites, search
+    case home, guide, sports, movies, shows, library, favorites, search
+}
+
+/// iPhone tab bar (Settings > Home > Tabs). iOS fits five items, and a search tab counts as one.
+enum TabLayout: String, CaseIterable {
+    /// Home, Guide, Sports, Movies, Shows; Search opens from a button at the top of each tab (default).
+    case separate
+    /// Home, Guide, Sports, Library (Movies | Shows switch) and the round Search button.
+    case library
+
+    static let key = "tab_layout"
+    var label: String { self == .separate ? "Movies and Shows tabs" : "One Library tab" }
 }
 
 /// Where each kind of content stands. Only Live TV syncs on its own; Movies and Series are

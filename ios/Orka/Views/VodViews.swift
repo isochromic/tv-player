@@ -27,10 +27,17 @@ private func clockText(_ seconds: Double) -> String {
 // MARK: - Browse
 
 struct VodBrowseView: View {
-    let kind: ContentKind
+    /// In the Library tab, a Movies | Shows switch at the top changes this.
+    @State private var kind: ContentKind
+    private let library: Bool
     @Environment(AppModel.self) private var model
     @State private var category: String?
     @State private var showPanel = false
+
+    init(kind: ContentKind, library: Bool = false) {
+        _kind = State(initialValue: kind)
+        self.library = library
+    }
 
     var body: some View {
         NavigationStack {
@@ -45,13 +52,14 @@ struct VodBrowseView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .miniPlayerInset()
             .background(OrkaBackground())
-            .navigationTitle(VodModel.title(kind))
+            .navigationTitle(library ? "Library" : VodModel.title(kind))
             .largeNavigationTitle()
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
             .searchButton(vodPages: false)
             .sheet(isPresented: $showPanel) { VodSyncPanel(kind: kind) }
         }
-        .task(id: model.active?.id) { model.vod.open(kind, playlist: model.active) }
+        .task(id: "\(model.active?.id ?? "")|\(kind.rawValue)") { model.vod.open(kind, playlist: model.active) }
+        .onChange(of: kind) { _, _ in category = nil }
     }
 
     private var unavailable: some View {
@@ -71,6 +79,14 @@ struct VodBrowseView: View {
         let cats = vod.categories[kind] ?? []
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                if library {
+                    Picker("Show", selection: $kind) {
+                        Text("Movies").tag(ContentKind.movies)
+                        Text("Shows").tag(ContentKind.series)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                }
                 if vod.isSyncing(kind) {
                     VodSyncStrip(kind: kind) { showPanel = true }
                 } else if vod.hasFailed(kind) {

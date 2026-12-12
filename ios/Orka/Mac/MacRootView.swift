@@ -46,6 +46,7 @@ struct MacMainView: View {
                 case .sports: SportsView()
                 case .movies: VodBrowseView(kind: .movies)
                 case .shows: VodBrowseView(kind: .series)
+                case .library: VodBrowseView(kind: .movies, library: true)
                 case .favorites: FavoritesView()
                 case .search: SearchView()
                 }

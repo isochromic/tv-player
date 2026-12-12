@@ -125,16 +125,20 @@ extension View {
 
 struct SearchButtonModifier: ViewModifier {
     let vodPages: Bool
+    /// With the Library layout Search is the round tab-bar button, so no extra button here.
+    @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
 
     func body(content: Content) -> some View {
         #if os(iOS)
         let base = content
             .toolbar {
-                ToolbarItem(placement: .trailingBar) {
-                    NavigationLink(value: SearchRoute()) {
-                        Image(systemName: "magnifyingglass")
+                if tabLayout == .separate {
+                    ToolbarItem(placement: .trailingBar) {
+                        NavigationLink(value: SearchRoute()) {
+                            Image(systemName: "magnifyingglass")
+                        }
+                        .accessibilityLabel("Search")
                     }
-                    .accessibilityLabel("Search")
                 }
             }
             .navigationDestination(for: SearchRoute.self) { _ in SearchResults(autoFocus: true) }
