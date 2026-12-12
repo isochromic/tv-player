@@ -85,6 +85,18 @@ class XtreamClient(private val http: OkHttpClient) {
         )
     }
 
+    /** The API address for [action], for the Movies/Series sync in Vod.kt. */
+    fun apiUrlFor(p: Playlist, action: String): HttpUrl = apiUrl(p, action)
+
+    /** Plain blocking download, for code already running on a background thread. */
+    fun getBlocking(url: HttpUrl): String {
+        val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        return http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("Server returned HTTP ${resp.code}")
+            resp.body?.string() ?: throw IOException("Empty response from server")
+        }
+    }
+
     suspend fun rawLiveCategories(p: Playlist): String = get(apiUrl(p, "get_live_categories"))
     suspend fun rawLiveStreams(p: Playlist): String = get(apiUrl(p, "get_live_streams"))
 

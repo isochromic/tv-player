@@ -39,6 +39,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.BuildConfig
+import io.github.isochromic.tv.data.VodKind
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -85,6 +86,8 @@ fun SearchScreen(vm: AppViewModel) {
 
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
+    // Movies/Shows: read the saved counts only now (never at launch).
+    LaunchedEffect(vm.active?.id) { vm.loadVodSummaries() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 40.dp),
@@ -147,6 +150,20 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
+        if (vm.active?.isM3u == false) {
+            VodKind.values().forEach { kind ->
+                item(key = "vod_${kind.key}") {
+                    val syncing = vm.vodStatus[kind]?.syncing == true
+                    SettingToggle(
+                        title = kind.label,
+                        value = vm.vodStatusLine(kind),
+                        hint = if (syncing) "Downloading in the background; it pauses while a stream starts. Press OK to cancel."
+                        else "Downloads only when you ask, never at launch. Press OK to update now.",
+                        onClick = { if (syncing) vm.cancelVod(kind) else vm.syncVod(kind) },
+                    )
+                }
+            }
+        }
         if (vm.active?.isM3u == true) {
             item {
                 val updated = vm.guideUpdatedMs

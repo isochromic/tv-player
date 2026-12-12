@@ -28,6 +28,12 @@ import io.github.isochromic.tv.data.XtreamClient
 import io.github.isochromic.tv.data.ChannelMatcher
 import io.github.isochromic.tv.data.ChannelSearch
 import io.github.isochromic.tv.data.Xmltv
+import io.github.isochromic.tv.data.VodKind
+import io.github.isochromic.tv.data.VodPauseGate
+import io.github.isochromic.tv.data.VodProgress
+import io.github.isochromic.tv.data.VodStore
+import io.github.isochromic.tv.data.VodSummary
+import io.github.isochromic.tv.data.VodSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.isochromic.tv.data.FeaturedItem
@@ -408,6 +414,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setActive(id: String) {
+        if (id != activeId) resetVod()
         activeId = id
         prefs.activePlaylistId = id
         categories = emptyList()
@@ -429,6 +436,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deletePlaylist(id: String) {
+        if (vodStoreFor == id) resetVod()
+        VodStore.delete(getApplication<Application>(), id)
         playlists = playlists.filterNot { it.id == id }
         prefs.savePlaylists(playlists)
         repo.clear(id)
@@ -633,7 +642,120 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         stopPhoneReceiver()
+        resetVod()
         super.onCleared()
+    }
+
+    // ---- Movies and Series ------------------------------------------------
+    // Nothing here runs at launch. The catalog is opened when Settings (later the Movies and Shows
+    // screens) asks for it, and the full download runs only when started, at background priority.
+
+    data class VodStatus(
+        val syncing: Boolean = false,
+        val progress: VodProgress? = null,
+        val error: String? = null,
+        val summary: VodSummary? = null,
+    )
+
+    var vodStatus by mutableStateOf<Map<VodKind, VodStatus>>(emptyMap())
+        private set
+    private val vodGate = VodPauseGate()
+    private val vodJobs = HashMap<VodKind, Job>()
+    private var vodStore: VodStore? = null
+    private var vodStoreFor: String? = null
+
+    private fun openVodStore(p: Playlist): VodStore {
+        vodStore?.let { if (vodStoreFor == p.id) return it }
+        vodStore?.close()
+        return VodStore(getApplication<Application>(), p.id).also { vodStore = it; vodStoreFor = p.id }
+    }
+
+    private fun setVod(kind: VodKind, f: (VodStatus) -> VodStatus) {
+        vodStatus = vodStatus + (kind to f(vodStatus[kind] ?: VodStatus()))
+    }
+
+    /** Reads how many titles are saved and when (for Settings). */
+    fun loadVodSummaries() {
+        val p = active ?: return
+        if (p.isM3u) return
+        val store = openVodStore(p)
+        viewModelScope.launch {
+            val sums = withContext(Dispatchers.IO) { VodKind.values().associateWith { store.summary(it) } }
+            if (vodStoreFor != p.id) return@launch
+            sums.forEach { (k, s) -> setVod(k) { it.copy(summary = s) } }
+        }
+    }
+
+    fun syncVod(kind: VodKind) {
+        val p = active ?: return
+        if (p.isM3u || vodJobs[kind]?.isActive == true) return
+        val store = openVodStore(p)
+        setVod(kind) { it.copy(syncing = true, error = null, progress = VodProgress(kind, VodProgress.Step.CATEGORIES)) }
+        vodJobs[kind] = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    VodSync.run(coroutineContext, http, client, p, kind, store, vodGate) { prog ->
+                        viewModelScope.launch(Dispatchers.Main) {
+                            if (vodStoreFor == p.id && vodStatus[kind]?.syncing == true) setVod(kind) { it.copy(progress = prog) }
+                        }
+                    }
+                }
+                if (vodStoreFor == p.id) {
+                    val sum = withContext(Dispatchers.IO) { store.summary(kind) }
+                    setVod(kind) { VodStatus(summary = sum) }
+                }
+            } catch (e: CancellationException) {
+                if (vodStoreFor == p.id) setVod(kind) { it.copy(syncing = false, progress = null) }
+                throw e
+            } catch (e: Exception) {
+                if (vodStoreFor == p.id) setVod(kind) { it.copy(syncing = false, progress = null, error = friendly(e)) }
+            } finally {
+                if (vodJobs[kind] === coroutineContext[Job]) vodJobs.remove(kind)
+            }
+        }
+    }
+
+    fun cancelVod(kind: VodKind) {
+        vodJobs[kind]?.cancel()
+    }
+
+    private fun pauseVodForPlayback() {
+        if (vodJobs.isNotEmpty()) vodGate.pause(12_000)
+    }
+
+    private fun resetVod() {
+        vodJobs.values.forEach { it.cancel() }
+        vodJobs.clear()
+        vodStatus = emptyMap()
+        vodStore?.close()
+        vodStore = null
+        vodStoreFor = null
+    }
+
+    /** One line for Settings (and later the progress strip). */
+    fun vodStatusLine(kind: VodKind): String {
+        val st = vodStatus[kind] ?: VodStatus()
+        val p = st.progress
+        if (st.syncing && p != null) {
+            if (p.paused) return "Paused while your stream starts"
+            return when (p.step) {
+                VodProgress.Step.CATEGORIES -> "Getting categories…"
+                VodProgress.Step.DOWNLOADING -> "Downloading ${kind.noun} list · ${p.bytes / 1_048_576} MB"
+                VodProgress.Step.READING -> {
+                    val n = "%,d".format(p.items)
+                    p.expectedItems?.let { "Reading titles · $n of about ${"%,d".format(it)}" } ?: "Reading titles · $n so far"
+                }
+                VodProgress.Step.SAVING -> "Saving for search…"
+                VodProgress.Step.DONE -> "Done"
+            }
+        }
+        st.error?.let { return it }
+        val s = st.summary
+        if (s?.syncedAtMs != null) {
+            return "${"%,d".format(s.count)} ${kind.noun} · " +
+                android.text.format.DateUtils.getRelativeTimeSpanString(s.syncedAtMs).toString()
+        }
+        return "Not synced yet"
     }
 
     // ---- Loading ---------------------------------------------------------
@@ -1165,6 +1287,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Playback --------------------------------------------------------
 
     fun play(queue: List<Channel>, index: Int) {
+        pauseVodForPlayback()
         playQueue = queue
         playIndex = index
         playerMini = false
@@ -1196,6 +1319,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun zap(delta: Int) {
         if (playQueue.isEmpty()) return
+        pauseVodForPlayback()
         playIndex = (playIndex + delta).mod(playQueue.size)
         currentChannel?.let { addRecent(it) }
     }
