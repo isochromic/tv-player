@@ -22,10 +22,13 @@ data class TrendingTitle(
     val rating: Double?,
     /** 0 = most trending. */
     val rank: Int,
+    /** Wide picture (image.tmdb.org, 1280 wide) that fills the Spotlight. */
+    val backdrop: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("title", title); put("original", originalTitle ?: JSONObject.NULL)
         put("year", year ?: JSONObject.NULL); put("rating", rating ?: JSONObject.NULL); put("rank", rank)
+        put("backdrop", backdrop ?: JSONObject.NULL)
     }
 
     companion object {
@@ -35,12 +38,14 @@ data class TrendingTitle(
             if (o.isNull("year")) null else o.optInt("year"),
             if (o.isNull("rating")) null else o.optDouble("rating"),
             o.optInt("rank"),
+            o.optString("backdrop").takeIf { !o.isNull("backdrop") && it.isNotEmpty() },
         )
     }
 }
 
 object Tmdb {
     const val PAGES = 3
+    const val IMAGE_BASE = "https://image.tmdb.org/t/p/w1280"
 
     /** Reads TMDB's weekly trending list (3 pages of 20). A v4 token goes in a header, a v3 key in the address. */
     fun fetchTrending(http: OkHttpClient, kind: VodKind, key: String): List<TrendingTitle> {
@@ -73,7 +78,8 @@ object Tmdb {
             val original = r.optString(if (tv) "original_name" else "original_title").takeIf { it.isNotEmpty() && it != title }
             val date = r.optString(if (tv) "first_air_date" else "release_date")
             val rating = if (r.has("vote_average") && !r.isNull("vote_average")) r.optDouble("vote_average") else null
-            out += TrendingTitle(title, original, date.take(4).toIntOrNull(), rating, startRank + out.size)
+            val backdrop = r.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { IMAGE_BASE + it }
+            out += TrendingTitle(title, original, date.take(4).toIntOrNull(), rating, startRank + out.size, backdrop)
         }
         return out
     }
@@ -124,7 +130,11 @@ object TitleMatch {
 
 object FeaturedPicker {
     /** The playlist's own titles that are trending, best rated first (TMDB's rating, then trending order). */
-    fun trending(titles: List<TrendingTitle>, lookup: (String) -> List<VodItem>): List<VodItem> {
+    fun trending(titles: List<TrendingTitle>, lookup: (String) -> List<VodItem>): List<VodItem> =
+        trendingMatches(titles, lookup).map { it.first }
+
+    /** Same, with the TMDB entry each title matched (for its backdrop and trending position). */
+    fun trendingMatches(titles: List<TrendingTitle>, lookup: (String) -> List<VodItem>): List<Pair<VodItem, TrendingTitle>> {
         val picked = mutableListOf<Pair<VodItem, TrendingTitle>>()
         val seen = HashSet<String>()
         for (t in titles) {
@@ -138,7 +148,7 @@ object FeaturedPicker {
         return picked.sortedWith(
             compareByDescending<Pair<VodItem, TrendingTitle>> { it.second.rating ?: it.first.rating ?: 0.0 }
                 .thenBy { it.second.rank }
-        ).map { it.first }
+        )
     }
 
     /** The fallback order: the same all week, different next week. */

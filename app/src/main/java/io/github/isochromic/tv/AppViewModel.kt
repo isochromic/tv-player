@@ -759,6 +759,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vodShelves = emptyMap()
         vodRecent = emptyMap()
         vodTop = emptyMap()
+        vodTrendRank = emptyMap()
+        vodBackdrops = emptyMap()
         vodTopLoading.clear()
         vodCategoriesError = emptyMap()
         vodResumes = emptyMap()
@@ -1302,7 +1304,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cached = Tmdb.fromJson(prefs.string(cacheKey))
         val fetchedAt = prefs.string("${cacheKey}_at")?.toLongOrNull() ?: 0L
         viewModelScope.launch {
-            val (items, cats) = withContext(Dispatchers.IO) {
+            val (result, cats) = withContext(Dispatchers.IO) {
                 var titles = cached
                 if (key.isNotEmpty() && System.currentTimeMillis() - fetchedAt > 24 * 3600_000L) {
                     val fresh = runCatching { Tmdb.fetchTrending(http, kind, key) }.getOrDefault(emptyList())
@@ -1313,16 +1315,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 runCatching {
-                    val trending = FeaturedPicker.trending(titles) { store.search(kind, it, 30) }
+                    val matches = FeaturedPicker.trendingMatches(titles) { store.search(kind, it, 30) }
+                    val trending = matches.map { it.first }
                     val seen = trending.map { it.key }.toHashSet()
                     val fallback = FeaturedPicker.weeklyShuffle(store.topRated(kind)).filter { it.key !in seen }
-                    (trending + fallback).take(40) to store.categories(kind)
-                }.getOrDefault(emptyList<VodItem>() to emptyList())
+                    TopResult(
+                        (trending + fallback).take(40),
+                        // "#1 this week" = place among the playlist's own trending titles, in TMDB's order.
+                        matches.sortedBy { it.second.rank }.mapIndexed { i, m -> m.first.key to i + 1 }.toMap(),
+                        matches.mapNotNull { m -> m.second.backdrop?.let { m.first.key to it } }.toMap(),
+                    ) to store.categories(kind)
+                }.getOrDefault(TopResult(emptyList(), emptyMap(), emptyMap()) to emptyList())
             }
             vodTopLoading -= kind
             if (vodStoreFor != p.id) return@launch
-            vodTop = vodTop + (kind to items)
+            vodTop = vodTop + (kind to result.items)
+            vodTrendRank = vodTrendRank + result.ranks
+            vodBackdrops = result.backdrops + vodBackdrops
             if (!vodCategories.containsKey(kind) && cats.isNotEmpty()) vodCategories = vodCategories + (kind to cats)
+        }
+    }
+
+    private class TopResult(val items: List<VodItem>, val ranks: Map<String, Int>, val backdrops: Map<String, String>)
+
+    /** Place in this week's trending list (1 = most trending of the playlist's titles), by item key. */
+    var vodTrendRank by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
+    /** Wide pictures that fill the Spotlight, by item key ("" = none; use the poster). From TMDB's list
+     *  when it matched, else the provider's title info, asked for only when that slide shows. */
+    var vodBackdrops by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    private val backdropLoading = HashSet<String>()
+
+    fun loadBackdrop(item: VodItem) {
+        if (vodBackdrops.containsKey(item.key) || !backdropLoading.add(item.key)) return
+        viewModelScope.launch {
+            val url = runCatching {
+                if (item.kind == VodKind.SERIES) seriesInfo(item).backdrop else movieInfo(item).backdrop
+            }.getOrNull()
+            backdropLoading -= item.key
+            vodBackdrops = vodBackdrops + (item.key to (url ?: ""))
         }
     }
 

@@ -39,7 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -281,7 +285,8 @@ private fun channelQueue(items: List<FeaturedItem>) =
 
 // ---- Spotlight -------------------------------------------------------------------------------
 
-/** Full-width slides behind the "Home" title. ◀ ▶ on the buttons move between slides. */
+/** Full-width slides whose picture fills the whole slide; no "Home" title (owner's pick, "option 4"),
+ *  a kind chip (SPORTS, LIVE TV, MOVIES, SHOWS) leads the text instead. ◀ ▶ on the buttons move between slides. */
 @Composable
 private fun FeaturedSpotlight(
     vm: AppViewModel,
@@ -320,30 +325,24 @@ private fun FeaturedSpotlight(
         // Keyed by the slide's id, so a score change doesn't fade the whole slide.
         Crossfade(targetState = item?.id, animationSpec = tween(600), label = "slide") { id ->
             val shown = items.firstOrNull { it.id == id }
-            if (shown == null) EmptyArt() else SlideArt(vm, shown, big = true, logoEnd = endPad)
+            if (shown == null) EmptyArt() else SpotlightArt(vm, shown)
         }
-        // Keeps the title and text readable on any slide.
+        // Keeps the text readable on any picture.
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.35f),
-                    0.3f to Color.Transparent,
-                    0.62f to AppColors.Bg.copy(alpha = 0.6f),
+                    0f to AppColors.Bg.copy(alpha = 0.45f),
+                    0.28f to Color.Transparent,
+                    0.55f to AppColors.Bg.copy(alpha = 0.35f),
+                    0.84f to AppColors.Bg.copy(alpha = 0.92f),
                     1f to AppColors.Bg,
                 )
             )
         )
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(0f to AppColors.Bg.copy(alpha = 0.8f), 0.55f to Color.Transparent)
+                Brush.horizontalGradient(0f to AppColors.Bg.copy(alpha = 0.7f), 0.5f to Color.Transparent)
             )
-        )
-        Text(
-            "Home",
-            fontSize = 24.sp,
-            fontFamily = KronaOne,
-            color = AppColors.Text,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = startPad, top = 32.dp),
         )
 
         Column(
@@ -533,7 +532,86 @@ private fun CompactCard(
 
 // ---- Shared pieces ---------------------------------------------------------------------------
 
-/** The picture behind a slide: soft accent glows plus the team logos or the channel logo. */
+/** What fills a whole Spotlight slide: the movie's or show's wide picture (else its poster), the two
+ *  teams' colors with big logos, or the channel's logo on a color glow. Same as the iPhone. */
+@Composable
+private fun SpotlightArt(vm: AppViewModel, item: FeaturedItem) {
+    when (item) {
+        is FeaturedItem.VodSlide -> {
+            val v = item.item
+            LaunchedEffect(v.key) { vm.loadBackdrop(v) }
+            val wide = vm.vodBackdrops[v.key]
+            val ctx = LocalContext.current
+            // Decoded at most 1280×720 (the 2GB onn); the poster stands in, softened, until the wide one is known.
+            val req = remember(wide, v.poster) {
+                val url = wide?.takeIf { it.isNotEmpty() } ?: v.poster
+                ImageRequest.Builder(ctx).data(url).size(if (wide.isNullOrEmpty()) 480 else 1280, 720).crossfade(true).build()
+            }
+            Box(Modifier.fillMaxSize().background(SlideBg)) {
+                AsyncImage(
+                    model = req,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = if (wide.isNullOrEmpty()) Alignment.TopCenter else Alignment.Center,
+                    modifier = Modifier.fillMaxSize().then(if (wide == null) Modifier.blur(24.dp) else Modifier),
+                )
+            }
+        }
+        is FeaturedItem.GameSlide -> {
+            val g = item.game
+            val away = teamColor(g.away.team.color) ?: AppColors.Accent.copy(alpha = 0.55f)
+            val home = teamColor(g.home.team.color) ?: AppColors.Highlight.copy(alpha = 0.55f)
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    drawRect(
+                        Brush.linearGradient(
+                            0f to away, 0.496f to away, 0.504f to home, 1f to home,
+                            start = Offset(0f, size.height * 0.1f),
+                            end = Offset(size.width, size.height * 0.9f),
+                        )
+                    )
+                }
+            ) {
+                Box(Modifier.align(Alignment.CenterStart).offset(x = (-60).dp).alpha(0.4f)) { TeamLogo(g.away.team.logo, 260.dp) }
+                Box(Modifier.align(Alignment.CenterEnd).offset(x = 60.dp).alpha(0.4f)) { TeamLogo(g.home.team.logo, 260.dp) }
+            }
+        }
+        is FeaturedItem.ChannelSlide -> {
+            val c = item.channel
+            val accent = AppColors.Accent
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    drawRect(Color(0xFF141A33))
+                    drawRect(Brush.radialGradient(listOf(ChannelGlow.copy(alpha = 0.75f), Color.Transparent),
+                        center = Offset(size.width * 0.62f, size.height * 0.4f), radius = size.width * 0.35f))
+                    drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent),
+                        center = Offset(size.width * 0.1f, size.height * 0.1f), radius = size.width * 0.3f))
+                }
+            ) {
+                Box(
+                    Modifier
+                        .align(BiasAlignment(0.25f, -0.35f))
+                        .size(240.dp, 150.dp)
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(Color.White.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (c.logo != null) {
+                        AsyncImage(model = c.logo, contentDescription = null, contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(22.dp))
+                    } else {
+                        Text(c.name.take(2).uppercase(), fontSize = 44.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun teamColor(hex: String?): Color? =
+    hex?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
+
+/** The picture behind a Compact card: soft accent glows plus the team logos or the channel logo. */
 @Composable
 private fun SlideArt(vm: AppViewModel, item: FeaturedItem, big: Boolean, logoEnd: Dp) {
     val accent = AppColors.Accent
@@ -650,7 +728,7 @@ private fun EmptyText(vm: AppViewModel) {
             vm.featuredKindsInUse.all { it.vodKind != null } -> {
                 Text("Nothing to feature yet", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
-                DimText("Open Movies or Shows once; their newest titles show up here after that.")
+                DimText("Open Movies or Shows once; this week's top titles show up here after that.")
             }
             FeaturedKind.LIVE in vm.featuredKindsInUse -> {
                 Text("Nothing to feature yet", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -688,6 +766,13 @@ private fun SlideText(vm: AppViewModel, item: FeaturedItem, big: Boolean) {
     val now: Program? = (item as? FeaturedItem.ChannelSlide)?.let { vm.nowAndNext(it.channel).first }
     Column(Modifier.animateContentSize()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The kind stands in for a screen title on the Spotlight.
+            val kindLabel = when (item) {
+                is FeaturedItem.GameSlide -> "SPORTS"
+                is FeaturedItem.ChannelSlide -> "LIVE TV"
+                is FeaturedItem.VodSlide -> if (item.item.kind == VodKind.SERIES) "SHOWS" else "MOVIES"
+            }
+            if (big || item is FeaturedItem.VodSlide) Chip(kindLabel, Color.Black.copy(alpha = 0.45f))
             when (item) {
                 is FeaturedItem.GameSlide -> {
                     val g = item.game
@@ -708,8 +793,8 @@ private fun SlideText(vm: AppViewModel, item: FeaturedItem, big: Boolean) {
                 }
                 is FeaturedItem.VodSlide -> {
                     val v = item.item
-                    Chip(if (v.kind == VodKind.SERIES) "New show" else "New movie", Color.Black.copy(alpha = 0.45f))
                     v.rating?.takeIf { it > 0 }?.let { Chip("★ %.1f".format(it), Color.Black.copy(alpha = 0.45f), AppColors.Star) }
+                    vm.vodTrendRank[v.key]?.let { Chip("#$it this week", Color.Black.copy(alpha = 0.45f)) }
                 }
             }
         }
