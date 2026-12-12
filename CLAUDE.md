@@ -92,8 +92,8 @@ ignores `ios/**` and `design/**`.
 **Launch/sync policy (owner's priority: get to sports games fast):** at launch only the saved
 channel list loads from disk (refreshed in the background only if >12h old) and ESPN scores load
 immediately. Guide data is fetched lazily per visible channel (max 4 at once, 30 min cache).
-Movies and Series must NEVER sync at launch: add them as separate `ContentKind` syncs triggered
-manually from Settings > Library (placeholders exist, "Coming soon"), on both Android and iOS.
+Movies and Series must NEVER sync at launch: they are separate `ContentKind` syncs (see "Movies and Series"
+below), started from Settings > Library or the Movies/Shows screens, on both Android and iOS.
 
 **iOS UX decisions:** opens to Home (live/upcoming games summary, recently watched, favorites);
 tabs Home (plain "Home" large title — no logo in the UI, per Apple's guidance), Guide (no time grid
@@ -167,6 +167,28 @@ Native macOS 26 app (not Catalyst) built from the same `ios/Orka/` code; same bu
   player window keeps playing in the sidebar card (like the iPhone mini player); ✕ or ⌘. stops.
 - `ios.yml` builds the Mac app too; `testflight.yml` uploads iPhone and Mac as two matrix jobs
   (fail-fast off). The Mac upload needs macOS added to the app in App Store Connect.
+
+## Movies and Series / "Shows" (both apps; Dec 2026, in progress)
+
+Owner-approved plan (Claude Doc "Kroma: Movies and Series plan"; mockups artifact "Kroma Movies and Series
+mockups"). Launch speed comes first: **nothing VOD runs at launch** (no network, no disk). Opening Movies/Shows
+shows categories, then shelves per category (`get_vod_streams&category_id=`), details on opening a title
+(`get_vod_info` / `get_series_info`). The full catalog (`get_vod_streams` / `get_series`) downloads in the
+background only when asked, for search and Recently added, and is shown from the saved copy afterwards.
+UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "Xtream logins only").
+- iOS: `OrkaCore/VOD.swift` (models, `VodParser`, `VodSearch` whole-word words), `JSONArrayStreamer.swift`
+  (splits the big array as bytes arrive), `VodStore.swift` (SQLite `vod_<playlistId>.sqlite`, WAL, separate
+  reader connection; `beginReplacement` = one transaction, so the new catalog appears at once and a cancel keeps
+  the old), `VodSync.swift` (Xtream VOD calls, movie/episode URLs, `VodSync.run` with steps + `VodPauseGate`).
+  App: `Orka/VodModel.swift` (`AppModel.vod`; `play()` pauses the sync 12s), Settings > Library rows.
+- Android: `data/Vod.kt` (same: `VodParser.readItems` streams with `JsonReader` straight off the socket for the
+  2GB onn, `VodStore` SQLiteOpenHelper `vod_<id>.db` WAL, `VodSync.run` blocking on IO at
+  THREAD_PRIORITY_BACKGROUND; one thread for the whole transaction), `AppViewModel` "Movies and Series" section
+  (`vodStatus`, `syncVod`, `cancelVod`; `play()`/`zap()` pause it), Settings rows (OK = update / cancel).
+- iPhone/Mac can't play MKV/AVI (AVPlayer): such titles are shown but marked (`VodFormat.playsOnApple`).
+- Progress: non-blocking strip on Movies/Shows; selecting it opens a panel (steps, Cancel, Keep going in
+  background). Progress updates at most twice a second. Mac and TV get their own Movies and Shows menu items;
+  the iPhone navigation option is still being chosen from the mockups.
 
 ## Playlist types: Xtream and M3U (both apps)
 
