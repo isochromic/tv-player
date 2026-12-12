@@ -18,6 +18,10 @@ struct SendToTVView: View {
     @State private var selected: Set<String> = []
     @State private var state: SendState = .idle
     @State private var cameraAllowed: Bool?
+    @State private var sendFavorites = true
+    @State private var sendGroups = true
+    @State private var sendTeams = true
+    @State private var sendSettings = true
 
     enum SendState: Equatable {
         case idle, sending, sent(String), failed(String)
@@ -183,6 +187,26 @@ struct SendToTVView: View {
             }
 
             Section {
+                Toggle(isOn: $sendFavorites) {
+                    labeled("Favorite channels", model.favorites.isEmpty ? "None yet" : "\(model.favorites.count) saved")
+                }
+                Toggle(isOn: $sendGroups) {
+                    labeled("Channel groups", "Which groups are shown or hidden, and Home's Live TV groups")
+                }
+                Toggle(isOn: $sendTeams) {
+                    labeled("My teams", model.favoriteTeams.isEmpty ? "None yet" : "\(model.favoriteTeams.count) selected")
+                }
+                Toggle(isOn: $sendSettings) {
+                    labeled("Scores and accent color", "\(model.showScores ? "Scores shown" : "Scores hidden") · \(model.accentName)")
+                }
+            } header: {
+                Text("Also send")
+            } footer: {
+                Text("Favorites and teams are added to the TV's own. Channel groups and settings are set to match this \(Self.deviceName).")
+            }
+            .tint(model.accent)
+
+            Section {
                 Button(action: send) {
                     HStack {
                         Spacer()
@@ -208,6 +232,35 @@ struct SendToTVView: View {
         .scrollContentBackground(.hidden)
     }
 
+    private func labeled(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        }
+    }
+
+    /// Favorites, groups, teams and settings for the chosen playlists, as the toggles say.
+    private func extras(for chosen: [Playlist]) -> TVTransfer.Extras {
+        var e = TVTransfer.Extras()
+        let store = Store()
+        for p in chosen {
+            if sendFavorites {
+                let ids = model.favorites.filter { $0.playlistId == p.id }.map(\.streamId)
+                if !ids.isEmpty { e.favorites[p.id] = ids }
+            }
+            if sendGroups {
+                e.hiddenGroups[p.id] = store.load("hidden_groups_\(p.id)", as: [String].self)
+                e.featuredGroups[p.id] = store.load("featured_groups_\(p.id)", as: [String].self)
+            }
+        }
+        if sendTeams && !model.favoriteTeams.isEmpty { e.teams = model.favoriteTeams.sorted() }
+        if sendSettings {
+            e.showScores = model.showScores
+            e.accent = model.accentName
+        }
+        return e
+    }
+
     private func send() {
         guard let t = target ?? TVTransfer.target(address: address, code: code) else {
             state = .failed("Check the address and code against the TV screen.")
@@ -217,11 +270,9 @@ struct SendToTVView: View {
         state = .sending
         Task {
             do {
-                let r = try await TVTransfer.send(chosen, to: t, from: Self.deviceName)
-                var parts: [String] = []
-                if r.added > 0 { parts.append("added \(r.added) playlist\(r.added == 1 ? "" : "s")") }
-                if r.updated > 0 { parts.append("updated \(r.updated)") }
-                state = .sent(parts.isEmpty ? "Sent. The TV already had everything." : "Sent. The TV " + parts.joined(separator: " and ") + ".")
+                let r = try await TVTransfer.send(chosen, to: t, from: Self.deviceName, extras: extras(for: chosen))
+                let what = r.summary
+                state = .sent(what.isEmpty ? "Sent. The TV already had everything." : "Sent. The TV got " + what + ".")
             } catch {
                 var message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 if let e = error as? TVTransfer.TransferError, case .unreachable = e {

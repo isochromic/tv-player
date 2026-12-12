@@ -38,7 +38,7 @@ final class TVTransferTests: XCTestCase {
         let m3u = Playlist(id: "b", name: "Free-TV", server: "https://x/p.m3u8", username: "", password: "",
                            m3uURL: "https://x/p.m3u8", epgURL: "https://x/g.xml")
         let payload = TVTransfer.payload([xtream, m3u], from: "iPhone")
-        XCTAssertEqual(payload.v, 1)
+        XCTAssertEqual(payload.v, 2)
         XCTAssertEqual(payload.playlists[0], .init(name: "My provider", kind: "xtream", server: "http://example.com:8080",
                                                    username: "u", password: "p", epgUrl: nil))
         XCTAssertEqual(payload.playlists[1].kind, "m3u")
@@ -46,5 +46,37 @@ final class TVTransferTests: XCTestCase {
         XCTAssertEqual(payload.playlists[1].epgUrl, "https://x/g.xml")
         let json = String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
         XCTAssertTrue(json.contains(#""playlists""#) && json.contains(#""from":"iPhone""#))
+    }
+
+    func testExtrasGoWithTheirPlaylist() throws {
+        let a = Playlist(id: "a", name: "A", server: "http://a:80", username: "u", password: "p")
+        let b = Playlist(id: "b", name: "B", server: "http://b:80", username: "u", password: "p")
+        var extras = TVTransfer.Extras()
+        extras.favorites = ["a": ["101", "7"]]
+        extras.hiddenGroups = ["b": ["12"]]
+        extras.featuredGroups = ["a": ["3"]]
+        extras.teams = ["NFL:6"]
+        extras.showScores = false
+        extras.accent = "Sky"
+        let payload = TVTransfer.payload([a, b], from: "iPhone", extras: extras)
+        XCTAssertEqual(payload.playlists[0].favorites, ["101", "7"])
+        XCTAssertNil(payload.playlists[0].hiddenGroups)
+        XCTAssertEqual(payload.playlists[0].featuredGroups, ["3"])
+        XCTAssertEqual(payload.playlists[1].hiddenGroups, ["12"])
+        XCTAssertNil(payload.playlists[1].favorites)
+        XCTAssertEqual(payload.teams, ["NFL:6"])
+        let json = String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
+        XCTAssertTrue(json.contains(#""showScores":false"#) && json.contains(#""accent":"Sky""#))
+
+        // Nothing extra: the keys are left out, so the TV keeps its own.
+        let plain = String(decoding: try JSONEncoder().encode(TVTransfer.payload([a], from: "iPhone")), as: UTF8.self)
+        XCTAssertFalse(plain.contains("teams") || plain.contains("favorites") || plain.contains("showScores"))
+    }
+
+    func testResultSummary() {
+        XCTAssertEqual(TVTransfer.Result().summary, "")
+        XCTAssertEqual(TVTransfer.Result(added: 1).summary, "1 new playlist")
+        XCTAssertEqual(TVTransfer.Result(added: 2, favorites: 12, teams: 1).summary,
+                       "2 new playlists, 12 new favorites and 1 new team")
     }
 }

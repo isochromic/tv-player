@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.AndroidViewModel
 import io.github.isochromic.tv.ui.AppColors
+import io.github.isochromic.tv.ui.AccentPresets
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -20,6 +21,8 @@ import io.github.isochromic.tv.data.Playlist
 import io.github.isochromic.tv.data.Prefs
 import io.github.isochromic.tv.data.PhoneImport
 import io.github.isochromic.tv.data.PhoneImportReceiver
+import io.github.isochromic.tv.data.Incoming
+import io.github.isochromic.tv.data.ImportResult
 import io.github.isochromic.tv.data.Repository
 import io.github.isochromic.tv.data.XtreamClient
 import io.github.isochromic.tv.data.ChannelMatcher
@@ -489,7 +492,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val r = PhoneImportReceiver(
             scope = viewModelScope,
-            onImport = { _, list -> withContext(Dispatchers.Main) { importPlaylists(list) } },
+            onImport = { incoming -> withContext(Dispatchers.Main) { importFromPhone(incoming) } },
             onEvent = { e -> viewModelScope.launch(Dispatchers.Main) { onPhoneEvent(e) } },
         )
         if (!r.start()) {
@@ -511,12 +514,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun onPhoneEvent(e: PhoneImportReceiver.Event) {
         when (e) {
             is PhoneImportReceiver.Event.Received -> {
-                val parts = buildList {
-                    if (e.added > 0) add("added ${e.added} playlist${if (e.added == 1) "" else "s"}")
-                    if (e.updated > 0) add("updated ${e.updated}")
-                }
-                phoneImportStatus = if (parts.isEmpty()) "Got it from ${e.from}. You already had everything it sent."
-                else "Got it from ${e.from}: " + parts.joinToString(" and ") + "."
+                val what = e.result.summary()
+                phoneImportStatus = if (what.isEmpty()) "Got it from ${e.from}. You already had everything it sent."
+                else "Got it from ${e.from}: " + what + "."
                 phoneImportDone = true
             }
             PhoneImportReceiver.Event.WrongCode -> phoneImportStatus = "Something tried to send with the wrong code."
@@ -529,24 +529,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Saves playlists sent from the phone. One that's already here (same type, server and username)
-     * gets the phone's name, password and guide link instead of a duplicate. Returns (added, updated).
+     * Saves what the phone sent. A playlist that's already here (same type, server and username) gets
+     * the phone's name, password and guide link instead of a duplicate. Favorites and teams are added
+     * to the TV's own (nothing is removed); a playlist's shown/hidden channel groups and Home's
+     * featured groups become the phone's choice; scores on/off and the accent color follow the phone.
      */
-    fun importPlaylists(incoming: List<Playlist>): Pair<Int, Int> {
+    fun importFromPhone(incoming: Incoming): ImportResult {
         var added = 0
         var updated = 0
+        var newFavorites = 0
+        var groupsSet = 0
         val before = active?.id
         val list = playlists.toMutableList()
-        val changedIds = mutableListOf<String>()
+        val changedIds = mutableSetOf<String>()
         var firstNew: String? = null
-        incoming.forEach { raw ->
+        val favs = favorites.toMutableList()
+        incoming.playlists.forEach { item ->
+            val raw = item.playlist
             val p = if (raw.isM3u) raw else raw.copy(server = client.normalizeServer(raw.server))
             val same = list.indexOfFirst {
                 it.kind == p.kind && it.server.trimEnd('/').equals(p.server.trimEnd('/'), ignoreCase = true) &&
                     it.username == p.username
             }
+            val id: String
             if (same >= 0) {
                 val old = list[same]
+                id = old.id
                 val merged = old.copy(
                     name = p.name.ifBlank { old.name },
                     password = p.password,
@@ -554,24 +562,73 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 if (merged != old) {
                     list[same] = merged
-                    changedIds += old.id
+                    changedIds += id
                     updated++
                 }
             } else {
-                val id = UUID.randomUUID().toString().take(8)
+                id = UUID.randomUUID().toString().take(8)
                 list += p.copy(id = id, name = p.name.ifBlank { "Playlist ${list.size + 1}" })
                 if (firstNew == null) firstNew = id
                 added++
             }
+            item.favorites?.forEach { streamId ->
+                val key = "$id:$streamId"
+                if (key !in favs) {
+                    favs += key
+                    newFavorites++
+                }
+            }
+            var groupsChanged = false
+            item.hiddenGroups?.let { hidden ->
+                if (prefs.hiddenGroups(id) != hidden.toSet()) {
+                    prefs.saveHiddenGroups(id, hidden.toSet())
+                    groupsChanged = true
+                }
+            }
+            item.featuredGroups?.let { featured ->
+                if (prefs.featuredGroups(id) != featured) {
+                    prefs.saveFeaturedGroups(id, featured)
+                    groupsChanged = true
+                }
+            }
+            if (groupsChanged) {
+                groupsSet++
+                changedIds += id
+            }
         }
-        if (added == 0 && updated == 0) return 0 to 0
-        playlists = list
-        prefs.savePlaylists(list)
+        if (added > 0 || updated > 0) {
+            playlists = list
+            prefs.savePlaylists(list)
+        }
+        if (newFavorites > 0) {
+            favorites = favs
+            prefs.saveFavorites(favs)
+        }
+
+        var newTeams = 0
+        incoming.teams?.let { teams ->
+            val merged = (favoriteTeams + teams.filter { it !in favoriteTeams }).distinct()
+            newTeams = merged.size - favoriteTeams.size
+            if (newTeams > 0) {
+                favoriteTeams = merged
+                prefs.saveFavoriteTeams(merged)
+            }
+        }
+        var settings = false
+        incoming.showScores?.let { if (it != showScores) { updateShowScores(it); settings = true } }
+        incoming.accent?.let { name ->
+            val preset = AccentPresets.firstOrNull { it.name == name }
+            if (preset != null && preset.color != AppColors.Accent) {
+                updateAccent(preset.color)
+                settings = true
+            }
+        }
+
         when {
             before == null -> (firstNew ?: list.firstOrNull()?.id)?.let { setActive(it) }
             before in changedIds -> setActive(before)
         }
-        return added to updated
+        return ImportResult(added, updated, newFavorites, newTeams, groupsSet, settings)
     }
 
     override fun onCleared() {

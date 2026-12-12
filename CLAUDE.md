@@ -199,6 +199,11 @@ server (port 47823, else any free one; `POST /import`, `GET /kroma`) and shows a
 (ABCDE-FGHJK, no 0/O/1/I) for typing on a Mac. The body is AES-GCM sealed with key = SHA-256(code)
 (12-byte nonce + ciphertext + tag), so the code never crosses the network; 5 wrong codes stop the
 receiver. A playlist that's already on the TV (same kind/server/username) is updated, not duplicated.
+Payload v2 (all extras optional; missing = TV keeps its own): per playlist `favorites` (stream ids),
+`hiddenGroups`, `featuredGroups`; top level `teams` (keys like "NFL:6"), `showScores`, `accent` (preset
+name; both apps share the names). TV merges favorites/teams (adds, never removes) and replaces groups and
+settings (`AppViewModel.importFromPhone`, `ImportResult`). Phone toggles in "Also send". Featured
+slider settings (kind/style) are not sent yet.
 iPhone/Mac: Settings → Playlists → "Send to TV" (`Views/SendToTVView.swift`; iPhone scans with
 AVFoundation, `kroma://` is a registered URL scheme so the Camera app opens it in Kroma via
 `AppModel.openSendToTV`), logic in `OrkaCore/TVTransfer.swift` (unit-tested, incl. a vector in the

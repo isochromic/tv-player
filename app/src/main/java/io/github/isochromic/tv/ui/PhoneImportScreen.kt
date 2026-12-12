@@ -54,7 +54,7 @@ fun PhoneImportScreen(vm: AppViewModel) {
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.width(900.dp)) {
-            ScreenTitle("Import from phone", "Send the playlists and logins saved in Kroma on your iPhone or Mac to this TV.")
+            ScreenTitle("Import from phone", "Bring over your playlists, logins, favorites, teams and channel groups from Kroma on your iPhone or Mac.")
             Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.Top) {
                 Box(
                     Modifier
@@ -76,7 +76,7 @@ fun PhoneImportScreen(vm: AppViewModel) {
                 }
                 Column(Modifier.weight(1f)) {
                     Step("1", "On your iPhone, open Kroma → Settings → Send to TV, then scan this code. The Camera app works too.")
-                    Step("2", "Pick the playlists to send and tap Send.")
+                    Step("2", "Pick what to send and tap Send.")
                     Step("3", "They show up here right away. Keep this screen open until then.")
                     if (address != null) {
                         Spacer(Modifier.height(10.dp))

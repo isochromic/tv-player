@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -86,11 +87,11 @@ object PhoneImport {
         return Bitmap.createBitmap(pixels, m.width, m.height, Bitmap.Config.ARGB_8888)
     }
 
-    /** One playlist as the phone sends it. */
-    fun parsePlaylists(json: String): Pair<String, List<Playlist>> {
+    /** Reads what the phone sent. Everything besides the playlists is optional (older phones send only those). */
+    fun parse(json: String): Incoming {
         val o = JSONObject(json)
         val from = o.optString("from").ifBlank { "your phone" }
-        val arr = o.optJSONArray("playlists") ?: return from to emptyList()
+        val arr = o.optJSONArray("playlists") ?: JSONArray()
         val list = (0 until arr.length()).mapNotNull { i ->
             val p = arr.optJSONObject(i) ?: return@mapNotNull null
             val kind = if (p.optString("kind") == Playlist.KIND_M3U) Playlist.KIND_M3U else Playlist.KIND_XTREAM
@@ -99,31 +100,95 @@ object PhoneImport {
             if (kind == Playlist.KIND_XTREAM && (p.optString("username").isBlank() || p.optString("password").isBlank())) {
                 return@mapNotNull null
             }
-            Playlist(
-                id = "",
-                name = p.optString("name").trim(),
-                server = server,
-                username = if (kind == Playlist.KIND_M3U) "" else p.optString("username").trim(),
-                password = if (kind == Playlist.KIND_M3U) "" else p.optString("password").trim(),
-                kind = kind,
-                epgUrl = p.optString("epgUrl").trim().takeIf { it.isNotEmpty() },
+            IncomingPlaylist(
+                playlist = Playlist(
+                    id = "",
+                    name = p.optString("name").trim(),
+                    server = server,
+                    username = if (kind == Playlist.KIND_M3U) "" else p.optString("username").trim(),
+                    password = if (kind == Playlist.KIND_M3U) "" else p.optString("password").trim(),
+                    kind = kind,
+                    epgUrl = p.optString("epgUrl").trim().takeIf { it.isNotEmpty() },
+                ),
+                favorites = p.stringsOrNull("favorites"),
+                hiddenGroups = p.stringsOrNull("hiddenGroups"),
+                featuredGroups = p.stringsOrNull("featuredGroups"),
             )
         }
-        return from to list
+        return Incoming(
+            from = from,
+            playlists = list,
+            teams = o.stringsOrNull("teams"),
+            showScores = if (o.has("showScores") && !o.isNull("showScores")) o.optBoolean("showScores") else null,
+            accent = o.optString("accent").takeIf { it.isNotBlank() && !o.isNull("accent") },
+        )
     }
+
+    private fun JSONObject.stringsOrNull(key: String): List<String>? {
+        if (!has(key) || isNull(key)) return null
+        val a = optJSONArray(key) ?: return null
+        return (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf { it.isNotEmpty() } }
+    }
+}
+
+/** A playlist from the phone, with its favorites (stream ids, in order) and channel group choices. */
+data class IncomingPlaylist(
+    val playlist: Playlist,
+    val favorites: List<String>?,
+    val hiddenGroups: List<String>?,
+    val featuredGroups: List<String>?,
+)
+
+/** Everything one send carries. Null = the phone didn't send it (leave the TV's own as it is). */
+data class Incoming(
+    val from: String,
+    val playlists: List<IncomingPlaylist>,
+    val teams: List<String>?,
+    val showScores: Boolean?,
+    val accent: String?,
+)
+
+/** What changed on the TV, shown on both screens. */
+data class ImportResult(
+    val added: Int = 0,
+    val updated: Int = 0,
+    val favorites: Int = 0,
+    val teams: Int = 0,
+    val groups: Int = 0,
+    val settings: Boolean = false,
+) {
+    fun summary(): String {
+        fun n(count: Int, one: String) = "$count $one" + if (count == 1) "" else "s"
+        val parts = buildList {
+            if (added > 0) add(n(added, "new playlist"))
+            if (updated > 0) add(n(updated, "updated playlist"))
+            if (favorites > 0) add(n(favorites, "new favorite"))
+            if (teams > 0) add(n(teams, "new team"))
+            if (groups > 0) add("channel groups for " + n(groups, "playlist"))
+            if (settings) add("settings")
+        }
+        return when (parts.size) {
+            0 -> ""
+            1 -> parts[0]
+            else -> parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+        }
+    }
+
+    fun toJson(): JSONObject = JSONObject().put("ok", true).put("added", added).put("updated", updated)
+        .put("favorites", favorites).put("teams", teams).put("groups", groups).put("settings", settings)
 }
 
 /**
  * The receiver itself: a minimal HTTP server with one endpoint, `POST /import`.
- * [onImport] runs for each good delivery and returns (added, updated).
+ * [onImport] runs for each good delivery and says what changed.
  */
 class PhoneImportReceiver(
     private val scope: CoroutineScope,
-    private val onImport: suspend (from: String, playlists: List<Playlist>) -> Pair<Int, Int>,
+    private val onImport: suspend (Incoming) -> ImportResult,
     private val onEvent: (Event) -> Unit,
 ) {
     sealed class Event {
-        data class Received(val from: String, val added: Int, val updated: Int) : Event()
+        data class Received(val from: String, val result: ImportResult) : Event()
         object WrongCode : Event()
         object Stopped : Event()
     }
@@ -198,11 +263,11 @@ class PhoneImportReceiver(
                     }
                     return
                 }
-                val (from, playlists) = runCatching { PhoneImport.parsePlaylists(String(plain, Charsets.UTF_8)) }
+                val incoming = runCatching { PhoneImport.parse(String(plain, Charsets.UTF_8)) }
                     .getOrElse { return respond(socket, 400, """{"error":"bad_data"}""") }
-                val (added, updated) = onImport(from, playlists)
-                onEvent(Event.Received(from, added, updated))
-                respond(socket, 200, JSONObject().put("ok", true).put("added", added).put("updated", updated).toString())
+                val result = onImport(incoming)
+                onEvent(Event.Received(incoming.from, result))
+                respond(socket, 200, result.toJson().toString())
             }
             else -> respond(socket, 404, """{"error":"not_found"}""")
         }

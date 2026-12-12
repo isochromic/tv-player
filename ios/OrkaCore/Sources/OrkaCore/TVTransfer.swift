@@ -32,17 +32,71 @@ public enum TVTransfer {
         public var username: String
         public var password: String
         public var epgUrl: String?
+        /// Favorite channels' stream ids, in order. Nil = not sent.
+        public var favorites: [String]? = nil
+        /// Channel groups hidden in Settings › Channel groups. Nil = not sent.
+        public var hiddenGroups: [String]? = nil
+        /// Groups the Home "Live TV" slides come from. Nil = not sent.
+        public var featuredGroups: [String]? = nil
     }
 
     public struct Payload: Codable, Equatable, Sendable {
         public var v: Int
         public var from: String
         public var playlists: [Item]
+        /// Favorite team keys ("NFL:6"). Nil = not sent.
+        public var teams: [String]? = nil
+        public var showScores: Bool? = nil
+        /// Accent color preset name ("Kroma teal"); both apps use the same names.
+        public var accent: String? = nil
     }
 
+    /// What else goes along with the playlists. Keys of the dictionaries are the phone's playlist ids.
+    public struct Extras: Sendable {
+        public var favorites: [String: [String]] = [:]
+        public var hiddenGroups: [String: [String]] = [:]
+        public var featuredGroups: [String: [String]] = [:]
+        public var teams: [String]? = nil
+        public var showScores: Bool? = nil
+        public var accent: String? = nil
+
+        public init() {}
+    }
+
+    /// What changed on the TV.
     public struct Result: Equatable, Sendable {
-        public var added: Int
-        public var updated: Int
+        public var added = 0
+        public var updated = 0
+        public var favorites = 0
+        public var teams = 0
+        public var groups = 0
+        public var settings = false
+
+        public init(added: Int = 0, updated: Int = 0, favorites: Int = 0, teams: Int = 0, groups: Int = 0, settings: Bool = false) {
+            self.added = added
+            self.updated = updated
+            self.favorites = favorites
+            self.teams = teams
+            self.groups = groups
+            self.settings = settings
+        }
+
+        /// "1 new playlist, 12 new favorites and 3 new teams" (empty when nothing changed).
+        public var summary: String {
+            func n(_ count: Int, _ one: String) -> String { "\(count) \(one)" + (count == 1 ? "" : "s") }
+            var parts: [String] = []
+            if added > 0 { parts.append(n(added, "new playlist")) }
+            if updated > 0 { parts.append(n(updated, "updated playlist")) }
+            if favorites > 0 { parts.append(n(favorites, "new favorite")) }
+            if teams > 0 { parts.append(n(teams, "new team")) }
+            if groups > 0 { parts.append("channel groups for " + n(groups, "playlist")) }
+            if settings { parts.append("settings") }
+            switch parts.count {
+            case 0: return ""
+            case 1: return parts[0]
+            default: return parts.dropLast().joined(separator: ", ") + " and " + parts[parts.count - 1]
+            }
+        }
     }
 
     public enum TransferError: LocalizedError, Equatable {
@@ -116,19 +170,25 @@ public enum TVTransfer {
 
     // MARK: Sending
 
-    public static func payload(_ playlists: [Playlist], from device: String) -> Payload {
-        Payload(v: 1, from: device, playlists: playlists.map { p in
+    public static func payload(_ playlists: [Playlist], from device: String, extras: Extras = Extras()) -> Payload {
+        Payload(v: 2, from: device, playlists: playlists.map { p in
+            var item: Item
             if let link = p.m3uURL {
-                return Item(name: p.name, kind: "m3u", server: link, username: "", password: "", epgUrl: p.epgURL)
+                item = Item(name: p.name, kind: "m3u", server: link, username: "", password: "", epgUrl: p.epgURL)
+            } else {
+                item = Item(name: p.name, kind: "xtream", server: p.server, username: p.username, password: p.password, epgUrl: nil)
             }
-            return Item(name: p.name, kind: "xtream", server: p.server, username: p.username, password: p.password, epgUrl: nil)
-        })
+            item.favorites = extras.favorites[p.id]
+            item.hiddenGroups = extras.hiddenGroups[p.id]
+            item.featuredGroups = extras.featuredGroups[p.id]
+            return item
+        }, teams: extras.teams, showScores: extras.showScores, accent: extras.accent)
     }
 
-    public static func send(_ playlists: [Playlist], to target: Target, from device: String,
+    public static func send(_ playlists: [Playlist], to target: Target, from device: String, extras: Extras = Extras(),
                             session: URLSession = .shared) async throws -> Result {
         guard let url = URL(string: "http://\(target.host)/import") else { throw TransferError.unreachable("bad address") }
-        let body = try seal(try JSONEncoder().encode(payload(playlists, from: device)), code: target.code)
+        let body = try seal(try JSONEncoder().encode(payload(playlists, from: device, extras: extras)), code: target.code)
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
         request.httpMethod = "POST"
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
@@ -145,7 +205,9 @@ public enum TVTransfer {
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         switch http.statusCode {
         case 200:
-            return Result(added: json["added"] as? Int ?? 0, updated: json["updated"] as? Int ?? 0)
+            return Result(added: json["added"] as? Int ?? 0, updated: json["updated"] as? Int ?? 0,
+                          favorites: json["favorites"] as? Int ?? 0, teams: json["teams"] as? Int ?? 0,
+                          groups: json["groups"] as? Int ?? 0, settings: json["settings"] as? Bool ?? false)
         case 403:
             throw (json["error"] as? String) == "too_many_tries" ? TransferError.tooManyTries : TransferError.wrongCode
         default:
