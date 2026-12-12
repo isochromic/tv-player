@@ -86,9 +86,11 @@ fun VodScreen(vm: AppViewModel, kind: VodKind) {
         vm.openVod(kind)
     }
 
-    val cats = vm.vodCategories[kind]
+    // Countries hidden in Channel groups are hidden here too (unless that's turned off).
+    val allCats = vm.vodCategories[kind]
+    val cats = vm.visibleVodCategories(kind)
     val error = vm.vodCategoriesError[kind]
-    val recent = vm.vodRecent[kind].orEmpty()
+    val recent = vm.visibleVodItems(vm.vodRecent[kind].orEmpty())
     val resumes = remember(vm.vodResumes, kind) { vm.continueWatching(kind) }
     val listState = vm.vodListStates.getOrPut(kind) { LazyListState() }
 
@@ -103,6 +105,9 @@ fun VodScreen(vm: AppViewModel, kind: VodKind) {
                 CenterMessage("Couldn't load ${kind.noun}", error) { TvButton("Try again", onClick = { vm.retryVod(kind) }) }
             }
             cats == null -> item(key = "loading") { DimText("Loading ${kind.noun}…") }
+            cats.isEmpty() && !allCats.isNullOrEmpty() -> item(key = "hidden") {
+                CenterMessage("All hidden", "Every ${kind.noun} category is in a country you've hidden in Settings › Channel groups.")
+            }
             cats.isEmpty() -> item(key = "empty") { CenterMessage("No ${kind.noun}", "Your provider doesn't list any ${kind.noun}.") }
             else -> {
                 if (resumes.isNotEmpty()) item(key = "continue") {
@@ -229,7 +234,7 @@ fun VodSearchRow(vm: AppViewModel, query: String) {
     LaunchedEffect(query, vm.active?.id) {
         delay(300)
         found = if (query.isBlank()) emptyList()
-        else vm.searchVod(VodKind.MOVIES, query).take(20) + vm.searchVod(VodKind.SERIES, query).take(20)
+        else vm.visibleVodItems(vm.searchVod(VodKind.MOVIES, query).take(20) + vm.searchVod(VodKind.SERIES, query).take(20))
     }
     if (found.isEmpty()) return
     PosterRow(vm, "Movies and shows", "search", found, { it.key }) { item ->

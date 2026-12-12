@@ -102,6 +102,15 @@ fun ChannelGroupsScreen(vm: AppViewModel) {
                 Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
+            // Hidden countries also hide their Movies and Shows categories ("|NL| NETFLIX" when NL is hidden).
+            TvRow(onClick = { vm.updateVodFollowsGroups(!vm.vodFollowsGroups) }, verticalPadding = 8) {
+                Column(Modifier.weight(1f)) {
+                    Text("Movies and Shows too", fontSize = 15.sp)
+                    DimText("Hidden countries hide there as well", size = 12)
+                }
+                Text(if (vm.vodFollowsGroups) "On" else "Off", fontSize = 15.sp, color = if (vm.vodFollowsGroups) AppColors.Accent else AppColors.TextDim)
+            }
+            Spacer(Modifier.height(12.dp))
             TvButton("Done", onClick = { vm.showGroupPicker = false })
         }
 

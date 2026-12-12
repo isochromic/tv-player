@@ -7,11 +7,18 @@ import org.json.JSONObject
 enum class FeaturedKind(val title: String, val note: String) {
     SPORTS("Sports", "Live and upcoming games"),
     LIVE("Live TV", "What's on now in your groups"),
-    SERIES("Series", "Coming when Series sync arrives"),
-    MOVIES("Movies", "Coming when Movies sync arrives");
+    SERIES("Shows", "Recently added, once Shows has been opened"),
+    MOVIES("Movies", "Recently added, once Movies has been opened");
 
-    /** Series and Movies need their own (manual) sync first, which doesn't exist yet. */
-    val isAvailable: Boolean get() = this == SPORTS || this == LIVE
+    /** Movies and Shows come from the saved catalog (downloaded when Movies/Shows is first opened). */
+    val isAvailable: Boolean get() = true
+
+    val vodKind: VodKind?
+        get() = when (this) {
+            MOVIES -> VodKind.MOVIES
+            SERIES -> VodKind.SERIES
+            else -> null
+        }
 }
 
 enum class FeaturedStyle(val title: String, val note: String) {
@@ -88,5 +95,8 @@ sealed class FeaturedItem {
     }
     data class ChannelSlide(val channel: Channel) : FeaturedItem() {
         override val id get() = "c-" + channel.key
+    }
+    data class VodSlide(val item: VodItem) : FeaturedItem() {
+        override val id get() = "v-" + item.key
     }
 }

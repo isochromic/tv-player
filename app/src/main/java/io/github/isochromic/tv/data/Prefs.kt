@@ -72,6 +72,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_INVERT, false)
         set(v) = sp.edit().putBoolean(KEY_INVERT, v).apply()
 
+    /** Hidden countries in Channel groups also hide their Movies and Shows categories. */
+    var vodFollowsGroups: Boolean
+        get() = sp.getBoolean("vod_follow_groups", true)
+        set(v) = sp.edit().putBoolean("vod_follow_groups", v).apply()
+
     var compactList: Boolean
         get() = sp.getBoolean(KEY_COMPACT, false)
         set(v) = sp.edit().putBoolean(KEY_COMPACT, v).apply()

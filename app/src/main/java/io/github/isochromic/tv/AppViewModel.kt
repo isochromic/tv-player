@@ -1161,6 +1161,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         rebuildVisible()
     }
 
+    // ---- Movies and Shows follow channel groups ----
+
+    /** A country whose live groups are all hidden is hidden in Movies and Shows too (unless turned off). */
+    var vodFollowsGroups by mutableStateOf(prefs.vodFollowsGroups)
+        private set
+
+    fun updateVodFollowsGroups(value: Boolean) {
+        vodFollowsGroups = value
+        prefs.vodFollowsGroups = value
+    }
+
+    /** Country tags ("NL", "FR"...) whose live groups are all hidden. */
+    fun hiddenCountryTags(): Set<String> {
+        if (!vodFollowsGroups || hiddenGroups.isEmpty()) return emptySet()
+        return groupPrefixes().filter { (_, ids) -> ids.all { it in hiddenGroups } }.map { it.first }.toSet()
+    }
+
+    fun visibleVodCategories(kind: VodKind): List<Category>? {
+        val cats = vodCategories[kind] ?: return null
+        val hidden = hiddenCountryTags()
+        if (hidden.isEmpty()) return cats
+        return cats.filter { c -> ChannelSearch.groupPrefix(c.name)?.let { it !in hidden } ?: true }
+    }
+
+    fun visibleVodItems(items: List<VodItem>): List<VodItem> {
+        val hidden = hiddenCountryTags()
+        if (hidden.isEmpty() || items.isEmpty()) return items
+        val names = HashMap<String, String>()
+        vodCategories.forEach { (k, cats) -> cats.forEach { names["${k.key}:${it.id}"] = it.name } }
+        return items.filter { item ->
+            val tag = names["${item.kind.key}:${item.categoryId}"]?.let { ChannelSearch.groupPrefix(it) }
+            tag == null || tag !in hidden
+        }
+    }
+
+    /** Home's Movies/Shows slides: recently added titles with a poster, from the saved catalog only. */
+    fun featuredVod(kind: VodKind): List<VodItem> =
+        visibleVodItems(vodRecent[kind].orEmpty()).filter { it.poster != null }.take(featured.slides)
+
+    /** Reads Recently added for Home's slides (disk only, never the network or a sync). */
+    fun loadRecentForHome(kind: VodKind) {
+        val p = active ?: return
+        if (p.isM3u || vodRecent.containsKey(kind)) return
+        val store = openVodStore(p)
+        viewModelScope.launch {
+            val (items, cats) = withContext(Dispatchers.IO) {
+                runCatching { store.recentlyAdded(kind) to store.categories(kind) }.getOrDefault(emptyList<VodItem>() to emptyList())
+            }
+            if (vodStoreFor != p.id || vodRecent.containsKey(kind)) return@launch
+            vodRecent = vodRecent + (kind to items)
+            if (!vodCategories.containsKey(kind) && cats.isNotEmpty()) vodCategories = vodCategories + (kind to cats)
+        }
+    }
+
     /** Region tags found in group names ("US", "FR", ...) with their group ids, biggest first. */
     fun groupPrefixes(): List<Pair<String, List<String>>> {
         val map = LinkedHashMap<String, MutableList<String>>()
@@ -1346,6 +1400,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lists = featuredKindsInUse.map { kind ->
             when (kind) {
                 FeaturedKind.LIVE -> featuredChannels().map { FeaturedItem.ChannelSlide(it) }
+                FeaturedKind.MOVIES, FeaturedKind.SERIES ->
+                    featuredVod(kind.vodKind ?: VodKind.MOVIES).map { FeaturedItem.VodSlide(it) }
                 else -> featuredGames().map { FeaturedItem.GameSlide(it) }
             }
         }

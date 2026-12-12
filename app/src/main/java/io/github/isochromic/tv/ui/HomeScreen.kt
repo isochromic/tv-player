@@ -64,6 +64,9 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
+import io.github.isochromic.tv.data.VodKind
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.data.Channel
 import io.github.isochromic.tv.data.FeaturedItem
@@ -85,6 +88,7 @@ import java.util.Locale
 
 private val SlideBg = Color(0xFF10131F)
 private val ChannelGlow = Color(0xFF5A78FF)
+private val VodGlow = Color(0xFFB48CFF)
 private val SPOTLIGHT_HEIGHT = 300.dp
 private val COMPACT_HEIGHT = 186.dp
 private val COMPACT_WIDTH = 560.dp
@@ -109,6 +113,14 @@ fun HomeScreen(vm: AppViewModel) {
         livePool.forEach { ch -> launch { vm.ensureEpg(ch) } }
     }
     val items by remember { derivedStateOf { vm.featuredItems() } }
+    // Movies/Shows slides read the saved catalog a few seconds after Home opens, so live channels and
+    // scores come first. Never the network, never a sync.
+    val vodKinds = if (vm.featured.enabled) vm.featuredKindsInUse.mapNotNull { it.vodKind } else emptyList()
+    LaunchedEffect(vodKinds, vm.active?.id) {
+        if (vodKinds.isEmpty()) return@LaunchedEffect
+        delay(3_000)
+        vodKinds.forEach { vm.loadRecentForHome(it) }
+    }
     val actions = remember(vm) { FeaturedActions(vm) }
 
     val startPad = SIDEBAR_COLLAPSED + 28.dp
@@ -222,15 +234,33 @@ private class FeaturedActions(val vm: AppViewModel) {
                 val q = queue.ifEmpty { listOf(item.channel) }
                 vm.play(q, q.indexOfFirst { it.key == item.channel.key }.coerceAtLeast(0))
             }
+            is FeaturedItem.VodSlide -> {
+                // Movies start right away (from where you stopped); shows open their page.
+                val ch = if (item.item.kind == VodKind.MOVIES) vm.vodChannel(item.item, null) else null
+                if (ch != null) vm.playVod(listOf(ch), 0) else details(item)
+            }
         }
     }
 
-    /** Games that have channels get a second button for the game's page. */
-    fun hasDetails(item: FeaturedItem?) = item is FeaturedItem.GameSlide && vm.matchesFor(item.game).isNotEmpty()
+    /** Games that have channels, and movies, get a second button for their page. */
+    fun hasDetails(item: FeaturedItem?) = when (item) {
+        is FeaturedItem.GameSlide -> vm.matchesFor(item.game).isNotEmpty()
+        is FeaturedItem.VodSlide -> item.item.kind == VodKind.MOVIES
+        else -> false
+    }
 
     fun details(item: FeaturedItem) {
-        if (item is FeaturedItem.GameSlide) vm.gameDetail = item.game
+        when (item) {
+            is FeaturedItem.GameSlide -> vm.gameDetail = item.game
+            is FeaturedItem.VodSlide -> {
+                vm.vodFocusKey = null
+                vm.vodDetail = item.item
+            }
+            else -> Unit
+        }
     }
+
+    fun detailsTitle(item: FeaturedItem?): String = if (item is FeaturedItem.VodSlide) "Details" else "Game details"
 
     fun watchTitle(item: FeaturedItem): String = when (item) {
         is FeaturedItem.GameSlide -> {
@@ -242,6 +272,7 @@ private class FeaturedActions(val vm: AppViewModel) {
             }
         }
         is FeaturedItem.ChannelSlide -> "Watch"
+        is FeaturedItem.VodSlide -> if (item.item.kind == VodKind.MOVIES) "Play" else "Open show"
     }
 }
 
@@ -357,7 +388,7 @@ private fun FeaturedSpotlight(
                     )
                     if (details) {
                         TvButton(
-                            "Game details",
+                            actions.detailsTitle(item),
                             onClick = { actions.details(item) },
                             modifier = Modifier.onFocusChanged { detailsFocused = it.isFocused },
                         )
@@ -451,7 +482,7 @@ private fun CompactCard(
     var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = onWatch,
-        onLongClick = if (item is FeaturedItem.GameSlide) ({ actions.details(item) }) else null,
+        onLongClick = if (item is FeaturedItem.GameSlide || item is FeaturedItem.VodSlide) ({ actions.details(item) }) else null,
         modifier = modifier
             .width(COMPACT_WIDTH)
             .height(COMPACT_HEIGHT)
@@ -509,6 +540,7 @@ private fun SlideArt(vm: AppViewModel, item: FeaturedItem, big: Boolean, logoEnd
     val glow = when (item) {
         is FeaturedItem.GameSlide -> if (item.game.state == GameState.LIVE) LiveRed.copy(alpha = 0.7f) else AppColors.Highlight
         is FeaturedItem.ChannelSlide -> ChannelGlow
+        is FeaturedItem.VodSlide -> VodGlow
     }
     Box(
         Modifier.fillMaxSize().drawBehind {
@@ -571,6 +603,21 @@ private fun SlideArt(vm: AppViewModel, item: FeaturedItem, big: Boolean, logoEnd
                         }
                     }
                 }
+                is FeaturedItem.VodSlide -> {
+                    // The poster, kept small in memory for the 2GB onn.
+                    val ctx = LocalContext.current
+                    val req = remember(item.item.poster) {
+                        ImageRequest.Builder(ctx).data(item.item.poster).size(300, 450).crossfade(false).build()
+                    }
+                    AsyncImage(
+                        model = req,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(if (big) 140.dp else 64.dp, if (big) 210.dp else 96.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                }
             }
         }
     }
@@ -600,6 +647,11 @@ private fun EmptyText(vm: AppViewModel) {
     Column {
         when {
             vm.featuredLoading -> Text("Loading scores…", fontSize = 18.sp, color = AppColors.TextDim)
+            vm.featuredKindsInUse.all { it.vodKind != null } -> {
+                Text("Nothing to feature yet", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                DimText("Open Movies or Shows once; their newest titles show up here after that.")
+            }
             FeaturedKind.LIVE in vm.featuredKindsInUse -> {
                 Text("Nothing to feature yet", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
@@ -654,12 +706,18 @@ private fun SlideText(vm: AppViewModel, item: FeaturedItem, big: Boolean) {
                         Chip(vm.categoryName(item.channel.categoryId) ?: "Live TV", Color.Black.copy(alpha = 0.45f))
                     }
                 }
+                is FeaturedItem.VodSlide -> {
+                    val v = item.item
+                    Chip(if (v.kind == VodKind.SERIES) "New show" else "New movie", Color.Black.copy(alpha = 0.45f))
+                    v.rating?.takeIf { it > 0 }?.let { Chip("★ %.1f".format(it), Color.Black.copy(alpha = 0.45f), AppColors.Star) }
+                }
             }
         }
         Spacer(Modifier.height(if (big) 8.dp else 6.dp))
         val title = when (item) {
             is FeaturedItem.GameSlide -> item.game.title
             is FeaturedItem.ChannelSlide -> now?.title ?: item.channel.name
+            is FeaturedItem.VodSlide -> item.item.name
         }
         Text(
             title,
@@ -672,6 +730,10 @@ private fun SlideText(vm: AppViewModel, item: FeaturedItem, big: Boolean) {
         val subtitle = when (item) {
             is FeaturedItem.GameSlide -> gameSubtitle(vm, item.game)
             is FeaturedItem.ChannelSlide -> if (now == null) "" else item.channel.name
+            is FeaturedItem.VodSlide -> listOfNotNull(
+                if (item.item.kind == VodKind.SERIES) "Show" else "Movie",
+                item.item.year?.toString(),
+            ).joinToString(" · ")
         }
         if (subtitle.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
