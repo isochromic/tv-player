@@ -205,6 +205,14 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
 - Channel groups → VOD (Alex, Dec 2026): a country tag whose live groups are ALL hidden also hides VOD categories
   with that `groupPrefix` (and their titles in Recently added, search, slides). Switch "Also hide in Movies and
   Shows" (iOS) / "Movies and Shows too" (TV), key `vod_follow_groups`, default on.
+- Hide categories by hand (Alex, Dec 2026): Settings > Library "Movie categories" / "Show categories" (iOS
+  `VodCategoriesView` in SettingsViews.swift; TV `ui/VodCategoriesScreen.kt`, `vm.showVodCategories`), same layout as
+  Channel groups (by-country tags, find, Show all/Hide all). Saved per playlist: `hidden_vod_<movies|series>_<playlistId>`
+  (iOS UserDefaults, Android Prefs). `visibleVodCategories`/`visibleVodItems` apply both these and hidden countries.
+  The settings screen reads saved categories, else fetches only the category list (never the catalog).
+- History (Alex, Dec 2026): Settings > History clears Recently watched (all playlists) and Continue watching (the
+  playlist in use; also drops resume points). TV: OK twice to clear (`ClearRow`). iPhone/Mac: confirmation dialog, and
+  touch-and-hold menus remove one channel (Home Recently watched) or one title (Continue watching).
 - Playing: a movie/episode is a `Channel` with streamId `vod.m.<id>` / `vod.e.<episode id>` and `url` set
   (`isVod`); never added to favorites/recents. Resume points per playlist: iOS UserDefaults / Android Prefs
   `vod_resume_<playlistId>` (saved every 10s and on leaving; resume starts 3s early; >95% = finished). Player:

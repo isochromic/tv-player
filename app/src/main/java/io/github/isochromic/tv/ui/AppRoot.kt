@@ -93,7 +93,7 @@ fun AppRoot(vm: AppViewModel) {
             vm.vodDetail != null -> VodDetailScreen(vm)
             else -> MainScreen(vm)
         }
-        if (vm.currentChannel != null && !vm.showAddPlaylist && !vm.showPhoneImport && !vm.showTeamPicker && !vm.showGroupPicker) {
+        if (vm.currentChannel != null && !vm.showAddPlaylist && !vm.showPhoneImport && !vm.showTeamPicker && !vm.showGroupPicker && vm.showVodCategories == null) {
             val mod = if (vm.playerMini) {
                 // On a game's page it sits on top of the "Watch on" column, which moves down to make room;
                 // everywhere else it's the top-right corner, and the screens keep their lists clear of it.
