@@ -207,9 +207,11 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
   fallback runs. TMDB list cached a day (`tmdb_trending_<kind>`). Loaded by Home 3s after it opens (`loadTopForHome`;
   only network call = TMDB, never a sync); empty until Movies/Shows was opened once. Movie slides Play (resume), shows
   open their page. Chips: kind, ★ rating, "#N this week" (place among the playlist's trending titles).
-- Spotlight look (Alex's pick "option 4", Dec 2026; mockups on the featured-slider canvas): no "Home" title on iPhone or
-  TV (iPhone keeps Search/Settings buttons top right; Mac keeps its window title), a kind chip (SPORTS / LIVE TV / MOVIES
-  / SHOWS) leads each slide, and the art fills the whole slide: Movies/Shows = wide backdrop (TMDB's when trending, else
+- Spotlight look (Alex's "Spotlight Concept AFA", Dec 2026, like the Apple TV app; canvas row "as I'd build it"):
+  iPhone Spotlight ~60% of the screen (`artHeight`), chips/title/subtitle/Watch button/dots centered, the kind starts
+  the subtitle ("Movies · 2024"); "Home" (Krona 28) is back in the top row, level with Search/Settings. All other iPhone
+  tabs use `toolbarTitleDisplayMode(.inlineLarge)` (`largeNavigationTitle()`), so their titles sit beside their buttons.
+  TV still uses the earlier "option 4" (no Home title, kind chip leading each slide). The art fills the whole slide: Movies/Shows = wide backdrop (TMDB's when trending, else
   the provider's `get_vod_info`/`get_series_info` backdrop, asked for only when that slide shows, `loadBackdrop`; poster
   until then / when none), Sports = the two ESPN team colors (`Team.color`, near-black/white skipped) split diagonally
   with big faded logos, Live TV = channel logo on a blue glow. iOS `SpotlightArt`, Android `SpotlightArt` in HomeScreen.kt.
