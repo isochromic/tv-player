@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.Section
+import io.github.isochromic.tv.data.VodKind
 import io.github.isochromic.tv.ui.player.PlayerScreen
 import kotlinx.coroutines.delay
 
@@ -88,6 +89,7 @@ fun AppRoot(vm: AppViewModel) {
             vm.showGroupPicker -> ChannelGroupsScreen(vm)
             vm.showFeaturedSettings -> FeaturedSettingsScreen(vm)
             vm.gameDetail != null -> GameDetailScreen(vm)
+            vm.vodDetail != null -> VodDetailScreen(vm)
             else -> MainScreen(vm)
         }
         if (vm.currentChannel != null && !vm.showAddPlaylist && !vm.showPhoneImport && !vm.showTeamPicker && !vm.showGroupPicker) {
@@ -106,6 +108,9 @@ fun AppRoot(vm: AppViewModel) {
             }
             PlayerScreen(vm, mod)
         }
+        // Update details for Movies/Shows, over everything but the full-screen player.
+        val panel = vm.vodPanel
+        if (panel != null && (vm.currentChannel == null || vm.playerMini)) VodSyncPanel(vm, panel)
     }
 }
 
@@ -113,7 +118,7 @@ fun AppRoot(vm: AppViewModel) {
 private fun MainScreen(vm: AppViewModel) {
     val contentFocus = remember { FocusRequester() }
     val menuFocus = remember { FocusRequester() }
-    var sidebarOpen by remember { mutableStateOf(true) }
+    var sidebarOpen by remember { mutableStateOf(vm.vodFocusKey == null) }
     // Back with nothing else to close opens the side menu; Back again from the menu leaves Kroma
     // (this handler is off while the menu has focus, so Android closes the app as usual).
     // Registered before the screens below, so their own Back steps (guide groups, game details,
@@ -160,6 +165,8 @@ private fun MainScreen(vm: AppViewModel) {
                 Section.HOME -> HomeScreen(vm)
                 Section.GUIDE -> GuideScreen(vm)
                 Section.SPORTS -> SportsScreen(vm)
+                Section.MOVIES -> VodScreen(vm, VodKind.MOVIES)
+                Section.SHOWS -> VodScreen(vm, VodKind.SERIES)
                 Section.FAVORITES -> FavoritesScreen(vm)
                 Section.SEARCH -> SearchScreen(vm)
                 Section.SETTINGS -> SettingsScreen(vm)
@@ -196,7 +203,8 @@ private fun Sidebar(
 ) {
     LaunchedEffect(Unit) {
         delay(100)
-        runCatching { firstFocus.requestFocus() }
+        // Coming back from a movie's or show's page, its poster takes focus instead.
+        if (vm.vodFocusKey == null) runCatching { firstFocus.requestFocus() }
     }
     val width by animateDpAsState(if (open) SIDEBAR_EXPANDED else SIDEBAR_COLLAPSED, label = "sidebar")
     // Slides off to the left while you're inside the TV Guide's channels.

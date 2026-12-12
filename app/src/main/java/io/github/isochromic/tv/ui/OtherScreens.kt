@@ -75,10 +75,15 @@ fun SearchScreen(vm: AppViewModel) {
         when {
             vm.searchQuery.isBlank() ->
                 DimText("Press OK on the box above to type. Your remote's mic button works on the keyboard too.")
-            results.isEmpty() -> DimText("No channels match \"${vm.searchQuery}\".")
             else -> {
-                DimText("${results.size} results")
-                ChannelList(results, vm, Modifier.fillMaxSize())
+                // Movies and shows from the saved catalog (nothing to show until it has been downloaded once).
+                VodSearchRow(vm, vm.searchQuery)
+                if (results.isEmpty()) {
+                    DimText("No channels match \"${vm.searchQuery}\".")
+                } else {
+                    DimText("${results.size} channels")
+                    ChannelList(results, vm, Modifier.fillMaxSize())
+                }
             }
         }
     }

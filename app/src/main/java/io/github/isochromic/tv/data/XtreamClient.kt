@@ -183,6 +183,46 @@ class XtreamClient(private val http: OkHttpClient) {
         return out
     }
 
+    // ---- Movies and Series (see Vod.kt; never called at launch) ----
+
+    private suspend fun getVod(p: Playlist, action: String, vararg extra: Pair<String, String>): String {
+        val url = apiUrl(p, action).newBuilder().apply { extra.forEach { addQueryParameter(it.first, it.second) } }.build()
+        return get(url)
+    }
+
+    suspend fun vodCategories(p: Playlist, kind: VodKind): List<Category> = parseCategories(getVod(p, kind.categoriesAction))
+
+    /** One category's titles: a shelf, loaded when its row shows. */
+    suspend fun vodItems(p: Playlist, kind: VodKind, categoryId: String): List<VodItem> {
+        val raw = getVod(p, kind.listAction, "category_id" to categoryId)
+        return withContext(Dispatchers.Default) {
+            val out = ArrayList<VodItem>()
+            VodParser.readItems(raw.byteInputStream(), kind) { out += it }
+            out
+        }
+    }
+
+    suspend fun movieInfo(p: Playlist, item: VodItem): MovieInfo =
+        VodParser.parseMovieInfo(getVod(p, "get_vod_info", "vod_id" to item.itemId), item)
+            ?: throw IOException("The server sent no details for this movie")
+
+    suspend fun seriesInfo(p: Playlist, item: VodItem): SeriesInfo =
+        VodParser.parseSeriesInfo(getVod(p, "get_series_info", "series_id" to item.itemId), item)
+            ?: throw IOException("The server sent no details for this show")
+
+    /** `/movie/{user}/{pass}/{id}.{ext}` or `/series/{user}/{pass}/{episode id}.{ext}` */
+    fun vodUrl(p: Playlist, folder: String, id: String, ext: String?): String {
+        val e = ext?.takeIf { it.isNotBlank() } ?: "mp4"
+        val base = p.server.toHttpUrlOrNull() ?: return "${p.server}/$folder/${p.username}/${p.password}/$id.$e"
+        return base.newBuilder()
+            .addPathSegment(folder)
+            .addPathSegment(p.username)
+            .addPathSegment(p.password)
+            .addPathSegment("$id.$e")
+            .build()
+            .toString()
+    }
+
     fun streamUrl(p: Playlist, ch: Channel, format: String): String {
         val ext = if (format == "m3u8") "m3u8" else "ts"
         val base = p.server.toHttpUrlOrNull() ?: return "${p.server}/live/${p.username}/${p.password}/${ch.streamId}.$ext"

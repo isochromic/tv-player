@@ -56,6 +56,20 @@ object OrkaIcons {
         "M5.6,5.6 A9,9 0 0 1 5.6,18.4",
         "M18.4,5.6 A9,9 0 0 0 18.4,18.4",
     )
+    val Movies = lineIcon(
+        "Movies",
+        "M5,3.5 H19 A1.5,1.5 0 0 1 20.5,5 V19 A1.5,1.5 0 0 1 19,20.5 H5 A1.5,1.5 0 0 1 3.5,19 V5 A1.5,1.5 0 0 1 5,3.5 Z",
+        "M7.5,3.5 V20.5",
+        "M16.5,3.5 V20.5",
+        "M3.5,9 H7.5", "M3.5,15 H7.5",
+        "M16.5,9 H20.5", "M16.5,15 H20.5",
+    )
+    val Shows = lineIcon(
+        "Shows",
+        "M4,5 H20 A2,2 0 0 1 22,7 V16 A2,2 0 0 1 20,18 H4 A2,2 0 0 1 2,16 V7 A2,2 0 0 1 4,5 Z",
+        "M8,21 H16",
+        "M10,9 L15,11.5 L10,14 Z",
+    )
     val Favorites = lineIcon(
         "Favorites",
         "M12,3 L14.8,8.6 L21,9.5 L16.5,13.9 L17.6,20.1 L12,17.2 L6.4,20.1 L7.5,13.9 L3,9.5 L9.2,8.6 Z",
@@ -80,6 +94,8 @@ object OrkaIcons {
         Section.HOME -> Home
         Section.GUIDE -> Guide
         Section.SPORTS -> Sports
+        Section.MOVIES -> Movies
+        Section.SHOWS -> Shows
         Section.FAVORITES -> Favorites
         Section.SEARCH -> Search
         Section.SETTINGS -> Settings

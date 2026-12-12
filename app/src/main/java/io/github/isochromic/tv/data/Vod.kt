@@ -42,7 +42,10 @@ data class VodItem(
     val addedSec: Long?,
     /** File type of a movie ("mp4", "mkv"...). */
     val ext: String?,
-)
+) {
+    /** Unique across movies and shows. */
+    val key: String get() = "${kind.key}:$itemId"
+}
 
 /** What Settings (and later the progress strip) shows while the catalog downloads. */
 data class VodProgress(
@@ -165,6 +168,137 @@ object VodParser {
         }
         return null
     }
+}
+
+data class MovieInfo(
+    val streamId: String,
+    val name: String,
+    val plot: String?,
+    val cast: String?,
+    val director: String?,
+    val genre: String?,
+    val durationSec: Int?,
+    val rating: Double?,
+    val backdrop: String?,
+    val ext: String?,
+)
+
+data class Episode(
+    val id: String,
+    val season: Int,
+    val number: Int,
+    val title: String,
+    val ext: String?,
+    val plot: String?,
+    val durationSec: Int?,
+    val image: String?,
+)
+
+data class SeriesInfo(
+    val seriesId: String,
+    val name: String,
+    val plot: String?,
+    val genre: String?,
+    val rating: Double?,
+    val backdrop: String?,
+    val seasons: List<Int>,
+    val episodes: Map<Int, List<Episode>>,
+)
+
+/** Movie and show pages (fetched when opened, never in bulk). Same rules as the iPhone app. */
+internal fun VodParser.parseMovieInfo(raw: String, item: VodItem): MovieInfo? {
+    val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return null
+    val info = root.optJSONObject("info")
+    val data = root.optJSONObject("movie_data")
+    return MovieInfo(
+        streamId = data?.str("stream_id") ?: item.itemId,
+        name = data?.str("name") ?: item.name,
+        plot = info?.str("plot") ?: info?.str("description"),
+        cast = info?.str("cast") ?: info?.str("actors"),
+        director = info?.str("director"),
+        genre = info?.str("genre"),
+        durationSec = info?.str("duration_secs")?.toIntOrNull(),
+        rating = info?.str("rating")?.toDoubleOrNull()?.takeIf { it > 0 && it <= 10 },
+        backdrop = info?.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") },
+        ext = data?.str("container_extension")?.lowercase() ?: item.ext,
+    )
+}
+
+internal fun VodParser.parseSeriesInfo(raw: String, item: VodItem): SeriesInfo? {
+    val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return null
+    val info = root.optJSONObject("info")
+    val lists = ArrayList<Pair<Int?, org.json.JSONArray>>()
+    when (val eps = root.opt("episodes")) {
+        is org.json.JSONObject -> eps.keys().forEach { k -> eps.optJSONArray(k)?.let { lists += k.toIntOrNull() to it } }
+        is org.json.JSONArray -> for (i in 0 until eps.length()) eps.optJSONArray(i)?.let { lists += null to it }
+    }
+    val bySeason = HashMap<Int, MutableList<Episode>>()
+    for ((key, arr) in lists) {
+        for (i in 0 until arr.length()) {
+            val e = arr.optJSONObject(i) ?: continue
+            val id = e.str("id") ?: continue
+            val season = e.str("season")?.toIntOrNull() ?: key ?: 1
+            val ei = e.optJSONObject("info")
+            bySeason.getOrPut(season) { ArrayList() } += Episode(
+                id = id,
+                season = season,
+                number = e.str("episode_num")?.toIntOrNull() ?: (i + 1),
+                title = e.str("title") ?: "Episode ${i + 1}",
+                ext = e.str("container_extension")?.lowercase(),
+                plot = ei?.str("plot"),
+                durationSec = ei?.str("duration_secs")?.toIntOrNull(),
+                image = ei?.str("movie_image")?.takeIf { it.startsWith("http") },
+            )
+        }
+    }
+    return SeriesInfo(
+        seriesId = item.itemId,
+        name = info?.str("name") ?: item.name,
+        plot = info?.str("plot"),
+        genre = info?.str("genre"),
+        rating = info?.str("rating")?.toDoubleOrNull()?.takeIf { it > 0 && it <= 10 },
+        backdrop = info?.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") },
+        seasons = bySeason.keys.sorted(),
+        episodes = bySeason.mapValues { (_, v) -> v.sortedBy { it.number } },
+    )
+}
+
+/** Saving what you were watching (Prefs `vod_resume_<playlistId>`). */
+object VodJson {
+    fun item(i: VodItem): org.json.JSONObject = org.json.JSONObject()
+        .put("kind", i.kind.key).put("id", i.itemId).put("name", i.name).put("cat", i.categoryId)
+        .putOpt("poster", i.poster).putOpt("rating", i.rating).putOpt("year", i.year)
+        .putOpt("added", i.addedSec).putOpt("ext", i.ext)
+
+    fun item(o: org.json.JSONObject): VodItem? {
+        val kind = VodKind.values().firstOrNull { it.key == o.optString("kind") } ?: return null
+        return VodItem(
+            kind = kind,
+            itemId = o.optString("id").ifEmpty { return null },
+            name = o.optString("name"),
+            categoryId = o.optString("cat"),
+            poster = o.str("poster"),
+            rating = if (o.has("rating")) o.optDouble("rating") else null,
+            year = if (o.has("year")) o.optInt("year") else null,
+            addedSec = if (o.has("added")) o.optLong("added") else null,
+            ext = o.str("ext"),
+        )
+    }
+
+    fun episode(e: Episode): org.json.JSONObject = org.json.JSONObject()
+        .put("id", e.id).put("season", e.season).put("num", e.number).put("title", e.title)
+        .putOpt("ext", e.ext).putOpt("plot", e.plot).putOpt("dur", e.durationSec).putOpt("img", e.image)
+
+    fun episode(o: org.json.JSONObject): Episode? = Episode(
+        id = o.optString("id").ifEmpty { return null },
+        season = o.optInt("season", 1),
+        number = o.optInt("num", 1),
+        title = o.optString("title"),
+        ext = o.str("ext"),
+        plot = o.str("plot"),
+        durationSec = if (o.has("dur")) o.optInt("dur") else null,
+        image = o.str("img"),
+    )
 }
 
 /** Counts bytes as they pass, for "Downloading · 18 MB". */

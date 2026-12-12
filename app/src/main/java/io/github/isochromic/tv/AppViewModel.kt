@@ -34,6 +34,13 @@ import io.github.isochromic.tv.data.VodProgress
 import io.github.isochromic.tv.data.VodStore
 import io.github.isochromic.tv.data.VodSummary
 import io.github.isochromic.tv.data.VodSync
+import io.github.isochromic.tv.data.VodItem
+import io.github.isochromic.tv.data.VodJson
+import io.github.isochromic.tv.data.MovieInfo
+import io.github.isochromic.tv.data.SeriesInfo
+import io.github.isochromic.tv.data.Episode
+import androidx.compose.foundation.lazy.LazyListState
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.isochromic.tv.data.FeaturedItem
@@ -65,6 +72,8 @@ enum class Section(val label: String) {
     HOME("Home"),
     GUIDE("TV Guide"),
     SPORTS("Sports"),
+    MOVIES("Movies"),
+    SHOWS("Shows"),
     FAVORITES("Favorites"),
     SEARCH("Search"),
     SETTINGS("Settings"),
@@ -447,6 +456,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         recents = recents.filterNot { it.startsWith("$id:") }
         prefs.saveRecents(recents)
         prefs.saveFeaturedGroups(id, emptyList())
+        prefs.putString("vod_resume_$id", null)
         if (activeId == id || playlists.none { it.id == activeId }) {
             val next = playlists.firstOrNull()
             if (next != null) setActive(next.id) else {
@@ -701,8 +711,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 if (vodStoreFor == p.id) {
-                    val sum = withContext(Dispatchers.IO) { store.summary(kind) }
+                    val (sum, recent, cats) = withContext(Dispatchers.IO) {
+                        Triple(store.summary(kind), store.recentlyAdded(kind), store.categories(kind))
+                    }
                     setVod(kind) { VodStatus(summary = sum) }
+                    vodRecent = vodRecent + (kind to recent)
+                    if (cats.isNotEmpty()) vodCategories = vodCategories + (kind to cats)
+                    // Shelves reload from the full catalog the next time they show.
+                    vodShelves = vodShelves.filterKeys { !it.startsWith(kind.key + ":") }
                 }
             } catch (e: CancellationException) {
                 if (vodStoreFor == p.id) setVod(kind) { it.copy(syncing = false, progress = null) }
@@ -727,6 +743,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vodJobs.values.forEach { it.cancel() }
         vodJobs.clear()
         vodStatus = emptyMap()
+        vodCategories = emptyMap()
+        vodShelves = emptyMap()
+        vodRecent = emptyMap()
+        vodCategoriesError = emptyMap()
+        vodResumes = emptyMap()
+        vodResumesFor = null
+        vodShelfLoading.clear()
+        vodOpenedAt.clear()
+        movieInfos.clear()
+        seriesInfos.clear()
+        vodListStates.clear()
+        vodRowStates.clear()
+        vodDetail = null
+        vodPanel = null
         vodStore?.close()
         vodStore = null
         vodStoreFor = null
@@ -757,6 +787,229 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         return "Not synced yet"
     }
+
+    // ---- Movies and Shows screens -------------------------------------------
+
+    /** Where you stopped in a movie or episode. */
+    data class VodResume(
+        val item: VodItem,
+        val episode: Episode?,
+        val positionMs: Long,
+        val durationMs: Long,
+        val updatedMs: Long,
+    ) {
+        val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        val finished: Boolean get() = fraction > 0.95f
+    }
+
+    var vodCategories by mutableStateOf<Map<VodKind, List<Category>>>(emptyMap())
+        private set
+    /** One category's titles, keyed "movies:<category id>". */
+    var vodShelves by mutableStateOf<Map<String, List<VodItem>>>(emptyMap())
+        private set
+    var vodRecent by mutableStateOf<Map<VodKind, List<VodItem>>>(emptyMap())
+        private set
+    var vodCategoriesError by mutableStateOf<Map<VodKind, String>>(emptyMap())
+        private set
+    /** Keyed by the player's stream id ("vod.m.<id>" or "vod.e.<episode id>"). */
+    var vodResumes by mutableStateOf<Map<String, VodResume>>(emptyMap())
+        private set
+    /** The movie or show page that's open. */
+    var vodDetail by mutableStateOf<VodItem?>(null)
+    /** The update details panel (steps, Cancel, Keep browsing). */
+    var vodPanel by mutableStateOf<VodKind?>(null)
+    /** Poster to focus again when a Movies/Shows screen comes back from a title's page. */
+    var vodFocusKey: String? = null
+    /** Scroll positions, kept while you open a title and come back. */
+    val vodListStates = HashMap<VodKind, LazyListState>()
+    val vodRowStates = HashMap<String, LazyListState>()
+    private val vodShelfLoading = HashSet<String>()
+    private val vodOpenedAt = HashMap<VodKind, Long>()
+    private val movieInfos = HashMap<String, MovieInfo>()
+    private val seriesInfos = HashMap<String, SeriesInfo>()
+    private var vodResumesFor: String? = null
+    private val vodNowPlaying = HashMap<String, Pair<VodItem, Episode?>>()
+
+    fun vodShelfKey(kind: VodKind, categoryId: String) = "${kind.key}:$categoryId"
+
+    fun hasVodCatalog(kind: VodKind) = vodStatus[kind]?.summary?.syncedAtMs != null
+
+    /**
+     * Movies or Shows was opened: show what's saved at once, fetch the categories if there are none,
+     * and (re)build the full catalog in the background when it's missing or over a day old.
+     */
+    fun openVod(kind: VodKind) {
+        val p = active ?: return
+        if (p.isM3u) return
+        val now = System.currentTimeMillis()
+        vodOpenedAt[kind]?.let { if (now - it < 60_000) return }
+        vodOpenedAt[kind] = now
+        loadVodResumes(p.id)
+        val store = openVodStore(p)
+        viewModelScope.launch {
+            val (sum, saved, recent) = withContext(Dispatchers.IO) {
+                Triple(store.summary(kind), store.categories(kind), store.recentlyAdded(kind))
+            }
+            if (vodStoreFor != p.id) return@launch
+            if (sum != null) setVod(kind) { it.copy(summary = sum) }
+            if (saved.isNotEmpty()) vodCategories = vodCategories + (kind to saved)
+            vodRecent = vodRecent + (kind to recent)
+            if (saved.isEmpty()) {
+                try {
+                    val cats = client.vodCategories(p, kind)
+                    withContext(Dispatchers.IO) { store.saveCategories(kind, cats) }
+                    if (vodStoreFor != p.id) return@launch
+                    vodCategories = vodCategories + (kind to cats)
+                    vodCategoriesError = vodCategoriesError - kind
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (vodStoreFor == p.id) {
+                        vodCategoriesError = vodCategoriesError + (kind to friendly(e))
+                        vodOpenedAt.remove(kind)
+                    }
+                    return@launch
+                }
+            }
+            val stale = sum?.syncedAtMs?.let { now - it > 24 * 3_600_000L } ?: true
+            if (stale && vodStoreFor == p.id) syncVod(kind)
+        }
+    }
+
+    /** Try again after the categories failed to load. */
+    fun retryVod(kind: VodKind) {
+        vodOpenedAt.remove(kind)
+        vodCategoriesError = vodCategoriesError - kind
+        openVod(kind)
+    }
+
+    /** One category's titles, when its row shows: from the saved catalog, else from the provider. */
+    fun loadVodShelf(kind: VodKind, categoryId: String) {
+        val p = active ?: return
+        val key = vodShelfKey(kind, categoryId)
+        if (vodShelves.containsKey(key) || !vodShelfLoading.add(key)) return
+        val store = openVodStore(p)
+        val fromStore = hasVodCatalog(kind)
+        viewModelScope.launch {
+            var items = withContext(Dispatchers.IO) { runCatching { store.items(kind, categoryId) }.getOrDefault(emptyList()) }
+            if (items.isEmpty() && !fromStore) {
+                items = try {
+                    client.vodItems(p, kind, categoryId)
+                } catch (e: CancellationException) {
+                    vodShelfLoading.remove(key)
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            vodShelfLoading.remove(key)
+            if (vodStoreFor == p.id) vodShelves = vodShelves + (key to items)
+        }
+    }
+
+    /** Search the saved catalog (whole words, like channel search). */
+    suspend fun searchVod(kind: VodKind, query: String): List<VodItem> {
+        val p = active ?: return emptyList()
+        if (p.isM3u || query.isBlank()) return emptyList()
+        val store = openVodStore(p)
+        return withContext(Dispatchers.IO) { runCatching { store.search(kind, query, 40) }.getOrDefault(emptyList()) }
+    }
+
+    suspend fun movieInfo(item: VodItem): MovieInfo {
+        movieInfos[item.key]?.let { return it }
+        val p = active ?: throw java.io.IOException("No playlist")
+        return client.movieInfo(p, item).also { movieInfos[item.key] = it }
+    }
+
+    suspend fun seriesInfo(item: VodItem): SeriesInfo {
+        seriesInfos[item.key]?.let { return it }
+        val p = active ?: throw java.io.IOException("No playlist")
+        return client.seriesInfo(p, item).also { seriesInfos[item.key] = it }
+    }
+
+    fun vodErrorText(e: Exception) = friendly(e)
+
+    private fun loadVodResumes(playlistId: String) {
+        if (vodResumesFor == playlistId) return
+        vodResumesFor = playlistId
+        val raw = prefs.string("vod_resume_$playlistId")
+        vodResumes = runCatching {
+            val o = JSONObject(raw ?: "{}")
+            buildMap<String, VodResume> {
+                o.keys().forEach { k ->
+                    val r = o.optJSONObject(k) ?: return@forEach
+                    val item = r.optJSONObject("item")?.let { VodJson.item(it) } ?: return@forEach
+                    put(k, VodResume(
+                        item = item,
+                        episode = r.optJSONObject("episode")?.let { VodJson.episode(it) },
+                        positionMs = r.optLong("pos"),
+                        durationMs = r.optLong("dur"),
+                        updatedMs = r.optLong("at"),
+                    ))
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun saveVodResumes() {
+        val id = vodResumesFor ?: return
+        val o = JSONObject()
+        vodResumes.entries.sortedByDescending { it.value.updatedMs }.take(300).forEach { (k, r) ->
+            o.put(k, JSONObject()
+                .put("item", VodJson.item(r.item))
+                .putOpt("episode", r.episode?.let { VodJson.episode(it) })
+                .put("pos", r.positionMs).put("dur", r.durationMs).put("at", r.updatedMs))
+        }
+        prefs.putString("vod_resume_$id", o.toString())
+    }
+
+    /** Something the player can play, built from a movie or an episode. */
+    fun vodChannel(item: VodItem, episode: Episode?): Channel? {
+        val p = active ?: return null
+        val sid = if (episode != null) "vod.e.${episode.id}" else "vod.m.${item.itemId}"
+        val url = if (episode != null) client.vodUrl(p, "series", episode.id, episode.ext)
+        else client.vodUrl(p, "movie", item.itemId, item.ext)
+        vodNowPlaying[sid] = item to episode
+        val name = episode?.let { "${item.name} · S${it.season} E${it.number}" } ?: item.name
+        return Channel(playlistId = p.id, streamId = sid, num = 0, name = name, logo = item.poster, categoryId = "", epgId = null, url = url)
+    }
+
+    fun playVod(queue: List<Channel>, index: Int, fromStart: Boolean = false) {
+        val ch = queue.getOrNull(index) ?: return
+        if (fromStart && vodResumes.containsKey(ch.streamId)) {
+            vodResumes = vodResumes - ch.streamId
+            saveVodResumes()
+        }
+        play(queue, index)
+    }
+
+    /** Where the player should start (a few seconds before where you stopped). */
+    fun vodStartMs(ch: Channel): Long {
+        val r = vodResumes[ch.streamId] ?: return 0
+        if (r.finished || r.positionMs < 10_000) return 0
+        return r.positionMs - 3_000
+    }
+
+    fun vodProgress(ch: Channel, positionMs: Long, durationMs: Long) {
+        val (item, episode) = vodNowPlaying[ch.streamId] ?: return
+        if (durationMs <= 0) return
+        loadVodResumes(ch.playlistId)
+        vodResumes = vodResumes + (ch.streamId to VodResume(item, episode, positionMs, durationMs, System.currentTimeMillis()))
+        saveVodResumes()
+    }
+
+    /** Unfinished movies and shows, newest first; one entry per show (its latest episode). */
+    fun continueWatching(kind: VodKind): List<VodResume> {
+        val seen = HashSet<String>()
+        return vodResumes.values
+            .filter { it.item.kind == kind && it.positionMs > 30_000 }
+            .sortedByDescending { it.updatedMs }
+            .filter { seen.add(it.item.key) }
+            .filter { !it.finished || it.episode != null }
+    }
+
+    fun lastEpisode(item: VodItem): VodResume? =
+        vodResumes.values.filter { it.item.key == item.key && it.episode != null }.maxByOrNull { it.updatedMs }
 
     // ---- Loading ---------------------------------------------------------
 
@@ -1225,6 +1478,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun isFavorite(ch: Channel) = ch.key in favorites
 
     fun toggleFavorite(ch: Channel) {
+        if (ch.isVod) return
         favorites = if (ch.key in favorites) favorites - ch.key else favorites + ch.key
         prefs.saveFavorites(favorites)
     }
@@ -1291,7 +1545,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playQueue = queue
         playIndex = index
         playerMini = false
-        queue.getOrNull(index)?.let { addRecent(it) }
+        queue.getOrNull(index)?.takeIf { !it.isVod }?.let { addRecent(it) }
     }
 
     /** Puts a channel at the front of Recently watched (Home). */
@@ -1321,7 +1575,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (playQueue.isEmpty()) return
         pauseVodForPlayback()
         playIndex = (playIndex + delta).mod(playQueue.size)
-        currentChannel?.let { addRecent(it) }
+        currentChannel?.takeIf { !it.isVod }?.let { addRecent(it) }
     }
 
     fun stopPlayback() {

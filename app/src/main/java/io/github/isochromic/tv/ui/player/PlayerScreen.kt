@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +65,7 @@ import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.data.USER_AGENT
 import io.github.isochromic.tv.ui.AppColors
 import io.github.isochromic.tv.ui.formatTime
+import io.github.isochromic.tv.ui.clockTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -105,6 +107,10 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     var firstStart by remember { mutableStateOf(true) }
     var retryJob by remember { mutableStateOf<Job?>(null) }
     var paused by remember { mutableStateOf(false) }
+    // Movies and episodes: where you are, for the seek bar and for resuming later.
+    var vodPos by remember { mutableLongStateOf(0L) }
+    var vodDur by remember { mutableLongStateOf(0L) }
+    var ended by remember { mutableStateOf(false) }
 
     fun showOverlay() {
         showInfo = true
@@ -122,6 +128,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         failed = false
         retries = 0
         paused = false
+        ended = false
         val item = vm.mediaItem(channel)
         if (item == null) {
             failed = true
@@ -131,7 +138,14 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         val (userAgent, headers) = vm.streamHeaders(channel)
         dataSource.setUserAgent(userAgent ?: USER_AGENT)
         dataSource.setDefaultRequestProperties(headers)
-        player.setMediaItem(item)
+        if (channel.isVod) {
+            // Picks up a few seconds before where you stopped last time.
+            vodPos = vm.vodStartMs(channel)
+            vodDur = 0L
+            player.setMediaItem(item, vodPos)
+        } else {
+            player.setMediaItem(item)
+        }
         player.prepare()
         player.playWhenReady = true
     }
@@ -143,8 +157,15 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     Player.STATE_BUFFERING -> if (!failed) status = if (retries > 0) "Reconnecting…" else "Loading…"
                     Player.STATE_READY -> { status = ""; retries = 0 }
                     Player.STATE_ENDED -> {
-                        // Live streams shouldn't end; treat it as a dropped connection.
-                        scope.launch { delay(500); player.prepare() }
+                        if (vm.currentChannel?.isVod == true) {
+                            // A movie or episode reached its end.
+                            ended = true
+                            status = "Finished"
+                            showOverlay()
+                        } else {
+                            // Live streams shouldn't end; treat it as a dropped connection.
+                            scope.launch { delay(500); player.prepare() }
+                        }
                     }
                     else -> Unit
                 }
@@ -165,7 +186,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     }
                 } else {
                     failed = true
-                    status = "This channel isn't responding. Press OK to try again."
+                    status = if (vm.currentChannel?.isVod == true) "This title isn't playing. Press OK to try again."
+                    else "This channel isn't responding. Press OK to try again."
                     showOverlay()
                 }
             }
@@ -193,7 +215,45 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     }
 
     // Guide info for the info bar.
-    LaunchedEffect(channel.key) { vm.ensureEpg(channel) }
+    LaunchedEffect(channel.key) { if (!channel.isVod) vm.ensureEpg(channel) }
+
+    // Movies and episodes: track the position each second and save it every 10 seconds, and once
+    // more when you leave it (another episode, Back again, or the app closing).
+    LaunchedEffect(channel.key) {
+        if (!channel.isVod) return@LaunchedEffect
+        var pos = 0L
+        var dur = 0L
+        var ticks = 0
+        try {
+            while (true) {
+                delay(1_000)
+                val d = player.duration
+                if (d > 0 && player.playbackState != Player.STATE_IDLE) {
+                    pos = player.currentPosition
+                    dur = d
+                    vodPos = pos
+                    vodDur = dur
+                    if (++ticks % 10 == 0) vm.vodProgress(channel, pos, dur)
+                }
+            }
+        } finally {
+            if (dur > 0) vm.vodProgress(channel, if (ended) dur else pos, dur)
+        }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val d = player.duration
+        if (d <= 0) return
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, (d - 1_000).coerceAtLeast(0L))
+        player.seekTo(target)
+        vodPos = target
+        if (ended && target < d - 1_000) {
+            ended = false
+            status = ""
+            setPaused(false)
+        }
+        showOverlay()
+    }
 
     LaunchedEffect(infoToken) {
         delay(5_000)
@@ -221,6 +281,36 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 if (mini) return@onPreviewKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
                 val isDown = e.type == KeyEventType.KeyDown
+                if (channel.isVod) {
+                    // Movies and episodes: ◀▶ skip 10s, ▲▼ move between episodes, OK pauses (or plays again at the end).
+                    val handled = when (code) {
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { if (isDown) seekBy(-10_000); true }
+                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (isDown) seekBy(10_000); true }
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                            if (isDown) {
+                                if (vm.playQueue.size > 1) {
+                                    val next = code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_CHANNEL_UP
+                                    vm.zap(if (next) 1 else -1)
+                                } else showOverlay()
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
+                            if (isDown && e.nativeKeyEvent.repeatCount == 0) {
+                                when {
+                                    failed -> { start(); showOverlay() }
+                                    ended -> { player.seekTo(0); ended = false; status = ""; setPaused(false) }
+                                    else -> setPaused(!paused)
+                                }
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_MENU -> { if (isDown) showOverlay(); true }
+                        else -> null
+                    }
+                    if (handled != null) return@onPreviewKeyEvent handled
+                }
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_UP -> { if (isDown) vm.zap(upDelta); true }
                     KeyEvent.KEYCODE_DPAD_DOWN -> { if (isDown) vm.zap(-upDelta); true }
@@ -321,8 +411,10 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(24.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${channel.num}", fontSize = 22.sp, color = AppColors.TextDim)
-                            Spacer(Modifier.width(14.dp))
+                            if (!channel.isVod) {
+                                Text("${channel.num}", fontSize = 22.sp, color = AppColors.TextDim)
+                                Spacer(Modifier.width(14.dp))
+                            }
                             Text(
                                 channel.name,
                                 fontSize = 28.sp,
@@ -337,6 +429,15 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             }
                         }
                         Spacer(Modifier.height(6.dp))
+                        if (channel.isVod) {
+                            val line = listOfNotNull(
+                                if (vm.playQueue.size > 1) "Episode ${vm.playIndex + 1} of ${vm.playQueue.size}" else null,
+                                status.takeIf { it.isNotEmpty() },
+                            ).joinToString("  ·  ")
+                            if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = if (failed) AppColors.Danger else AppColors.TextDim)
+                            Spacer(Modifier.height(10.dp))
+                            VodTimeBar({ vodPos }, { vodDur })
+                        } else {
                         val cat = vm.categoryName(channel.categoryId)
                         val line = listOfNotNull(
                             cat,
@@ -353,10 +454,35 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             ).joinToString("   ·   ")
                             Text(guide, fontSize = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        }
                     }
-                    Text("OK pause/play   ▲▼ channel   BACK small window", fontSize = 14.sp, color = AppColors.TextDim)
+                    Spacer(Modifier.width(24.dp))
+                    val hints = when {
+                        !channel.isVod -> "OK pause/play   ▲▼ channel   BACK small window"
+                        vm.playQueue.size > 1 -> "OK pause/play   ◀▶ 10s   ▲▼ episode   BACK small window"
+                        else -> "OK pause/play   ◀▶ 10s   BACK small window"
+                    }
+                    Text(hints, fontSize = 14.sp, color = AppColors.TextDim)
                 }
             }
         }
+    }
+}
+
+/** Position, a progress line and the length, for movies and episodes. Reads the position itself,
+ *  so only this redraws each second. */
+@Composable
+private fun VodTimeBar(position: () -> Long, duration: () -> Long) {
+    val pos = position()
+    val dur = duration()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(clockTime(pos), fontSize = 14.sp, color = Color.White)
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x40FFFFFF))) {
+            val f = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            Box(Modifier.fillMaxWidth(f).height(5.dp).background(AppColors.Accent))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(if (dur > 0) clockTime(dur) else "--:--", fontSize = 14.sp, color = AppColors.TextDim)
     }
 }

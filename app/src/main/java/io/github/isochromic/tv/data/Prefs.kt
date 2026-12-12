@@ -137,6 +137,12 @@ class Prefs(context: Context) {
 
     fun saveRecents(keys: List<String>) = saveStringList(KEY_RECENTS, keys)
 
+    fun string(key: String): String? = sp.getString(key, null)
+
+    fun putString(key: String, value: String?) {
+        sp.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+    }
+
     private fun stringList(key: String): List<String> {
         val raw = sp.getString(key, null) ?: return emptyList()
         return runCatching {

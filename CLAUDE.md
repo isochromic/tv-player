@@ -186,9 +186,19 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
   THREAD_PRIORITY_BACKGROUND; one thread for the whole transaction), `AppViewModel` "Movies and Series" section
   (`vodStatus`, `syncVod`, `cancelVod`; `play()`/`zap()` pause it), Settings rows (OK = update / cancel).
 - iPhone/Mac can't play MKV/AVI (AVPlayer): such titles are shown but marked (`VodFormat.playsOnApple`).
-- Progress: non-blocking strip on Movies/Shows; selecting it opens a panel (steps, Cancel, Keep going in
-  background). Progress updates at most twice a second. Mac and TV get their own Movies and Shows menu items;
-  the iPhone navigation option is still being chosen from the mockups.
+- Progress: non-blocking strip right next to the Movies/Shows title; selecting it opens a panel (steps,
+  Cancel, "Keep browsing"). Progress updates at most twice a second.
+- Screens (Dec 2026): iPhone uses mockup option A (Alex's pick): tabs Home, Guide, Sports, Movies, Shows, and
+  Search as the round iOS 26 search tab; Favorites moved to Home ("See all" pushes `FavoritesRoute`). Mac: Movies
+  ⌘4 / Shows ⌘5 sidebar items. TV: `Section.MOVIES`/`SHOWS` menu items (`ui/VodScreens.kt`: title + strip,
+  Continue watching, Recently added, one lazily loaded row per category; `VodSyncPanel`; `VodDetailScreen` via
+  `vm.vodDetail`). Opening a screen = `openVod` (saved data at once, categories if none, auto-sync if the catalog
+  is missing or >24h old; TV waits 0.5s so passing over the menu item starts nothing). Shelves come from the
+  saved catalog, else `get_vod_streams&category_id=`. Search shows matching movies/shows from the saved catalog.
+- Playing: a movie/episode is a `Channel` with streamId `vod.m.<id>` / `vod.e.<episode id>` and `url` set
+  (`isVod`); never added to favorites/recents. Resume points per playlist: iOS UserDefaults / Android Prefs
+  `vod_resume_<playlistId>` (saved every 10s and on leaving; resume starts 3s early; >95% = finished). Player:
+  iOS seek bar (`VodSeekBar`); TV ◀▶ = 10s, ▲▼ = next/previous episode (season queue), OK at the end = play again.
 
 ## Playlist types: Xtream and M3U (both apps)
 

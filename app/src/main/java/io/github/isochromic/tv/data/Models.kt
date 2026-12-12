@@ -40,6 +40,9 @@ data class Channel(
 ) {
     /** Unique across all playlists. */
     val key: String get() = "$playlistId:$streamId"
+
+    /** A movie or a show's episode (built by the Movies and Shows screens), not a live channel. */
+    val isVod: Boolean get() = streamId.startsWith("vod.")
 }
 
 data class LiveData(
