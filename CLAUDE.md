@@ -198,10 +198,21 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
   `vm.vodDetail`). Opening a screen = `openVod` (saved data at once, categories if none, auto-sync if the catalog
   is missing or >24h old; TV waits 0.5s so passing over the menu item starts nothing). Shelves come from the
   saved catalog, else `get_vod_streams&category_id=`. Search shows matching movies/shows from the saved catalog.
-- Featured slider Movies/Shows (Dec 2026): `FeaturedKind.movies/series` (titles "Movies"/"Shows") are available;
-  slides = Recently added with a poster from the saved catalog (`featuredVod`), loaded by Home 3s after it opens
-  (`loadRecentForHome`, disk only, never network/sync); empty until Movies/Shows was opened once. Movie slides Play
-  (resume), shows open their page. iPhone Spotlight has no "Home" title (buttons only; Alex's ask).
+- Featured slider Movies/Shows (Dec 2026): `FeaturedKind.movies/series` (titles "Movies"/"Shows"). Slides = **top this
+  week** (Alex's pick): titles from TMDB's weekly trending list (`/3/trending/{movie|tv}/week`, 3 pages) that the saved
+  catalog has (`TitleMatch` strips provider tags/quality words/years, years ±1), best TMDB rating first, topped up with
+  the catalog's best-rated titles reshuffled once per ISO week (`FeaturedPicker`; iOS `OrkaCore/Trending.swift`, Android
+  `data/Trending.kt`, same rules). TMDB key: repo secret `TMDB_API_KEY` (v3 key or v4 token), baked in at build time
+  (iOS Info.plist `TMDBKey` via testflight.yml; Android `BuildConfig.TMDB_KEY` via build.yml); without it only the
+  fallback runs. TMDB list cached a day (`tmdb_trending_<kind>`). Loaded by Home 3s after it opens (`loadTopForHome`;
+  only network call = TMDB, never a sync); empty until Movies/Shows was opened once. Movie slides Play (resume), shows
+  open their page. Chips: kind, ★ rating, "#N this week" (place among the playlist's trending titles).
+- Spotlight look (Alex's pick "option 4", Dec 2026; mockups on the featured-slider canvas): no "Home" title on iPhone or
+  TV (iPhone keeps Search/Settings buttons top right; Mac keeps its window title), a kind chip (SPORTS / LIVE TV / MOVIES
+  / SHOWS) leads each slide, and the art fills the whole slide: Movies/Shows = wide backdrop (TMDB's when trending, else
+  the provider's `get_vod_info`/`get_series_info` backdrop, asked for only when that slide shows, `loadBackdrop`; poster
+  until then / when none), Sports = the two ESPN team colors (`Team.color`, near-black/white skipped) split diagonally
+  with big faded logos, Live TV = channel logo on a blue glow. iOS `SpotlightArt`, Android `SpotlightArt` in HomeScreen.kt.
 - Channel groups → VOD (Alex, Dec 2026): a country tag whose live groups are ALL hidden also hides VOD categories
   with that `groupPrefix` (and their titles in Recently added, search, slides). Switch "Also hide in Movies and
   Shows" (iOS) / "Movies and Shows too" (TV), key `vod_follow_groups`, default on.
