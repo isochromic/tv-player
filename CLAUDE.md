@@ -114,7 +114,9 @@ Settings > Home > Featured in `Views/FeaturedSettingsView.swift`. Style: Spotlig
 status bar and our own "Home" title row, nav bar hidden on iPhone; a rounded card on the Mac) or Compact (cards,
 next one peeking). Kind: Sports (my teams → live → next 24h → later; "only games with a channel" falls back to all
 when none match) or Live TV (chosen groups, else Favorites; guide fetched lazily for at most slides×3 channels).
-Series/Movies are listed but disabled until their syncs exist. Dot slider (no thumbnails), Watch button in the
+Series/Movies are listed but disabled until their syncs exist. Several kinds can be picked at once (Alex, Dec 2026):
+`kinds` list (older saves had one `kind`, still read), and the slides take turns (game, channel, game…) up to the slide count;
+Settings shows a "Sports from" and a "Live TV from" section when both are on. Same on Android TV. Dot slider (no thumbnails), Watch button in the
 accent color, auto-advance every 8s. The Home "Live now/Coming up" games are one sideways row, next card peeking.
 Android TV got the same Home + slider (Dec 2026): `ui/HomeScreen.kt` (first menu item `Section.HOME`; the
 Spotlight runs full width behind the menu and the "Home" title, so `MainScreen` gives Home no padding), settings in
@@ -123,7 +125,9 @@ Spotlight runs full width behind the menu and the "Home" title, so `MainScreen` 
 `featured_groups_<playlistId>`). Remote: ◀ ▶ on the Watch button moves between slides (◀ on the first goes to the menu);
 games with channels get a "Game details" button; Compact cards play on OK, hold OK = game details, and only auto-advance
 while focus isn't on them. Below: Live now/Coming up games row, Recently watched (Prefs `recent_channels`, set in
-`play()`/`zap()`), Favorites. Home runs the scores refresh loop while open (as the Sports screen does).
+`play()`/`zap()`), Favorites. Home runs the scores refresh loop while open (as the Sports screen does). Home uses its own minimal-scroll
+`BringIntoViewSpec` (the TV default pivots the focused item to a third of the screen) and scrolls to the top a moment
+after focus returns to the slider, so the "Home" title shows again (Compact used to get stuck below it).
 
 **TestFlight:** App Store Connect app "Kroma: IPTV & Xtream Player" (bundle `io.github.isochromic.tv`,
 SKU `kroma-ios`; the plain name "Kroma" was taken; the home-screen name is still "Kroma"). Team ID
