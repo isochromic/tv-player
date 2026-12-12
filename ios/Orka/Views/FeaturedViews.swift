@@ -200,19 +200,22 @@ private struct FeaturedText: View {
     var big: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: big ? 8 : 6) {
+        VStack(alignment: big ? .center : .leading, spacing: big ? 8 : 6) {
             HStack(spacing: 6) { chips }
             Text(title)
-                .font(big ? .title2.weight(.heavy) : .headline)
+                .font(big ? .title.weight(.heavy) : .headline)
+                .multilineTextAlignment(big ? .center : .leading)
                 .lineLimit(big ? 2 : 1)
-            if !subtitle.isEmpty {
-                Text(subtitle)
+            let sub = big ? ([kindName] + (subtitle.isEmpty ? [] : [subtitle])).joined(separator: " · ") : subtitle
+            if !sub.isEmpty {
+                Text(sub)
                     .font(big ? .subheadline : .caption)
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
             }
             if case .channel(let c) = item, let now = model.nowNext(c).now {
                 ProgressBar(value: now.progress(at: Date()))
+                    .frame(maxWidth: big ? 220 : .infinity)
                     .padding(.top, 2)
             }
         }
@@ -221,7 +224,6 @@ private struct FeaturedText: View {
 
     @ViewBuilder
     private var chips: some View {
-        if big { PlainChip(text: kindLabel) }
         switch item {
         case .game(let g):
             switch g.state {
@@ -248,7 +250,15 @@ private struct FeaturedText: View {
         }
     }
 
-    /// Which kind of slide this is ("SPORTS", "LIVE TV", "MOVIES", "SHOWS"); it stands in for a screen title.
+    /// Which kind of slide this is; on the Spotlight it starts the line under the title ("Movies · 2024").
+    private var kindName: String {
+        switch item {
+        case .game: return "Sports"
+        case .channel: return "Live TV"
+        case .vod(let v): return v.kind == .series ? "Shows" : "Movies"
+        }
+    }
+
     private var kindLabel: String {
         switch item {
         case .game: return "SPORTS"
@@ -278,7 +288,7 @@ private struct FeaturedText: View {
         case .channel(let c):
             return model.nowNext(c).now == nil ? "" : c.name
         case .vod(let v):
-            var parts: [String] = [v.kind == .series ? "Show" : "Movie"]
+            var parts: [String] = big ? [] : [v.kind == .series ? "Show" : "Movie"]
             if let y = v.year { parts.append(String(y)) }
             if v.kind == .movies && !v.playsOnApple { parts.append("Plays on your TV") }
             return parts.joined(separator: " · ")
@@ -322,10 +332,12 @@ struct FeaturedSpotlight: View {
     /// Height of the area above the art that the title row uses (0 on the Mac).
     var topInset: CGFloat = 0
     var titleRow: AnyView? = nil
+    /// Height below `topInset` (the Mac's card uses the default).
+    var artHeight: CGFloat = 360
     @State private var current: String?
 
     private var cornerRadius: CGFloat { titleRow == nil ? 26 : 0 }
-    private var height: CGFloat { topInset + 320 }
+    private var height: CGFloat { topInset + artHeight }
 
     var body: some View {
         let ids = items.map(\.id)
@@ -355,11 +367,10 @@ struct FeaturedSpotlight: View {
             if let titleRow { titleRow }
         }
         .frame(height: height)
-        .overlay(alignment: .bottomTrailing) {
-            // Level with the Watch button (42 tall, 16 from the bottom).
+        .overlay(alignment: .bottom) {
+            // Centered under the Watch button; outside the pages so they don't slide along.
             SliderDots(ids: ids, current: $current)
-                .padding(.trailing, titleRow == nil ? 24 : 16)
-                .padding(.bottom, 16 + (42 - 23) / 2)
+                .padding(.bottom, 8)
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
@@ -384,21 +395,17 @@ struct FeaturedSpotlight: View {
             )
             .contentShape(Rectangle())
             .onTapGesture { actions.open(item) }
-            VStack(alignment: .leading, spacing: 10) {
+            // Centered, like the Apple TV app (Alex's mockup "Spotlight Concept AFA").
+            VStack(spacing: 12) {
                 FeaturedText(item: item, big: true)
-                HStack(spacing: 10) {
-                    WatchButton(title: actions.watchTitle(item), big: true) { actions.watch(item) }
-                    Spacer(minLength: 0)
-                    // Room for the dots, which sit over the pages so they don't slide along.
-                    Color.clear.frame(width: dotsWidth, height: 1)
-                }
+                WatchButton(title: actions.watchTitle(item), big: true) { actions.watch(item) }
             }
-            .padding(.horizontal, titleRow == nil ? 24 : 16)
-            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.bottom, items.count > 1 ? 44 : 20)
         }
     }
 
-    private var dotsWidth: CGFloat { items.count > 1 ? CGFloat(items.count - 1) * 13 + 22 : 0 }
 }
 
 /// What fills a whole Spotlight slide: the movie's or show's wide picture (else its poster), the two

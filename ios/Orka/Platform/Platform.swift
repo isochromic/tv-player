@@ -43,9 +43,12 @@ extension ToolbarItemPlacement {
 
 extension View {
     /// Big scrolling title on iPhone.
+    /// The screen's big title sits in the top row, level with the toolbar buttons (Search...), the
+    /// way Home's own title row does (Alex, Dec 2026; like the Apple TV app). It no longer sits
+    /// on its own line under the buttons.
     func largeNavigationTitle() -> some View {
         #if os(iOS)
-        navigationBarTitleDisplayMode(.large)
+        toolbarTitleDisplayMode(.inlineLarge)
         #else
         self
         #endif

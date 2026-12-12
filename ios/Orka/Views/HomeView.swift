@@ -95,7 +95,9 @@ struct HomeView: View {
             let top = geo.safeAreaInsets.top
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    FeaturedSpotlight(items: items, actions: actions, topInset: top, titleRow: AnyView(titleRow(top: top)))
+                    // Tall, like the Apple TV app: about 60% of the screen (Alex's mockup "Spotlight Concept AFA").
+                    FeaturedSpotlight(items: items, actions: actions, topInset: top, titleRow: AnyView(titleRow(top: top)),
+                                      artHeight: max(360, geo.size.height * 0.6 - top))
                     sections
                         .padding(.horizontal, 16)
                         .padding(.top, 18)
@@ -109,9 +111,13 @@ struct HomeView: View {
     }
 
     private func titleRow(top: CGFloat) -> some View {
-        // No "Home" title over the Spotlight (it didn't line up with the other screens' titles);
-        // just the buttons, top right.
+        // "Home" sits level with the buttons, where the other screens now put their titles too.
         HStack(alignment: .center) {
+            Text("Home")
+                .font(Brand.font(28, relativeTo: .largeTitle))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             NavigationLink(value: SearchRoute()) {
                 Image(systemName: "magnifyingglass")
