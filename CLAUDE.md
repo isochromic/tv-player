@@ -198,6 +198,13 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
   `vm.vodDetail`). Opening a screen = `openVod` (saved data at once, categories if none, auto-sync if the catalog
   is missing or >24h old; TV waits 0.5s so passing over the menu item starts nothing). Shelves come from the
   saved catalog, else `get_vod_streams&category_id=`. Search shows matching movies/shows from the saved catalog.
+- Featured slider Movies/Shows (Dec 2026): `FeaturedKind.movies/series` (titles "Movies"/"Shows") are available;
+  slides = Recently added with a poster from the saved catalog (`featuredVod`), loaded by Home 3s after it opens
+  (`loadRecentForHome`, disk only, never network/sync); empty until Movies/Shows was opened once. Movie slides Play
+  (resume), shows open their page. iPhone Spotlight has no "Home" title (buttons only; Alex's ask).
+- Channel groups → VOD (Alex, Dec 2026): a country tag whose live groups are ALL hidden also hides VOD categories
+  with that `groupPrefix` (and their titles in Recently added, search, slides). Switch "Also hide in Movies and
+  Shows" (iOS) / "Movies and Shows too" (TV), key `vod_follow_groups`, default on.
 - Playing: a movie/episode is a `Channel` with streamId `vod.m.<id>` / `vod.e.<episode id>` and `url` set
   (`isVod`); never added to favorites/recents. Resume points per playlist: iOS UserDefaults / Android Prefs
   `vod_resume_<playlistId>` (saved every 10s and on leaving; resume starts 3s early; >95% = finished). Player:
