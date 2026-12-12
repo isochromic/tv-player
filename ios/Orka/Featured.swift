@@ -50,7 +50,8 @@ enum FeaturedStyle: String, Codable, CaseIterable, Identifiable {
 
 struct FeaturedSettings: Codable, Equatable {
     var enabled = true
-    var kind: FeaturedKind = .sports
+    /// What the slides show; several kinds are mixed (taking turns). Saved by older builds as one `kind`.
+    var kinds: [FeaturedKind] = [.sports]
     var style: FeaturedStyle = .spotlight
     var slides = 6
     var autoAdvance = true
@@ -72,7 +73,11 @@ struct FeaturedSettings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-        kind = (try? c.decodeIfPresent(FeaturedKind.self, forKey: .kind)) ?? .sports
+        if let list = try? c.decodeIfPresent([FeaturedKind].self, forKey: .kinds), !list.isEmpty {
+            kinds = list
+        } else if let old = try? LegacyKind(from: decoder).kind {
+            kinds = [old]
+        }
         style = (try? c.decodeIfPresent(FeaturedStyle.self, forKey: .style)) ?? .spotlight
         slides = try c.decodeIfPresent(Int.self, forKey: .slides) ?? 6
         autoAdvance = try c.decodeIfPresent(Bool.self, forKey: .autoAdvance) ?? true
@@ -82,6 +87,9 @@ struct FeaturedSettings: Codable, Equatable {
         favoritesFirst = try c.decodeIfPresent(Bool.self, forKey: .favoritesFirst) ?? true
         onlyWithGuide = try c.decodeIfPresent(Bool.self, forKey: .onlyWithGuide) ?? true
     }
+
+    /// Settings saved before several kinds could be picked.
+    private struct LegacyKind: Decodable { var kind: FeaturedKind? }
 
     var leagueSet: Set<League>? {
         guard let leagues else { return nil }
@@ -102,20 +110,36 @@ enum FeaturedItem: Identifiable, Hashable {
 }
 
 extension AppModel {
-    /// Series and Movies fall back to Sports until they can be synced.
-    var featuredKindInUse: FeaturedKind { featured.kind.isAvailable ? featured.kind : .sports }
+    /// The picked kinds that work today, in menu order. Series and Movies fall back to Sports until they can be synced.
+    var featuredKindsInUse: [FeaturedKind] {
+        let on = FeaturedKind.allCases.filter { featured.kinds.contains($0) && $0.isAvailable }
+        return on.isEmpty ? [.sports] : on
+    }
+
+    /// "Sports", or "Sports & Live TV" when several are mixed.
+    var featuredKindsTitle: String { featuredKindsInUse.map(\.title).joined(separator: " & ") }
 
     /// True while the first scores are still loading, so Home can hold the space instead of jumping.
     var featuredLoading: Bool {
-        featured.enabled && featuredKindInUse == .sports && sportsUpdated == nil
+        featured.enabled && featuredKindsInUse.contains(.sports) && sportsUpdated == nil
     }
 
     func featuredItems(now: Date = Date()) -> [FeaturedItem] {
         guard featured.enabled else { return [] }
-        switch featuredKindInUse {
-        case .live: return featuredChannels(now: now).map { .channel($0) }
-        default: return featuredGames(now: now).map { .game($0) }
+        let lists: [[FeaturedItem]] = featuredKindsInUse.map { kind in
+            switch kind {
+            case .live: return featuredChannels(now: now).map { .channel($0) }
+            default: return featuredGames(now: now).map { .game($0) }
+            }
         }
+        // Several kinds take turns: game, channel, game, channel… then whatever is left.
+        var out: [FeaturedItem] = []
+        var i = 0
+        while out.count < featured.slides && lists.contains(where: { i < $0.count }) {
+            for list in lists where i < list.count && out.count < featured.slides { out.append(list[i]) }
+            i += 1
+        }
+        return out
     }
 
     /// Your teams first, then live games from your leagues, then the next day's games, then later ones
@@ -177,6 +201,6 @@ extension AppModel {
 
     /// One line for Settings: "Sports · Spotlight" or "Off".
     var featuredSummary: String {
-        featured.enabled ? "\(featuredKindInUse.title) · \(featured.style.title)" : "Off"
+        featured.enabled ? "\(featuredKindsTitle) · \(featured.style.title)" : "Off"
     }
 }

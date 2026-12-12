@@ -49,6 +49,7 @@ key KEYCODE_DPAD_RIGHT;  shot 02-home-spotlight 1.5
 key KEYCODE_DPAD_RIGHT;  key KEYCODE_DPAD_RIGHT; shot 03-home-next-slide 1.5
 key KEYCODE_DPAD_DOWN;   shot 04-home-games 1.5
 key KEYCODE_DPAD_DOWN;   key KEYCODE_DPAD_DOWN; shot 05-home-rows 1.5
+key KEYCODE_DPAD_UP;     key KEYCODE_DPAD_UP;   key KEYCODE_DPAD_UP; shot 05b-home-back-up 2
 # Back opens the menu on Home; one down is the TV Guide.
 key KEYCODE_BACK;        key KEYCODE_DPAD_DOWN; shot 06-menu-guide 2
 key KEYCODE_DPAD_RIGHT;  shot 07-guide-groups 1
@@ -71,10 +72,13 @@ adb shell am force-stop "$PKG"
 launch --es demo_section home --es demo_featured compact,sports
 shot 19-home-compact 4
 key KEYCODE_DPAD_RIGHT;  shot 20-home-compact-focus 1.5
+key KEYCODE_DPAD_DOWN;   key KEYCODE_DPAD_DOWN;  key KEYCODE_DPAD_DOWN; shot 20b-home-compact-down 1.5
+key KEYCODE_DPAD_UP;     key KEYCODE_DPAD_UP;    key KEYCODE_DPAD_UP;   shot 20c-home-compact-back-up 2
 
-# Settings > Home > Featured, set to Live TV; then Home with Live TV slides.
+# Settings > Home > Featured with Sports and Live TV mixed; then Home with both kinds of slides.
 adb shell am force-stop "$PKG"
-launch --es demo_section home --es demo_featured spotlight,live --es demo_open featured
+launch --es demo_section home --es demo_featured spotlight,sports,live --es demo_open featured
 shot 21-featured-settings 3
 for i in 1 2 3 4 5 6 7 8; do key KEYCODE_DPAD_DOWN 0.6; done; shot 22-featured-settings-lower 1.5
-key KEYCODE_BACK;        shot 23-home-live-tv 4
+key KEYCODE_BACK;        shot 23-home-mixed 4
+key KEYCODE_DPAD_RIGHT;  key KEYCODE_DPAD_RIGHT; shot 24-home-mixed-next 1.5

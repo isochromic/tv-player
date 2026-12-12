@@ -23,7 +23,8 @@ enum class FeaturedStyle(val title: String, val note: String) {
 
 data class FeaturedSettings(
     val enabled: Boolean = true,
-    val kind: FeaturedKind = FeaturedKind.SPORTS,
+    /** What the slides show; several kinds take turns. Saved by older builds as one "kind". */
+    val kinds: List<FeaturedKind> = listOf(FeaturedKind.SPORTS),
     val style: FeaturedStyle = FeaturedStyle.SPOTLIGHT,
     val slides: Int = 6,
     val autoAdvance: Boolean = true,
@@ -36,7 +37,8 @@ data class FeaturedSettings(
 ) {
     fun toJson(): String = JSONObject()
         .put("enabled", enabled)
-        .put("kind", kind.name.lowercase())
+        .put("kinds", JSONArray().also { a -> kinds.forEach { a.put(it.name.lowercase()) } })
+        .put("kind", kinds.first().name.lowercase())
         .put("style", style.name.lowercase())
         .put("slides", slides)
         .put("autoAdvance", autoAdvance)
@@ -61,7 +63,10 @@ data class FeaturedSettings(
             }
             return FeaturedSettings(
                 enabled = o.optBoolean("enabled", d.enabled),
-                kind = runCatching { FeaturedKind.valueOf(o.optString("kind").uppercase()) }.getOrDefault(d.kind),
+                kinds = o.optJSONArray("kinds")
+                    ?.let { a -> (0 until a.length()).mapNotNull { i -> runCatching { FeaturedKind.valueOf(a.getString(i).uppercase()) }.getOrNull() } }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: runCatching { listOf(FeaturedKind.valueOf(o.optString("kind").uppercase())) }.getOrDefault(d.kinds),
                 style = runCatching { FeaturedStyle.valueOf(o.optString("style").uppercase()) }.getOrDefault(d.style),
                 slides = o.optInt("slides", d.slides).coerceIn(SLIDE_RANGE),
                 autoAdvance = o.optBoolean("autoAdvance", d.autoAdvance),

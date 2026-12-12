@@ -8,7 +8,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +102,7 @@ fun HomeScreen(vm: AppViewModel) {
     // Live TV slides: ask the guide about the candidates so "on now" is known (max 4 requests at once).
     val livePool by remember {
         derivedStateOf {
-            if (vm.featured.enabled && vm.featuredKindInUse == FeaturedKind.LIVE) vm.featuredChannelPool() else emptyList()
+            if (vm.featured.enabled && FeaturedKind.LIVE in vm.featuredKindsInUse) vm.featuredChannelPool() else emptyList()
         }
     }
     LaunchedEffect(livePool.map { it.key }) {
@@ -120,7 +119,15 @@ fun HomeScreen(vm: AppViewModel) {
     val favorites = remember(vm.favorites, vm.allChannels) { vm.favoriteChannels() }
 
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    // Coming back up to the slider scrolls Home to the very top, so the "Home" title shows again.
+    // Done a moment after focus lands: the focus change's own scroll (just enough to show the card)
+    // runs first and would otherwise cut this one off, which left Compact stuck below the title.
+    var featuredFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(featuredFocused) {
+        if (!featuredFocused) return@LaunchedEffect
+        delay(150)
+        if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) listState.animateScrollToItem(0)
+    }
     // TVs scroll the focused item up to a third of the screen by default, which cut the slider's top off.
     // Home scrolls only as far as needed, and all the way up whenever the slider takes focus.
     CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
@@ -131,7 +138,7 @@ fun HomeScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "featured") {
-            Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) } }) {
+            Box(Modifier.onFocusChanged { featuredFocused = it.hasFocus }) {
             when {
                 !vm.featured.enabled -> Box(Modifier.padding(start = startPad, top = 32.dp)) { ScreenTitle("Home") }
                 vm.featured.style == FeaturedStyle.SPOTLIGHT ->
@@ -394,7 +401,7 @@ private fun FeaturedCompact(
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(end = endPad), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "FEATURED · ${vm.featuredKindInUse.title.uppercase()}",
+                "FEATURED · ${vm.featuredKindsTitle.uppercase()}",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = AppColors.TextDim,
@@ -593,7 +600,7 @@ private fun EmptyText(vm: AppViewModel) {
     Column {
         when {
             vm.featuredLoading -> Text("Loading scores…", fontSize = 18.sp, color = AppColors.TextDim)
-            vm.featuredKindInUse == FeaturedKind.LIVE -> {
+            FeaturedKind.LIVE in vm.featuredKindsInUse -> {
                 Text("Nothing to feature yet", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 DimText("Pick channel groups in Settings › Home › Featured, or add favorites (hold OK on a channel).")

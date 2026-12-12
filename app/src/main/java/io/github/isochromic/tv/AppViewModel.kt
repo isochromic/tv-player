@@ -956,18 +956,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Series and Movies fall back to Sports until they can be synced. */
-    val featuredKindInUse: FeaturedKind get() = if (featured.kind.isAvailable) featured.kind else FeaturedKind.SPORTS
+    val featuredKindsInUse: List<FeaturedKind>
+        get() = FeaturedKind.entries.filter { it in featured.kinds && it.isAvailable }.ifEmpty { listOf(FeaturedKind.SPORTS) }
+
+    /** "Sports", or "Sports & Live TV" when several are mixed. */
+    val featuredKindsTitle: String get() = featuredKindsInUse.joinToString(" & ") { it.title }
 
     /** True while the first scores are still loading, so Home can hold the space instead of jumping. */
     val featuredLoading: Boolean
-        get() = featured.enabled && featuredKindInUse == FeaturedKind.SPORTS && sportsUpdatedMs == 0L
+        get() = featured.enabled && FeaturedKind.SPORTS in featuredKindsInUse && sportsUpdatedMs == 0L
 
     fun featuredItems(): List<FeaturedItem> {
         if (!featured.enabled) return emptyList()
-        return when (featuredKindInUse) {
-            FeaturedKind.LIVE -> featuredChannels().map { FeaturedItem.ChannelSlide(it) }
-            else -> featuredGames().map { FeaturedItem.GameSlide(it) }
+        val lists = featuredKindsInUse.map { kind ->
+            when (kind) {
+                FeaturedKind.LIVE -> featuredChannels().map { FeaturedItem.ChannelSlide(it) }
+                else -> featuredGames().map { FeaturedItem.GameSlide(it) }
+            }
         }
+        // Several kinds take turns: game, channel, game, channel… then whatever is left.
+        val out = ArrayList<FeaturedItem>()
+        var i = 0
+        while (out.size < featured.slides && lists.any { i < it.size }) {
+            for (list in lists) if (i < list.size && out.size < featured.slides) out += list[i]
+            i++
+        }
+        return out
     }
 
     /** Your teams first, then live games from your leagues, then the next day's games, then later ones. */
@@ -1027,7 +1041,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** One line for Settings: "Sports · Spotlight" or "Off". */
     val featuredSummary: String
-        get() = if (featured.enabled) "${featuredKindInUse.title} · ${featured.style.title}" else "Off"
+        get() = if (featured.enabled) "$featuredKindsTitle · ${featured.style.title}" else "Off"
 
     // ---- Updates ---------------------------------------------------------
 

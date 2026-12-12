@@ -81,8 +81,9 @@ object DemoHook {
                 var f = vm.featured
                 featured.forEach { word ->
                     runCatching { FeaturedStyle.valueOf(word) }.getOrNull()?.let { f = f.copy(style = it) }
-                    runCatching { FeaturedKind.valueOf(word) }.getOrNull()?.let { f = f.copy(kind = it) }
                 }
+                val kinds = featured.mapNotNull { runCatching { FeaturedKind.valueOf(it) }.getOrNull() }
+                if (kinds.isNotEmpty()) f = f.copy(kinds = kinds)
                 vm.updateFeatured(f)
             }
             if (open == "featured") vm.showFeaturedSettings = true

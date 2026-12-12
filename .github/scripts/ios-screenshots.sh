@@ -51,4 +51,5 @@ launch -orkaTab favorites;                      wait_ready 30; shot 06-favorites
 launch -orkaTab search -orkaSearch news;        wait_ready 30; shot 07-search 3
 launch -orkaTab home -orkaSettings 1;           wait_ready 30; shot 08-settings 3
 launch -orkaTab home -orkaFeaturedStyle compact; wait_ready 30; shot 09-home-compact 10
-launch -orkaTab home -orkaFeaturedStyle spotlight; wait_ready 30
+launch -orkaTab home -orkaFeaturedStyle compact -orkaFeaturedKinds sports,live; wait_ready 30; shot 10-home-mixed 12
+launch -orkaTab home -orkaFeaturedStyle spotlight -orkaFeaturedKinds sports; wait_ready 30

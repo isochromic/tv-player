@@ -102,10 +102,17 @@ private fun FeaturedOptions(vm: AppViewModel, firstFocus: FocusRequester, openGr
             }
         }
 
-        item { SettingHeader("Feature") }
+        item { SettingHeader("Feature  ·  pick one or more, they take turns") }
         items(FeaturedKind.entries.toList(), key = { "kind_" + it.name }) { kind ->
-            val selected = vm.featuredKindInUse == kind
-            TvRow(onClick = { if (kind.isAvailable) set(s.copy(kind = kind)) }, selected = selected) {
+            val selected = kind in vm.featuredKindsInUse
+            TvRow(onClick = {
+                // Toggles it; the last one picked can't be turned off.
+                if (kind.isAvailable) {
+                    val cur = vm.featuredKindsInUse
+                    val next = if (kind in cur) (if (cur.size > 1) cur - kind else cur) else cur + kind
+                    set(s.copy(kinds = FeaturedKind.entries.filter { it in next }))
+                }
+            }, selected = selected) {
                 Column(Modifier.weight(1f)) {
                     val color = if (kind.isAvailable) AppColors.Text else AppColors.TextDim
                     Text(kind.title, fontSize = 17.sp, color = color)
@@ -115,38 +122,10 @@ private fun FeaturedOptions(vm: AppViewModel, firstFocus: FocusRequester, openGr
             }
         }
 
-        item { SettingHeader("Feature from") }
-        if (vm.featuredKindInUse == FeaturedKind.LIVE) {
-            item {
-                val ids = vm.featuredGroupIds.filter { vm.isGroupVisible(it) }
-                SettingToggle(
-                    title = "Channel groups",
-                    value = when (ids.size) {
-                        0 -> "Favorites"
-                        1 -> vm.categoryName(ids[0]) ?: "1 group"
-                        else -> "${ids.size} groups"
-                    },
-                    hint = "Shows what's on now in these groups, using the guide. With none picked, your Favorites.",
-                    onClick = openGroups,
-                )
-            }
-            item {
-                SettingToggle(
-                    title = "Favorites first",
-                    value = onOff(s.favoritesFirst),
-                    hint = "Your favorite channels in those groups come first.",
-                    onClick = { set(s.copy(favoritesFirst = !s.favoritesFirst)) },
-                )
-            }
-            item {
-                SettingToggle(
-                    title = "Only channels with guide info",
-                    value = onOff(s.onlyWithGuide),
-                    hint = "Skip channels the guide knows nothing about (if any have guide info).",
-                    onClick = { set(s.copy(onlyWithGuide = !s.onlyWithGuide)) },
-                )
-            }
-        } else {
+        val kinds = vm.featuredKindsInUse
+        val several = kinds.size > 1
+        if (FeaturedKind.SPORTS in kinds) {
+            item { SettingHeader(if (several) "Sports from" else "Feature from") }
             item {
                 SettingToggle(
                     title = "My teams",
@@ -191,6 +170,38 @@ private fun FeaturedOptions(vm: AppViewModel, firstFocus: FocusRequester, openGr
                     value = onOff(s.onlyWithChannel),
                     hint = "Only games your playlist carries (all games if none of them match).",
                     onClick = { set(s.copy(onlyWithChannel = !s.onlyWithChannel)) },
+                )
+            }
+        }
+        if (FeaturedKind.LIVE in kinds) {
+            item { SettingHeader(if (several) "Live TV from" else "Feature from") }
+            item {
+                val ids = vm.featuredGroupIds.filter { vm.isGroupVisible(it) }
+                SettingToggle(
+                    title = "Channel groups",
+                    value = when (ids.size) {
+                        0 -> "Favorites"
+                        1 -> vm.categoryName(ids[0]) ?: "1 group"
+                        else -> "${ids.size} groups"
+                    },
+                    hint = "Shows what's on now in these groups, using the guide. With none picked, your Favorites.",
+                    onClick = openGroups,
+                )
+            }
+            item {
+                SettingToggle(
+                    title = "Favorites first",
+                    value = onOff(s.favoritesFirst),
+                    hint = "Your favorite channels in those groups come first.",
+                    onClick = { set(s.copy(favoritesFirst = !s.favoritesFirst)) },
+                )
+            }
+            item {
+                SettingToggle(
+                    title = "Only channels with guide info",
+                    value = onOff(s.onlyWithGuide),
+                    hint = "Skip channels the guide knows nothing about (if any have guide info).",
+                    onClick = { set(s.copy(onlyWithGuide = !s.onlyWithGuide)) },
                 )
             }
         }

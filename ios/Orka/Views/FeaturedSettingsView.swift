@@ -21,23 +21,34 @@ struct FeaturedSettingsView: View {
                     .padding(.vertical, 4)
                 }
 
-                Section("Feature") {
-                    ForEach(FeaturedKind.allCases) { kind in
-                        kindRow(kind, selected: model.featuredKindInUse == kind)
-                    }
-                }
-
                 Section {
-                    switch model.featuredKindInUse {
-                    case .live: liveRows
-                    default: sportsRows
+                    ForEach(FeaturedKind.allCases) { kind in
+                        kindRow(kind, selected: model.featuredKindsInUse.contains(kind))
                     }
                 } header: {
-                    Text("Feature from")
+                    Text("Feature")
                 } footer: {
-                    Text(model.featuredKindInUse == .live
-                         ? "Shows what's on now in these groups, using the guide. Hidden groups are never featured."
-                         : "Your teams come first, then live games from your leagues, then the games coming up next.")
+                    Text("Pick one or more. Several take turns in the slider.")
+                }
+
+                let several = model.featuredKindsInUse.count > 1
+                if model.featuredKindsInUse.contains(.sports) {
+                    Section {
+                        sportsRows
+                    } header: {
+                        Text(several ? "Sports from" : "Feature from")
+                    } footer: {
+                        Text("Your teams come first, then live games from your leagues, then the games coming up next.")
+                    }
+                }
+                if model.featuredKindsInUse.contains(.live) {
+                    Section {
+                        liveRows
+                    } header: {
+                        Text(several ? "Live TV from" : "Feature from")
+                    } footer: {
+                        Text("Shows what's on now in these groups, using the guide. Hidden groups are never featured.")
+                    }
                 }
 
                 Section("Slider") {
@@ -113,7 +124,14 @@ struct FeaturedSettingsView: View {
 
     private func kindRow(_ kind: FeaturedKind, selected: Bool) -> some View {
         Button {
-            bind(\.kind).wrappedValue = kind
+            // Toggles it; the last one picked can't be turned off.
+            var list = model.featuredKindsInUse
+            if let i = list.firstIndex(of: kind) {
+                if list.count > 1 { list.remove(at: i) }
+            } else {
+                list.append(kind)
+            }
+            bind(\.kinds).wrappedValue = FeaturedKind.allCases.filter { list.contains($0) }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: kind.symbol)

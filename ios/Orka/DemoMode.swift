@@ -15,6 +15,7 @@ import OrkaCore
 ///   -orkaSearch <text>          Search tab query
 ///   -orkaSettings 1             open Settings
 ///   -orkaFeaturedStyle spotlight|compact   look of the featured slider on Home
+///   -orkaFeaturedKinds sports,live           what the slider mixes
 ///
 /// When everything is loaded it writes tmp/orka_demo_ready, which the script waits for.
 @MainActor
@@ -89,6 +90,12 @@ enum DemoMode {
         if let style = value("-orkaFeaturedStyle").flatMap(FeaturedStyle.init(rawValue:)) {
             var f = model.featured
             f.style = style
+            model.setFeatured(f)
+        }
+        if let kinds = value("-orkaFeaturedKinds") {
+            var f = model.featured
+            let list = kinds.split(separator: ",").compactMap { FeaturedKind(rawValue: String($0)) }
+            if !list.isEmpty { f.kinds = list }
             model.setFeatured(f)
         }
 

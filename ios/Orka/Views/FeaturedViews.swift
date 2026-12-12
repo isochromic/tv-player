@@ -359,7 +359,7 @@ struct FeaturedCompact: View {
         let index = (ids.firstIndex(of: current ?? "") ?? 0) + 1
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Featured · \(model.featuredKindInUse.title)")
+                Text("Featured · \(model.featuredKindsTitle)")
                     .font(.footnote.weight(.semibold))
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
@@ -432,7 +432,7 @@ struct FeaturedGuideLoader: ViewModifier {
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
-        let pool = model.featured.enabled && model.featuredKindInUse == .live ? model.featuredChannelPool() : []
+        let pool = model.featured.enabled && model.featuredKindsInUse.contains(.live) ? model.featuredChannelPool() : []
         content.task(id: pool.map(\.id).joined(separator: ",")) {
             await withTaskGroup(of: Void.self) { group in
                 for ch in pool {
