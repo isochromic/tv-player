@@ -5,3 +5,4 @@ Orka.xcodeproj/
 build.log
 Mac/Info.plist
 Mac/Kroma.entitlements
+Orka/Orka.entitlements

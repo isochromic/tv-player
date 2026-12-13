@@ -406,6 +406,13 @@ final class VodModel {
         }
     }
 
+    /// Continue watching changed on the other device (iCloud).
+    func reloadResumes(_ playlistId: String) {
+        guard resumesFor == playlistId else { return }
+        resumesFor = nil
+        loadResumes(playlistId)
+    }
+
     private func saveResumes() {
         guard let id = resumesFor, let data = try? JSONEncoder().encode(resumes) else { return }
         UserDefaults.standard.set(data, forKey: "vod_resume_\(id)")

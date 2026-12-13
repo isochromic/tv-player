@@ -85,6 +85,14 @@ jobs:
       # a new "Apple Development" certificate on every run (the runner is wiped afterwards, so the
       # last one can't be reused), until Apple's certificate limit was reached. Only the upload step
       # signs, with Apple's cloud-managed distribution certificate, which needs no files or new certs.
+      # iCloud sync (Settings > iCloud) needs the iCloud capability on the app id; cloud signing
+      # then puts the entitlement in the profile. Does nothing once it's on.
+      - name: Turn on iCloud for the app id
+        continue-on-error: true
+        run: |
+          pip install --quiet pyjwt cryptography || pip install --quiet --break-system-packages pyjwt cryptography
+          python3 ios/scripts/asc_enable_icloud.py
+
       - name: Build the app (archive)
         working-directory: ios
         run: |
@@ -100,6 +108,19 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             TMDB_API_KEY="$TMDB_API_KEY" \
             | tee build.log | tail -n 30
+
+      # The iPhone archive is built unsigned, so it carries no entitlements; export signing keeps the
+      # ones it finds in the app. A throwaway ad-hoc signature with the entitlements file puts the
+      # iCloud one there (the Mac archive is ad-hoc signed by xcodebuild already).
+      - name: Add the entitlements to the iPhone app
+        if: matrix.app == 'iPhone'
+        working-directory: ios
+        run: |
+          APP=$(ls -d "$RUNNER_TEMP"/Kroma.xcarchive/Products/Applications/*.app | head -1)
+          find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" \) -print0 \
+            | xargs -0 -I{} codesign --force --sign - {}
+          codesign --force --sign - --entitlements Orka/Orka.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
 
       - name: Sign and upload to TestFlight
         working-directory: ios

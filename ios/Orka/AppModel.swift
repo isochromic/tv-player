@@ -240,6 +240,12 @@ final class AppModel {
         if booted { return }
         booted = true
         startSportsUpdates()
+        // iCloud (iPhone ↔ Mac) starts a moment after launch, so it never delays the first screen.
+        CloudSync.shared.onChange = { [weak self] in self?.cloudChanged() }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            CloudSync.shared.start()
+        }
         await loadActive()
     }
 
@@ -247,6 +253,7 @@ final class AppModel {
     func appBecameActive() {
         guard booted else { return }
         startSportsUpdates()
+        CloudSync.shared.appBecameActive()
         if active != nil, Date().timeIntervalSince(liveSyncedAt ?? .distantPast) > 12 * 3600 {
             Task { await refreshLive() }
         } else if active?.isM3U == true, let updated = guideUpdated, Date().timeIntervalSince(updated) > 12 * 3600 {
@@ -395,7 +402,7 @@ final class AppModel {
             let info = try await xtream.authenticate(playlist)
             if !info.ok { return info.message ?? "Login failed." }
             playlists.append(playlist)
-            store.savePlaylists(playlists)
+            savePlaylists()
             account = info
             setActive(playlist.id)
             return nil
@@ -444,7 +451,7 @@ final class AppModel {
             return (old.isM3U ? "Couldn't load that playlist: " : "Couldn't connect: ") + friendly(error)
         }
         if let i = playlists.firstIndex(where: { $0.id == old.id }) { playlists[i] = updated }
-        store.savePlaylists(playlists)
+        savePlaylists()
         if active?.id == old.id { setActive(old.id) }
         return nil
     }
@@ -472,12 +479,71 @@ final class AppModel {
             let saved = playlist
             cache.save(result.data, playlistId: saved.id)
             playlists.append(saved)
-            store.savePlaylists(playlists)
+            savePlaylists()
             account = nil
             setActive(saved.id)
             return nil
         } catch {
             return "Couldn't load that playlist: \(friendly(error))"
+        }
+    }
+
+    private func savePlaylists() {
+        store.savePlaylists(playlists)
+        CloudSync.shared.playlistsSaved(playlists)
+    }
+
+    // MARK: iCloud (Settings > iCloud)
+
+    var iCloudSync: Bool = UserDefaults.standard.object(forKey: "icloud_sync") as? Bool ?? true {
+        didSet { CloudSync.shared.setEnabled(iCloudSync) }
+    }
+
+    /// Something came in from the other device through iCloud: reload what was saved.
+    private func cloudChanged() {
+        let oldActive = active
+        playlists = store.playlists()
+        if let saved = store.activeID, playlists.contains(where: { $0.id == saved }) { activeID = saved }
+        favorites = store.load("favorites", as: [Channel].self) ?? []
+        favoriteIDs = Set(favorites.map(\.id))
+        recents = store.load("recents", as: [Channel].self) ?? []
+        favoriteTeams = Set(store.load("favorite_teams", as: [String].self) ?? [])
+        showScores = store.showScores
+        if let name = store.accentName, Brand.presets.contains(where: { $0.name == name }) { accentName = name }
+        featured = store.load("featured_settings", as: FeaturedSettings.self) ?? FeaturedSettings()
+        let follow = UserDefaults.standard.object(forKey: "vod_follow_groups") as? Bool ?? true
+        if follow != vodFollowsGroups { vodFollowsGroups = follow }
+
+        guard let now = active else {
+            // Every playlist was removed on the other device.
+            if oldActive != nil {
+                activeID = nil
+                store.activeID = nil
+                library = Library()
+                visibleChannels = []
+                visibleIndex = []
+                hiddenGroups = []
+                liveSyncedAt = nil
+                account = nil
+                channelsVersion += 1
+                player.stop()
+                showPlayer = false
+            }
+            return
+        }
+        // A new playlist to use (first one from the other device), or the one in use changed its login.
+        if oldActive?.id != now.id || oldActive?.server != now.server || oldActive?.username != now.username
+            || oldActive?.password != now.password || oldActive?.m3uURL != now.m3uURL {
+            setActive(now.id)
+            return
+        }
+        let hidden = Set(store.load("hidden_groups_\(now.id)", as: [String].self) ?? [])
+        featuredGroupIDs = store.load("featured_groups_\(now.id)", as: [String].self) ?? []
+        loadHiddenVod(now.id)
+        vod.reloadResumes(now.id)
+        if hidden != hiddenGroups {
+            hiddenGroups = hidden
+            rebuildVisible()
         }
     }
 
@@ -509,7 +575,7 @@ final class AppModel {
 
     func removePlaylist(_ id: String) {
         playlists.removeAll { $0.id == id }
-        store.savePlaylists(playlists)
+        savePlaylists()
         cache.remove(playlistId: id)
         guideCache.remove(playlistId: id)
         vod.removePlaylist(id)

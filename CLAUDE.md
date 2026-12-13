@@ -274,7 +274,26 @@ slider settings (kind/style) are not sent yet.
 iPhone/Mac: Settings → Playlists → "Send to TV" (`Views/SendToTVView.swift`; iPhone scans with
 AVFoundation, `kroma://` is a registered URL scheme so the Camera app opens it in Kroma via
 `AppModel.openSendToTV`), logic in `OrkaCore/TVTransfer.swift` (unit-tested, incl. a vector in the
-Android layout). Change both sides together. iCloud sync between Apple devices was proposed, not approved.
+Android layout). Change both sides together. iPhone ↔ Mac use iCloud sync (below).
+
+## iCloud sync: iPhone ↔ Mac (Dec 2026, Alex approved)
+
+`Orka/CloudSync.swift` (rules in `OrkaCore/CloudMerge.swift`, unit-tested). Settings > iCloud toggle (UserDefaults
+`icloud_sync`, default on). Starts 2s after launch (never blocks it), re-checks on foreground.
+- UserDefaults keys in `CloudMerge.keys` / `playlistPrefixes` (favorites, recents, teams, featured, scores, accent,
+  tab layout, vod_follow_groups; per playlist hidden_groups_, featured_groups_, hidden_vod_*, vod_resume_) are mirrored
+  into `NSUbiquitousKeyValueStore` as `["v": value, "t": time]` (`"gone"` when removed); newest change wins. Local changes
+  are found by diffing on `UserDefaults.didChangeNotification`, so new code just saves to UserDefaults; a new synced
+  key only needs adding to `CloudMerge`. Per-key times this device has: `icloud_stamps`.
+- Playlists (with passwords) go through **iCloud Keychain** (`playlists_icloud`, `kSecAttrSynchronizable`); the KV store
+  only holds `playlists` = time + SHA-256 of the sorted-keys JSON; if the Keychain copy is late it retries.
+- First meeting (no stamp for a key): lists are joined, resume points keep the newer, playlists with the same login
+  keep iCloud's id and this device's favorites/settings move to it. A device that never synced waits (30s or iCloud's
+  first answer) before sending anything, so a fresh Mac can't wipe the phone's data. Demo mode never syncs.
+- Not synced: active playlist (per device), caches, Mac guide view mode. Android TV keeps Send to TV.
+- Entitlement `com.apple.developer.ubiquity-kvstore-identifier` = `QWV5JCH6AS.io.github.isochromic.tv` on both targets.
+  `testflight.yml` turns on the iCloud capability for the bundle id through the ASC API (`scripts/asc_enable_icloud.py`)
+  and ad-hoc signs the unsigned iPhone archive with `Orka/Orka.entitlements` so export keeps the entitlement.
 
 ## Screenshots (both apps)
 

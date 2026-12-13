@@ -56,6 +56,12 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: Orka/Orka.entitlements
+      properties:
+        # iCloud key-value store shared with the Mac app (Settings > iCloud). Same value on both
+        # targets, written out (team id + bundle id) so testflight.yml can sign the archive with it.
+        com.apple.developer.ubiquity-kvstore-identifier: QWV5JCH6AS.io.github.isochromic.tv
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.isochromic.tv
@@ -107,6 +113,8 @@ targets:
         com.apple.security.app-sandbox: true
         # Lets the app reach playlist servers, guides and ESPN.
         com.apple.security.network.client: true
+        # iCloud key-value store shared with the iPhone app (Settings > iCloud).
+        com.apple.developer.ubiquity-kvstore-identifier: QWV5JCH6AS.io.github.isochromic.tv
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.isochromic.tv

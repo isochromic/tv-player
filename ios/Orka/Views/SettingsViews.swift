@@ -19,6 +19,7 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 playlistsSection
+                iCloudSection
                 librarySection
                 homeSection
                 sportsSection
@@ -124,6 +125,18 @@ struct SettingsView: View {
             if let a = model.account {
                 Text(accountLine(a)).font(.footnote).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// iPhone ↔ Mac through the user's iCloud account (CloudSync).
+    private var iCloudSection: some View {
+        @Bindable var model = model
+        return Section {
+            Toggle("Sync with iCloud", isOn: $model.iCloudSync)
+        } header: {
+            Text("iCloud")
+        } footer: {
+            Text("Keeps Kroma the same on your iPhone and Mac: playlists and logins (in iCloud Keychain), favorites, teams, channel groups, hidden categories, Home settings, Recently watched and Continue watching. For your TV, use Send to TV.")
         }
     }
 

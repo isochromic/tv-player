@@ -4,12 +4,14 @@ import OrkaCore
 
 /// Playlist logins (which include a password) go in the Keychain; everything else in UserDefaults.
 enum Keychain {
-    private static func base(_ key: String) -> [String: Any] {
+    /// `synced` items go to iCloud Keychain, so the user's other Apple devices get them too.
+    private static func base(_ key: String, synced: Bool) -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "io.github.isochromic.tv",
             kSecAttrAccount as String: key,
         ]
+        if synced { query[kSecAttrSynchronizable as String] = true }
         #if os(macOS)
         // Use the same modern keychain the iPhone uses, not the old Mac login keychain.
         query[kSecUseDataProtectionKeychain as String] = true
@@ -17,16 +19,17 @@ enum Keychain {
         return query
     }
 
-    static func set(_ data: Data, key: String) {
-        SecItemDelete(base(key) as CFDictionary)
-        var query = base(key)
+    @discardableResult
+    static func set(_ data: Data, key: String, synced: Bool = false) -> Bool {
+        SecItemDelete(base(key, synced: synced) as CFDictionary)
+        var query = base(key, synced: synced)
         query[kSecValueData as String] = data
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(query as CFDictionary, nil)
+        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
     }
 
-    static func get(key: String) -> Data? {
-        var query = base(key)
+    static func get(key: String, synced: Bool = false) -> Data? {
+        var query = base(key, synced: synced)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
