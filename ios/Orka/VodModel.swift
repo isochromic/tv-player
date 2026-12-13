@@ -415,7 +415,7 @@ final class VodModel {
         if p.isJellyfin {
             let (info, state) = try await jellyfin.movieInfo(p, item: item)
             movieInfos[item.id] = info
-            if let state { applyServerState(p, item: item, episode: nil, state: state, duration: info.duration.map(Double.init)) }
+            if let state { applyServerState(p, item: item, episode: nil, state: state, duration: info.duration.map { Double($0) }) }
             return info
         }
         let info = try await client.movieInfo(p, item: item)
@@ -431,7 +431,7 @@ final class VodModel {
             for eps in info.episodes.values {
                 for ep in eps {
                     if let st = states[ep.id] {
-                        applyServerState(p, item: item, episode: ep, state: st, duration: ep.duration.map(Double.init))
+                        applyServerState(p, item: item, episode: ep, state: st, duration: ep.duration.map { Double($0) })
                     }
                 }
             }
@@ -562,9 +562,10 @@ final class VodModel {
             serverSessions[streamId] = s
         }
         let client = jellyfin
+        let snap = s
         Task.detached(priority: .utility) {
-            await client.report(s.playlist, event: event, itemId: s.itemId, playSessionId: s.sessionId,
-                                position: position, transcoding: s.transcoding)
+            await client.report(snap.playlist, event: event, itemId: snap.itemId, playSessionId: snap.sessionId,
+                                position: position, transcoding: snap.transcoding)
         }
     }
 

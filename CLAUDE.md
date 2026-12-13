@@ -269,6 +269,31 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
   module added); iPhone plays HLS only.
 - Add playlist has one-tap Free-TV / iptv-org buttons (`FREE_SOURCES` / `freeSources`).
 
+## Jellyfin servers (iPhone/Mac; Dec 2026, Alex approved; Emby next, Plex last, TV not yet)
+
+UHF's model (Alex's pick): a Jellyfin server is added like a playlist (Add playlist > Jellyfin: address, username,
+password) and is its own entry in the playlist list; Home/Movies/Shows fill from whichever source is active. NEVER a
+combined view across sources (Alex rejected Lume's). Live TV shows an empty state for a Jellyfin source.
+- `OrkaCore/Jellyfin.swift` (unit-tested in `JellyfinTests`): `Playlist.jellyfin` = `JellyfinLogin` (user id + access
+  token; no password kept; `server` = the address that answered, `username`). `isXtream`/`isJellyfin`/`hasLiveTV` on
+  Playlist. `JellyfinClient.findServer` tries address candidates (LAN IP → http :8096 first; domain → https first) via
+  `/System/Info/Public`; `signIn` = `/Users/AuthenticateByName`; header `Authorization: MediaBrowser ...` (+ `X-Emby-Authorization`).
+  New routes first (`/Items?userId=`, `/UserPlayedItems`...), older `/Users/{id}/...` on 404.
+- Mapping: genres = categories (plus "A–Z" = everything, id ""), titles → `VodItem`, episodes → `Episode`. Container is
+  stored as `"jellyfin:<container>"` so `VodFormat.playsOnApple` is always true (`JellyfinClient.untag`).
+- Playing: `streamMode` = direct file (`/Videos/{id}/stream.<ext>?static=true`; MKV → AetherEngine) when the engine is on or
+  the file is MP4/MOV, else server HLS (`master.m3u8`, h264/hevc copy, fMP4). Reports `/Sessions/Playing`, `/Progress`
+  (≥9s apart), `/Stopped` (server marks watched) via `PlayerModel.onVodEnded` → `VodModel.playbackEnded`.
+- `VodModel`: Jellyfin branches in open/loadShelf/search/movieInfo/seriesInfo/loadRecentForHome/loadTopForHome; no sync,
+  no SQLite. Continue watching = server's resumable items (server wins, except spots saved here <2 min ago); watched
+  marks come from each show page; removing from Continue watching clears the spot on the server. `serverFavorites` shelf.
+- Send to TV skips Jellyfin servers (`AppModel.tvPlaylists`, `TVTransfer.payload`). iCloud: the login syncs with the
+  playlist (Keychain); `CloudMerge.sameSource` tells Jellyfin from Xtream.
+- Device id: UserDefaults `jellyfin_device_id` (per device, not synced). Removing the server signs out (`/Sessions/Logout`).
+- Mockups (Dec 2026, awaiting Alex): artifact "Kroma Jellyfin mockups" — source switcher pill on Home/Movies/Shows,
+  switch sheet, Jellyfin sign-in, download sheet (Original / 1080p / 720p / 480p), Downloads screen. Not built yet:
+  the pill switcher, Quick Connect, downloads/offline, Next up, Jellyfin Live TV.
+
 ## Send to TV / Import from phone (both apps)
 
 First step toward sync: the iPhone/Mac app sends saved playlists (with logins) to the TV over the LAN,
