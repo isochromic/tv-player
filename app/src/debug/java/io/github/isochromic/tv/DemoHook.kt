@@ -6,6 +6,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.isochromic.tv.data.FeaturedKind
 import io.github.isochromic.tv.data.FeaturedStyle
 import io.github.isochromic.tv.data.League
+import io.github.isochromic.tv.data.VodKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -23,6 +24,10 @@ import kotlin.coroutines.resume
  *   demo_group      group name to show in the TV Guide
  *   demo_featured   Home slider: "spotlight" | "compact", optionally with ",live" or ",sports"
  *   demo_open       "featured" opens Settings > Home > Featured
+ *   demo_xtream     server address of a pretend Xtream server (login demo/demo); added and made active
+ *   demo_vod        "movies,series": download those catalogs before READY
+ *   demo_detail     "movies:Title" or "series:Title" opens that title's page
+ *   demo_play       start playing the first channel whose name contains this text ("first" = the first channel)
  *
  * Logs "READY" under the tag OrkaDemo when everything is loaded.
  */
@@ -39,7 +44,13 @@ object DemoHook {
         val group = i.getStringExtra("demo_group")
         val featured = i.getStringExtra("demo_featured")?.split(',')?.map { it.trim().uppercase() }.orEmpty()
         val open = i.getStringExtra("demo_open")
-        if (m3u == null && section == null && keep.isEmpty() && teams.isEmpty() && group == null && featured.isEmpty() && open == null) return
+        val xtream = i.getStringExtra("demo_xtream")
+        val vodKinds = i.getStringExtra("demo_vod")?.split(',')
+            ?.mapNotNull { runCatching { VodKind.valueOf(it.trim().uppercase()) }.getOrNull() }.orEmpty()
+        val detail = i.getStringExtra("demo_detail")
+        val playName = i.getStringExtra("demo_play")
+        if (xtream == null && vodKinds.isEmpty() && detail == null && playName == null &&
+            m3u == null && section == null && keep.isEmpty() && teams.isEmpty() && group == null && featured.isEmpty() && open == null) return
 
         activity.lifecycleScope.launch {
             if (vm.playlists.isEmpty() && m3u != null) {
@@ -47,6 +58,18 @@ object DemoHook {
                     vm.addM3uPlaylist("Free-TV", m3u, "") { c.resume(it) }
                 }
                 Log.i(TAG, "playlist added: ${error ?: "ok"}")
+            }
+            if (xtream != null) {
+                val existing = vm.playlists.firstOrNull { it.server.trimEnd('/') == xtream.trimEnd('/') }
+                if (existing != null) {
+                    vm.setActive(existing.id)
+                } else {
+                    val error = suspendCancellableCoroutine<String?> { c ->
+                        vm.addPlaylist("Demo provider", xtream, "demo", "demo") { c.resume(it) }
+                    }
+                    Log.i(TAG, "xtream added: ${error ?: "ok"}")
+                }
+                delay(500)
             }
             var waited = 0
             while (vm.allChannels.isEmpty() && waited < 90_000) { delay(250); waited += 250 }
@@ -88,6 +111,23 @@ object DemoHook {
             }
             if (open == "featured") vm.showFeaturedSettings = true
             if (group != null) vm.groupsWithChannels().firstOrNull { it.name == group }?.let { vm.guideCategory = it.id }
+
+            for (kind in vodKinds) {
+                vm.syncVod(kind)
+                var t = 0
+                delay(500)
+                while (vm.vodStatus[kind]?.syncing == true && t < 90_000) { delay(500); t += 500 }
+                Log.i(TAG, "vod $kind: ${vm.vodStatus[kind]?.summary?.count} titles, error ${vm.vodStatus[kind]?.error}")
+            }
+            if (detail != null) {
+                val kind = runCatching { VodKind.valueOf(detail.substringBefore(':').uppercase()) }.getOrNull()
+                if (kind != null) vm.searchVod(kind, detail.substringAfter(':')).firstOrNull()?.let { vm.vodDetail = it }
+            }
+            if (playName != null) {
+                val idx = if (playName == "first") 0 else vm.channels.indexOfFirst { it.name.contains(playName, ignoreCase = true) }
+                Log.i(TAG, "play: $playName -> $idx")
+                if (idx >= 0) vm.play(vm.channels, idx)
+            }
 
             if (vm.active?.isM3u == true) {
                 if (changedGroups) vm.reloadGuide()
