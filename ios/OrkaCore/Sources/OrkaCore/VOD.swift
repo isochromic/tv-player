@@ -43,7 +43,11 @@ public enum VodFormat {
     /// File types AVPlayer plays. Unknown (nil) counts as playable: we can't tell before trying.
     public static let appleTypes: Set<String> = ["mp4", "m4v", "mov", "m3u8", "mp3", "m4a"]
 
+    /// Set at launch when the app carries the FFmpeg engine: then every file plays.
+    nonisolated(unsafe) public static var ffmpegAvailable = false
+
     public static func playsOnApple(_ ext: String?) -> Bool {
+        if ffmpegAvailable { return true }
         guard let e = ext?.trimmingCharacters(in: .whitespaces).lowercased(), !e.isEmpty else { return true }
         return appleTypes.contains(e)
     }

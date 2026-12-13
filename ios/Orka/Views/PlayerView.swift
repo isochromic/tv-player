@@ -8,6 +8,20 @@ import AVKit
 import SwiftUI
 import OrkaCore
 
+/// The video of whatever is playing: AVPlayer's layer, or the FFmpeg engine's surface when
+/// the current stream plays there. Every player view (full screen, mini bar, Mac card) uses this.
+struct VideoSurface: View {
+    let player: PlayerModel
+
+    var body: some View {
+        if player.activeEngine == .ffmpeg {
+            FFmpegSurface(playback: player.ffmpeg)
+        } else {
+            PlayerSurface(player: player.avPlayer) { player.attach(layer: $0) }
+        }
+    }
+}
+
 #if canImport(UIKit)
 /// Plain video surface backed by an AVPlayerLayer (needed for picture in picture).
 final class PlayerLayerView: UIView {
@@ -86,7 +100,7 @@ struct PlayerView: View {
         let player = model.player
         ZStack {
             Color.black.ignoresSafeArea()
-            PlayerSurface(player: player.avPlayer) { player.attach(layer: $0) }
+            VideoSurface(player: player)
                 .ignoresSafeArea()
 
             Color.clear

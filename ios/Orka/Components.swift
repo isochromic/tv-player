@@ -327,7 +327,7 @@ struct MiniPlayerBar: View {
                 } label: {
                     HStack(spacing: 12) {
                         // The live picture keeps going in a small window, like on the TV.
-                        PlayerSurface(player: player.avPlayer) { player.attach(layer: $0) }
+                        VideoSurface(player: player)
                             .frame(width: 72, height: 40)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .allowsHitTesting(false)

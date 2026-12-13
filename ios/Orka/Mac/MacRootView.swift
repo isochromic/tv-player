@@ -93,7 +93,7 @@ struct MacNowPlayingCard: View {
                 Button {
                     model.showPlayer = true
                 } label: {
-                    PlayerSurface(player: player.avPlayer) { player.attach(layer: $0) }
+                    VideoSurface(player: player)
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(alignment: .bottomLeading) {

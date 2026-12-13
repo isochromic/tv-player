@@ -23,6 +23,7 @@ struct SettingsView: View {
                 librarySection
                 homeSection
                 sportsSection
+                playerSection
                 appearanceSection
                 historySection
                 aboutSection
@@ -263,6 +264,21 @@ struct SettingsView: View {
             #if os(iOS)
             Text("One Library tab puts Movies and Shows together and brings back the round Search button.")
             #endif
+        }
+    }
+
+    /// Which video engine plays streams. Automatic = AVPlayer first, FFmpeg engine when it can't.
+    private var playerSection: some View {
+        Section {
+            Picker("Video engine", selection: Binding(get: { model.engineMode }, set: { model.setEngineMode($0) })) {
+                ForEach(EngineMode.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+        } header: {
+            Text("Player")
+        } footer: {
+            Text(FFmpegPlayback.isAvailable
+                 ? "Automatic plays with Apple's player first (best battery, picture in picture, AirPlay) and switches to the FFmpeg engine when a stream won't play there, such as MKV movies or raw TS channels."
+                 : "This build has only Apple's player.")
         }
     }
 

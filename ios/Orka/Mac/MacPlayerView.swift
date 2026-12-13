@@ -20,7 +20,7 @@ struct MacPlayerView: View {
         let player = model.player
         ZStack {
             Color.black
-            PlayerSurface(player: player.avPlayer) { player.attach(layer: $0) }
+            VideoSurface(player: player)
                 .padding(.trailing, ui.showChannels ? 340 : 0)
                 .onTapGesture(count: 2) { toggleFullScreen() }
 

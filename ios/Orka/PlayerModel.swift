@@ -36,6 +36,16 @@ final class PlayerModel {
     @ObservationIgnored private var timeObserver: Any?
 
     @ObservationIgnored let avPlayer = AVPlayer()
+    /// The second engine (FFmpeg, through AetherEngine) for streams AVPlayer can't play.
+    @ObservationIgnored let ffmpeg = FFmpegPlayback()
+    /// Which engine is playing the current stream. Views show the matching video surface.
+    private(set) var activeEngine: PlaybackEngine = .apple
+    /// Settings > Player > Video engine.
+    @ObservationIgnored var engineMode: EngineMode = .automatic
+    /// The engines still worth trying for the current stream, best first.
+    @ObservationIgnored private var enginePlan: [PlaybackEngine] = [.apple]
+    /// The current stream has shown a picture on the engine in use (so a failure is a drop, not "can't play").
+    @ObservationIgnored private var hasPlayed = false
     @ObservationIgnored var urlProvider: (@MainActor (Channel) -> URL?)?
     @ObservationIgnored var headersProvider: (@MainActor (Channel) -> [String: String])?
     @ObservationIgnored var onTuned: (@MainActor (Channel) -> Void)?
@@ -87,6 +97,11 @@ final class PlayerModel {
                 Task { @MainActor in self?.rateChanged(reason: reason) }
             }
             .store(in: &cancellables)
+        ffmpeg.onPhase = { [weak self] phase in self?.ffmpegPhaseChanged(phase) }
+        ffmpeg.onTime = { [weak self] seconds, duration in
+            guard let self, self.activeEngine == .ffmpeg else { return }
+            self.tick(seconds, duration: duration)
+        }
     }
 
     // MARK: Control
@@ -134,6 +149,11 @@ final class PlayerModel {
             return
         }
         isPaused = paused
+        if activeEngine == .ffmpeg {
+            if paused { ffmpeg.pause() } else { ffmpeg.play() }
+            updateNowPlaying()
+            return
+        }
         if paused {
             stallTask?.cancel()
             avPlayer.pause()
@@ -158,7 +178,7 @@ final class PlayerModel {
     }
 
     private func rateChanged(reason: AVPlayer.RateDidChangeReason?) {
-        guard current != nil, !failed, !retryPending,
+        guard current != nil, !failed, !retryPending, activeEngine == .apple,
               let item = avPlayer.currentItem, item.status != .failed, item.error == nil else { return }
         let playing = avPlayer.rate != 0
         switch reason {
@@ -186,6 +206,9 @@ final class PlayerModel {
         endCancellable = nil
         avPlayer.pause()
         avPlayer.replaceCurrentItem(with: nil)
+        ffmpeg.stop()
+        activeEngine = .apple
+        enginePlan = [.apple]
         queue = []
         index = 0
         status = ""
@@ -303,6 +326,13 @@ final class PlayerModel {
     /// Jumps back or forward within the live stream's buffer. Forward past the end lands on "live".
     /// For a movie or episode the whole file can be sought.
     func seek(by seconds: Double) {
+        if activeEngine == .ffmpeg {
+            guard ffmpeg.canSeek else { return }
+            var target = max(0, ffmpeg.currentTime + seconds)
+            if isVod, vodDuration > 0 { target = min(target, vodDuration - 1) }
+            ffmpeg.seek(to: target)
+            return
+        }
         if isVod {
             let end = vodDuration > 0 ? vodDuration - 1 : .greatestFiniteMagnitude
             seek(to: min(max(0, avPlayer.currentTime().seconds + seconds), end))
@@ -320,6 +350,7 @@ final class PlayerModel {
 
     /// Picture size and bitrate of the current stream, for the info panel.
     func streamDetails() -> String? {
+        if activeEngine == .ffmpeg { return "FFmpeg engine (AetherEngine)" }
         guard let item = avPlayer.currentItem else { return nil }
         var parts: [String] = []
         let size = item.presentationSize
@@ -328,12 +359,13 @@ final class PlayerModel {
             let bps = event.indicatedBitrate > 0 ? event.indicatedBitrate : event.observedBitrate
             if bps > 0 { parts.append(String(format: "%.1f Mbps", bps / 1_000_000)) }
         }
-        parts.append("HLS")
+        parts.append("Apple player")
         return parts.joined(separator: "  ·  ")
     }
 
     fileprivate func pictureInPictureDidStart() {
         isPictureInPictureActive = true
+        if activeEngine == .ffmpeg { ffmpeg.setPictureInPictureActive(true) }
         onPictureInPictureStarted?()
     }
 
@@ -361,6 +393,7 @@ final class PlayerModel {
 
     fileprivate func pictureInPictureDidStop() {
         isPictureInPictureActive = false
+        ffmpeg.setPictureInPictureActive(false)
         finishRestore()
         // Hand PiP to the surface that is on screen now. (One that asked during PiP may be gone:
         // the mini player disappears when the full screen player comes back.)
@@ -382,6 +415,10 @@ final class PlayerModel {
     /// seconds, open it afresh straight away rather than wait for the 15 second stall check.
     private func resumeAfterPictureInPicture() {
         guard current != nil, !failed else { return }
+        if activeEngine == .ffmpeg {
+            if !isPaused { ffmpeg.play() }
+            return
+        }
         if !isPaused {
             jumpToLiveIfBehind()
             avPlayer.play()
@@ -438,8 +475,27 @@ final class PlayerModel {
         failed = false
         retries = 0
         isPaused = false
+        if let c = current, let url = urlProvider?(c) {
+            enginePlan = EnginePlanner.order(for: url, mode: engineMode, ffmpegAvailable: FFmpegPlayback.isAvailable)
+        } else {
+            enginePlan = [.apple]
+        }
+        activeEngine = enginePlan.first ?? .apple
         reload()
         updateNowPlaying()
+    }
+
+    /// Moves the current stream to the next engine in its plan. False when there is none left.
+    private func tryNextEngine() -> Bool {
+        guard let i = enginePlan.firstIndex(of: activeEngine), i + 1 < enginePlan.count else { return false }
+        enginePlan.removeFirst(i + 1)
+        activeEngine = enginePlan[0]
+        cancelRetry()
+        stallTask?.cancel()
+        retries = 0
+        status = activeEngine == .ffmpeg ? "Trying the FFmpeg engine…" : "Trying the Apple player…"
+        reload()
+        return true
     }
 
     private func reload() {
@@ -452,6 +508,24 @@ final class PlayerModel {
         let headers = headersProvider?(channel) ?? [:]
         // A movie that dropped picks up where it was.
         if channel.isVod, pendingSeek == nil, vodPosition > 5 { pendingSeek = vodPosition }
+        hasPlayed = false
+        if activeEngine == .ffmpeg {
+            itemCancellable = nil
+            endCancellable = nil
+            avPlayer.replaceCurrentItem(with: nil)
+            let start = pendingSeek
+            pendingSeek = nil
+            if ffmpeg.load(url: url, headers: headers, isLive: !channel.isVod, startPosition: start) {
+                if retries == 0 && status.isEmpty { status = "Loading…" }
+                return
+            }
+            // The engine couldn't start at all: stay on AVPlayer.
+            enginePlan = [.apple]
+            activeEngine = .apple
+            pendingSeek = start
+        } else {
+            ffmpeg.stop()
+        }
         let asset = headers.isEmpty
             ? AVURLAsset(url: url)
             : AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
@@ -484,9 +558,12 @@ final class PlayerModel {
     }
 
     private func itemStatusChanged(_ value: AVPlayerItem.Status, item: AVPlayerItem) {
-        guard item === avPlayer.currentItem else { return }
+        guard item === avPlayer.currentItem, activeEngine == .apple else { return }
         switch value {
-        case .failed: connectionDropped()
+        case .failed:
+            // AVPlayer can't play this kind of stream at all: no point retrying it there.
+            if !hasPlayed, EnginePlanner.isFormatError(Self.errorChain(item.error)), tryNextEngine() { return }
+            connectionDropped()
         case .readyToPlay:
             if !retryPending { status = "" }
             if let to = pendingSeek {
@@ -498,8 +575,10 @@ final class PlayerModel {
     }
 
     private func timeControlChanged(_ value: AVPlayer.TimeControlStatus) {
+        guard activeEngine == .apple else { return }
         switch value {
         case .playing:
+            hasPlayed = true
             stallTask?.cancel()
             status = ""
             retries = 0
@@ -522,18 +601,24 @@ final class PlayerModel {
         stallTask = Task { [weak self] in
             try? await Task.sleep(for: timeout)
             guard !Task.isCancelled, let self else { return }
-            if self.avPlayer.timeControlStatus == .waitingToPlayAtSpecifiedRate && !self.isPaused {
+            if self.activeEngine == .apple,
+               self.avPlayer.timeControlStatus == .waitingToPlayAtSpecifiedRate && !self.isPaused {
                 self.connectionDropped()
             }
         }
     }
 
     private func itemEnded() {
+        guard activeEngine == .apple else { return }
         guard isVod else { connectionDropped(); return }
         if let item = avPlayer.currentItem, item.status == .failed || item.error != nil {
             connectionDropped()
             return
         }
+        movieFinished()
+    }
+
+    private func movieFinished() {
         isPaused = true
         stallTask?.cancel()
         status = "Finished"
@@ -542,10 +627,12 @@ final class PlayerModel {
         updateNowPlaying()
     }
 
-    private func tick(_ seconds: Double) {
+    private func tick(_ seconds: Double, duration: Double? = nil) {
         guard isVod, seconds.isFinite, pendingSeek == nil else { return }
+        if duration == nil, activeEngine != .apple { return }
         vodPosition = seconds
-        if let d = avPlayer.currentItem?.duration.seconds, d.isFinite, d > 0 { vodDuration = d }
+        let d = duration ?? avPlayer.currentItem?.duration.seconds ?? 0
+        if d.isFinite, d > 0 { vodDuration = d }
         // Saved every 10 seconds of watching.
         if Int(seconds) % 10 == 0 { reportVodProgress() }
     }
@@ -559,6 +646,10 @@ final class PlayerModel {
     func seek(to seconds: Double) {
         guard isVod else { return }
         vodPosition = seconds
+        if activeEngine == .ffmpeg {
+            ffmpeg.seek(to: seconds)
+            return
+        }
         avPlayer.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
     }
 
@@ -578,10 +669,57 @@ final class PlayerModel {
                 self.reload()
             }
         } else {
+            // AVPlayer gave up: let the next engine have a go before telling the viewer.
+            if tryNextEngine() { return }
             failed = true
             status = "This channel isn't responding. Tap play to try again."
             updateNowPlaying()
         }
+    }
+
+    // MARK: FFmpeg engine
+
+    private func ffmpegPhaseChanged(_ phase: FFmpegPhase) {
+        guard activeEngine == .ffmpeg, current != nil, !failed else { return }
+        switch phase {
+        case .idle, .paused:
+            break
+        case .loading:
+            if !retryPending { status = retries > 0 ? "Reconnecting…" : "Loading…" }
+        case .rebuffering:
+            if !retryPending { status = "Loading…" }
+        case .reconnecting:
+            // The engine retries the connection itself.
+            status = "Reconnecting…"
+        case .playing:
+            hasPlayed = true
+            status = ""
+            retries = 0
+            // Picture in picture through the engine's own AVPlayerLayer, when it plays that way.
+            if let layer = ffmpeg.pictureInPictureLayer, pip?.playerLayer !== layer { attach(layer: layer) }
+        case .ended:
+            if isVod {
+                if vodDuration > 0 { vodPosition = vodDuration }
+                movieFinished()
+            } else {
+                connectionDropped()
+            }
+        case .failed:
+            // Never got going on this engine: try the next one (FFmpeg-first mode falls back to AVPlayer).
+            if !hasPlayed, tryNextEngine() { return }
+            connectionDropped()
+        }
+    }
+
+    /// The error and the errors under it, as (domain, code) pairs.
+    private static func errorChain(_ error: Error?) -> [(domain: String, code: Int)] {
+        var out: [(domain: String, code: Int)] = []
+        var next = error as NSError?
+        while let e = next, out.count < 6 {
+            out.append((domain: e.domain, code: e.code))
+            next = e.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return out
     }
 }
 

@@ -17,6 +17,11 @@ settings:
 packages:
   OrkaCore:
     path: OrkaCore
+  # Second video engine (FFmpeg demux, VideoToolbox decode) for streams AVPlayer can't play.
+  # LGPL-3.0 with an App Store exception; FFmpeg comes in as dynamic frameworks (LGPL). Needs Xcode 27.
+  AetherEngine:
+    url: https://github.com/superuser404notfound/AetherEngine
+    from: "7.82.0"
 targets:
   Orka:
     type: application
@@ -25,6 +30,7 @@ targets:
       - path: Orka
     dependencies:
       - package: OrkaCore
+      - package: AetherEngine
     info:
       path: Orka/Info.plist
       properties:
@@ -86,6 +92,7 @@ targets:
           - Info.plist   # the iPhone app's (generated) Info.plist
     dependencies:
       - package: OrkaCore
+      - package: AetherEngine
     info:
       path: Mac/Info.plist
       properties:

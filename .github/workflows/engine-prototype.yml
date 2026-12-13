@@ -1,0 +1,89 @@
+name: Video engine prototype
+
+# Builds the AetherEngine fallback prototype (branch only, nothing is published).
+# AetherEngine needs Xcode 27, which GitHub has on its `xcode-27` image.
+on:
+  push:
+    branches: ['claude/project-thread-g4xylh']
+    paths:
+      - 'ios/**'
+      - '.github/workflows/engine-prototype.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          xcodebuild -version
+          xcrun --show-sdk-version
+
+      - name: Test OrkaCore (logic)
+        working-directory: ios/OrkaCore
+        run: swift test 2>&1 | tail -n 60
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build the app for the iPhone simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project Orka.xcodeproj -scheme Orka -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | tail -n 25
+
+      - name: Build the Mac app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project Orka.xcodeproj -scheme KromaMac -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO | tee -a build.log | tail -n 25
+
+      - name: Show compile errors
+        if: failure()
+        working-directory: ios
+        run: grep -E 'error:' build.log | sort -u | head -n 60 || true
+
+      - name: App size with the engine (iPhone release build)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project Orka.xcodeproj -scheme Orka -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath dd-with \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO | tail -n 5
+          APP=$(find dd-with -name 'Orka.app' -o -name 'Kroma.app' | grep iphoneos | head -1)
+          echo "App: $APP"
+          du -sh "$APP" | tee -a "$GITHUB_STEP_SUMMARY"
+          du -sh "$APP"/Frameworks/* 2>/dev/null | sort -h | tee -a "$GITHUB_STEP_SUMMARY" || true
+          (cd "$(dirname "$APP")" && zip -qr /tmp/with.zip "$(basename "$APP")")
+          echo "Zipped (about the download size): $(du -h /tmp/with.zip | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: App size without the engine (for comparison)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          sed -i '' '/AetherEngine/d;/superuser404notfound/d;/from: "7.82.0"/d' project.yml
+          grep -n 'Aether' project.yml || echo "engine removed"
+          xcodegen generate
+          xcodebuild build -project Orka.xcodeproj -scheme Orka -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath dd-without \
+            CODE_SIGNING_ALLOWED=NO | tail -n 5
+          APP=$(find dd-without -name 'Orka.app' -o -name 'Kroma.app' | grep iphoneos | head -1)
+          echo "Without engine:" | tee -a "$GITHUB_STEP_SUMMARY"
+          du -sh "$APP" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$(dirname "$APP")" && zip -qr /tmp/without.zip "$(basename "$APP")")
+          echo "Zipped: $(du -h /tmp/without.zip | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"

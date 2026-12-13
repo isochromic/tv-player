@@ -172,6 +172,8 @@ final class AppModel {
     private(set) var teams: [League: [Team]] = [:]
     private(set) var teamsError: String?
     private(set) var showScores = true
+    /// Settings > Player > Video engine (UserDefaults `engine_mode`; per device, not synced).
+    private(set) var engineMode: EngineMode = .automatic
 
     // MARK: Appearance
     private(set) var accentName = Brand.presets[0].name
@@ -196,6 +198,8 @@ final class AppModel {
         recents = store.load("recents", as: [Channel].self) ?? []
         favoriteTeams = Set(store.load("favorite_teams", as: [String].self) ?? [])
         showScores = store.showScores
+        engineMode = UserDefaults.standard.string(forKey: "engine_mode").flatMap(EngineMode.init(rawValue:)) ?? .automatic
+        applyEngineMode()
         if let name = store.accentName, Brand.presets.contains(where: { $0.name == name }) { accentName = name }
         guideGroup = favorites.isEmpty ? Self.allGroup : Self.favoritesGroup
         featured = store.load("featured_settings", as: FeaturedSettings.self) ?? FeaturedSettings()
@@ -1051,6 +1055,18 @@ final class AppModel {
     func setShowScores(_ value: Bool) {
         showScores = value
         store.showScores = value
+    }
+
+    func setEngineMode(_ mode: EngineMode) {
+        engineMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: "engine_mode")
+        applyEngineMode()
+    }
+
+    private func applyEngineMode() {
+        player.engineMode = engineMode
+        // With the FFmpeg engine, MKV/AVI movies play here too instead of being marked "Plays on your TV".
+        VodFormat.ffmpegAvailable = FFmpegPlayback.isAvailable && engineMode != .appleOnly
     }
 
     // MARK: Appearance
