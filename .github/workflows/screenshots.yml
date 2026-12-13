@@ -62,14 +62,14 @@ jobs:
 
   ios:
     if: ${{ inputs.which != 'android' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use the newest Xcode 26
+      - name: Use the newest Xcode 27 (AetherEngine needs it)
         run: |
-          NEW=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          NEW=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$NEW" ]; then sudo xcode-select -s "$NEW"; fi
           xcodebuild -version
 
@@ -83,7 +83,7 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild build -project Orka.xcodeproj -scheme Orka -configuration Debug \
+          xcodebuild build -project Orka.xcodeproj -scheme Orka -configuration Debug -skipPackagePluginValidation -skipMacroValidation \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             | tail -n 15
 

@@ -36,7 +36,7 @@ jobs:
             # kept in the archive; the upload step re-signs it for the App Store.
             archive_signing: CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER=
     name: Upload ${{ matrix.app }}
-    runs-on: macos-26
+    runs-on: xcode-27
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -54,9 +54,9 @@ jobs:
             exit 1
           fi
 
-      - name: Use the newest Xcode 26
+      - name: Use the newest Xcode 27 (AetherEngine needs it)
         run: |
-          NEW=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          NEW=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$NEW" ]; then sudo xcode-select -s "$NEW"; fi
           xcodebuild -version
 
@@ -98,6 +98,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild archive \
+            -skipPackagePluginValidation -skipMacroValidation \
             -project Orka.xcodeproj \
             -scheme ${{ matrix.scheme }} \
             -configuration Release \

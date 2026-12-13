@@ -142,13 +142,26 @@ Apple's limit stopped uploads (Dec 2026). Uploads run one at a time (`max-parall
 `ITSAppUsesNonExemptEncryption: false` avoids the export-compliance question on each build.
 First successful upload: build 5 (Dec 2026). The API key must be a **Team key with the Admin role**
 (App Manager fails with "Cloud signing permission error"); the workflow checks `ASC_KEY_P8` is real .p8
-text (or base64 of it). Apple warns that from **April 2027** uploads need the iOS 27 SDK (Xcode 27): when
-GitHub's macos runner has a release Xcode 27, change the "Use the newest Xcode 26" steps (ios.yml,
-testflight.yml, screenshots.yml) to pick it (avoid beta Xcodes: they can't upload).
+text (or base64 of it). iPhone/Mac CI (ios.yml, testflight.yml, screenshots.yml) runs on GitHub's `xcode-27` runner
+(newest release Xcode 27; AetherEngine needs it, and Apple needs the iOS 27 SDK from April 2027). Avoid beta Xcodes: they can't upload.
 If the name ever goes to the public App Store: "Xtream" in the title is a review risk (Xtream Codes
 was shut down for piracy) — move it to keywords.
 
 **Not done yet / next:** Inter font (iOS uses the system font), Movies/Series, program search, widgets.
+
+## Video engines on iPhone/Mac (Dec 2026, Alex picked AetherEngine)
+
+AVPlayer first; **AetherEngine** (SPM, `exactVersion` in project.yml, FFmpeg as dynamic frameworks) as the fallback.
+Rules in `OrkaCore/PlaybackEngine.swift` (`EnginePlanner`, unit-tested): HLS/MP4/no extension → AVPlayer then engine;
+MKV/AVI/raw .ts → engine only; an AVPlayer format/codec error before the first picture switches at once; 6 failed
+reconnects on AVPlayer → one more try on the engine. App side: `Orka/FFmpegPlayback.swift` (lazy engine, never at
+launch; stub when the package is missing), `PlayerModel.activeEngine`/`tryNextEngine`, `VideoSurface` (every player
+view uses it). Settings > Player > Video engine (`engine_mode`: automatic / ffmpegFirst / appleOnly, per device). With
+the engine, `VodFormat.ffmpegAvailable` makes MKV/AVI titles playable. PiP works when the engine plays through its
+AVPlayer layer (not on its software path yet). License duties: texts in `Orka/Licenses/*.txt`, shown in Settings >
+About > Open-source licenses (`LicensesView.aetherVersion` must match the pinned version); keep FFmpeg dynamic; never
+enable the engine's patent-sensitive traits (TrueHD/DTS:X heights, Dolby Vision FEL). Comparison: Claude Doc
+"Kroma: video engine comparison". Android TV doesn't need it (ExoPlayer plays MKV/TS).
 
 ## Mac app (`ios/`, target `KromaMac`)
 

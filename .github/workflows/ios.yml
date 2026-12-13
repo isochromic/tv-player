@@ -12,14 +12,14 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use the newest Xcode 26
+      - name: Use the newest Xcode 27 (AetherEngine needs it)
         run: |
           ls -d /Applications/Xcode*.app || true
-          NEW=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          NEW=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$NEW" ]; then sudo xcode-select -s "$NEW"; fi
           xcodebuild -version
           xcrun --show-sdk-version
@@ -40,6 +40,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
+            -skipPackagePluginValidation -skipMacroValidation \
             -project Orka.xcodeproj \
             -scheme Orka \
             -configuration Debug \
@@ -52,6 +53,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
+            -skipPackagePluginValidation -skipMacroValidation \
             -project Orka.xcodeproj \
             -scheme KromaMac \
             -configuration Debug \
