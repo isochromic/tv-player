@@ -352,7 +352,7 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   Drawn in `design/logo/mark.py`; `build_assets.py` renders PNGs into `./out`: `kroma_mark.png` (round
   badge → Android `drawable-nodpi` and iOS `kroma_mark.imageset`), adaptive icon layers
   `ic_kroma_background.png` + `ic_kroma_foreground.png` → `drawable-nodpi/ic_kroma_e_background|foreground.png` (`@mipmap/ic_kroma_e`; the badge circle exactly
-  fills the 288px launcher crop), `banner_kroma_xhdpi|xxhdpi.png` → `drawable-xhdpi|xxhdpi/banner_kroma_e.png`,
+  fills the 288px launcher crop), `banner_kroma_xhdpi|xxhdpi.png` → `mipmap-xhdpi|xxhdpi/banner_kroma_e.png` (`@mipmap/banner_kroma_e`),
   and `ios_icon.png` → `AppIcon.appiconset/icon.png` (full bleed, iOS rounds it). Resource names change
   with each logo so TV launchers that cache icons pick up the new ones. The accent pref key is versioned (`accent_color_v2`).
 - Fonts: Inter for all text (static TTFs in `res/font`, applied via `LocalTextStyle` in `Theme.kt`);
@@ -371,7 +371,8 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   Fire TV (the owner's TCL Fire TV) ignores `android:banner` for sideloaded apps and draws the square
   app icon centred in its tile with grey bars (a wide icon was tried in 0.1.11 and didn't show). So the
   app's and the alias's `android:icon` is `@drawable/ic_kroma_e_tile` (512px square: logo above "Kroma",
-  `fire_tile.png` from `build_assets.py`). Fire TV caches the tile until the app is reinstalled.
+  `fire_tile.png` from `build_assets.py`). The banner is a mipmap like Wholphin's (a sideloaded app that
+  does get a wide Fire TV tile on the owner's TV). Fire TV caches the tile until the app is reinstalled.
 - Playlists can be edited (Settings → Edit; same screen as Add, prefilled; type is fixed). Saving
   re-checks the login or re-downloads the M3U, keeps the playlist id (favorites/hidden groups stay),
   and reloads it if it's the one in use. Same on iPhone (Settings → swipe or ⓘ → Edit).

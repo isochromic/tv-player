@@ -10,7 +10,7 @@
 
     <application
         android:allowBackup="true"
-        android:banner="@drawable/banner_kroma_e"
+        android:banner="@mipmap/banner_kroma_e"
         android:icon="@drawable/ic_kroma_e_tile"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -32,12 +32,13 @@
             Fire TV (owner's TCL TV) ignores android:banner for sideloaded apps and draws the square
             app icon in the middle of its tile, so the app and this entry use a square icon with the
             logo above the name (ic_kroma_e_tile). Android TV / Google TV use the banner.
+            The banner lives in mipmap-xhdpi/xxhdpi like Wholphin's, which does get a wide Fire TV tile.
         -->
         <activity-alias
             android:name=".OrkaLauncher"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:banner="@drawable/banner_kroma_e"
+            android:banner="@mipmap/banner_kroma_e"
             android:icon="@drawable/ic_kroma_e_tile"
             android:label="@string/app_name">
             <intent-filter>
