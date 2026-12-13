@@ -368,9 +368,10 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   the menu has focus); Back from the menu stops a mini player if one is running, then leaves Kroma.
 - The home-screen entry is the `<activity-alias android:name=".OrkaLauncher">` (MainActivity is not
   exported). It was added so Google TV on the onn reloads the Kroma icon; don't rename it.
-  Its `android:icon` is the wide banner (`@drawable/banner_kroma_e`) so Fire TV, which ignores
-  `android:banner` for sideloaded apps, shows logo + name on its home tile (owner's pick, Dec 2026).
-  Fire TV caches the tile until the app is uninstalled and reinstalled.
+  Fire TV (the owner's TCL Fire TV) ignores `android:banner` for sideloaded apps and draws the square
+  app icon centred in its tile with grey bars (a wide icon was tried in 0.1.11 and didn't show). So the
+  app's and the alias's `android:icon` is `@drawable/ic_kroma_e_tile` (512px square: logo above "Kroma",
+  `fire_tile.png` from `build_assets.py`). Fire TV caches the tile until the app is reinstalled.
 - Playlists can be edited (Settings → Edit; same screen as Add, prefilled; type is fixed). Saving
   re-checks the login or re-downloads the M3U, keeps the playlist id (favorites/hidden groups stay),
   and reloads it if it's the one in use. Same on iPhone (Settings → swipe or ⓘ → Edit).

@@ -37,6 +37,13 @@ render("banner_kroma_xhdpi", banner(640, 360), 640, 360, BG)
 render("banner_kroma_xxhdpi", banner(960, 540), 960, 540, BG)
 # 4) iOS app icon: 1024x1024, opaque, full bleed (iOS rounds the corners itself)
 render("ios_icon", svg(1024, 1024, mark.square_svg("i")), 1024, 1024, BG)
+# 4b) Fire TV launcher tile: Fire TV ignores android:banner for sideloaded apps and draws the square
+#     app icon in the middle of its tile, so this square icon carries the logo above the name.
+render("fire_tile", f'''<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs><radialGradient id="firebg" cx="0.5" cy="0.38" r="0.7"><stop offset="0" stop-color="#0E3B3A"/><stop offset="1" stop-color="{BG}"/></radialGradient></defs>
+<rect width="512" height="512" fill="url(#firebg)"/>
+<g transform="translate(256 205) scale(0.56) translate(-256 -256)">{mark.mark_svg("f")}</g>
+<text x="256" y="420" text-anchor="middle" font-family="Krona" font-size="66" fill="#F2F2F5">Kroma</text></svg>''', 512, 512, BG)
 # 5) Preview: badge, square tile, round launcher crop, small sizes, lockup
 render("preview", f'''<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300"><rect width="900" height="300" fill="{BG}"/>
 <g transform="translate(40 40)">{svg(220, 220, mark.mark_svg("p1"))}</g>
