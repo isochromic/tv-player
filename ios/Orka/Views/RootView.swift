@@ -18,7 +18,8 @@ struct RootView: View {
                 #else
                 TabView(selection: $model.tab) {
                     Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
-                    Tab("Guide", systemImage: "list.bullet.rectangle", value: AppTab.guide) { GuideView() }
+                    // "Live TV" on iPhone: it shows channel lists, not a time grid (the Mac and TV keep "Guide").
+                    Tab("Live TV", systemImage: "list.bullet.rectangle", value: AppTab.guide) { GuideView() }
                     Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
                     // The iPhone tab bar holds five items and a search tab counts as one. Default: Movies and
                     // Shows tabs, with Search as a magnifying glass at the top of each tab (`searchButton()`).

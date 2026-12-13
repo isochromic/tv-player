@@ -9,9 +9,9 @@ enum AppTab: Hashable {
 
 /// iPhone tab bar (Settings > Home > Tabs). iOS fits five items, and a search tab counts as one.
 enum TabLayout: String, CaseIterable {
-    /// Home, Guide, Sports, Movies, Shows; Search opens from a button at the top of each tab (default).
+    /// Home, Live TV, Sports, Movies, Shows; Search opens from a button at the top of each tab (default).
     case separate
-    /// Home, Guide, Sports, Library (Movies | Shows switch) and the round Search button.
+    /// Home, Live TV, Sports, Library (Movies | Shows switch) and the round Search button.
     case library
 
     static let key = "tab_layout"

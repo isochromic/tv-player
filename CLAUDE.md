@@ -96,7 +96,7 @@ Movies and Series must NEVER sync at launch: they are separate `ContentKind` syn
 below), started from Settings > Library or the Movies/Shows screens, on both Android and iOS.
 
 **iOS UX decisions:** opens to Home (live/upcoming games summary, recently watched, favorites);
-tabs Home (plain "Home" large title — no logo in the UI, per Apple's guidance), Guide (no time grid
+tabs Home (plain "Home" large title — no logo in the UI, per Apple's guidance), Live TV (tab named "Guide" until Dec 2026; code still says guide; Mac and TV keep "Guide" since they have the time grid; no time grid
 on phone: group tiles at the top select a group, same as the Groups sheet; "All channels" is one list
 with a pinned glass header per shown group), Sports, Favorites, Search; Settings is a sheet from Home.
 Touch and hold = favorite. Player: bottom row is CH− · back 15s · play/pause · ahead 15s · CH+ (seek
@@ -189,7 +189,7 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
 - Progress: non-blocking strip right next to the Movies/Shows title; selecting it opens a panel (steps,
   Cancel, "Keep browsing"). Progress updates at most twice a second.
 - Screens (Dec 2026): the iPhone tab bar fits only 5 items and a `role: .search` tab counts as one (option A
-  as first drawn put Shows under More). Default (Alex's pick, "option 1"): tabs Home, Guide, Sports, Movies, Shows;
+  as first drawn put Shows under More). Default (Alex's pick, "option 1"): tabs Home, Live TV, Sports, Movies, Shows;
   Search is a top-right magnifying glass on each tab (`searchButton()` → `SearchRoute` → `SearchResults`).
   Settings > Home > Tabs (`TabLayout`, UserDefaults `tab_layout`) can switch to one Library tab (Movies | Shows
   segmented picker) plus the round Search tab. Favorites moved to Home ("See all" pushes `FavoritesRoute`). Mac: Movies
