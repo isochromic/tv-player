@@ -84,7 +84,7 @@ struct SettingsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.name)
-                                Text(p.isM3U ? "M3U · \(p.server)" : p.server)
+                                Text(p.isM3U ? "M3U · \(p.server)" : p.isJellyfin ? "Jellyfin · \(p.username) · \(p.server)" : p.server)
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
@@ -195,12 +195,14 @@ struct SettingsView: View {
                 Button("Update guide now") { model.loadGuide(force: true) }
                     .disabled(model.guideState == .syncing)
             }
-            if model.active?.isM3U == false {
+            if model.active?.isJellyfin == true {
+                LabeledContent("Movies and Shows") { Text("From your Jellyfin server").foregroundStyle(.secondary) }
+            } else if model.active?.isM3U == false {
                 ForEach(VodModel.kinds, id: \.self) { kind in
                     vodRow(kind)
                 }
             } else {
-                LabeledContent("Movies and Shows") { Text("Xtream logins only").foregroundStyle(.secondary) }
+                LabeledContent("Movies and Shows") { Text("Xtream and Jellyfin only").foregroundStyle(.secondary) }
             }
         } header: {
             Text("Library")
@@ -492,7 +494,7 @@ struct AddPlaylistForm: View {
         self.editing = editing
         self.onDone = onDone
         let p = editing
-        _kind = State(initialValue: p?.isM3U == true ? .m3u : .xtream)
+        _kind = State(initialValue: p?.isM3U == true ? .m3u : (p?.isJellyfin == true ? .jellyfin : .xtream))
         _name = State(initialValue: p?.name ?? "")
         _server = State(initialValue: (p?.isM3U == false ? p?.server : nil) ?? "")
         _username = State(initialValue: p?.username ?? "")
@@ -501,7 +503,7 @@ struct AddPlaylistForm: View {
         _guideLink = State(initialValue: p?.epgURL ?? "")
     }
 
-    private enum Kind: String, CaseIterable { case xtream = "Xtream login", m3u = "M3U link" }
+    private enum Kind: String, CaseIterable { case xtream = "Xtream", m3u = "M3U link", jellyfin = "Jellyfin" }
 
     /// Free, legal playlists for trying Kroma out.
     private static let freeSources: [(name: String, link: String)] = [
@@ -531,7 +533,17 @@ struct AddPlaylistForm: View {
             }
 
             field(editing == nil ? "Name (optional)" : "Name", text: $name)
-            if kind == .xtream {
+            if kind == .jellyfin {
+                field("Server address", text: $server, placeholder: "192.168.1.20:8096 or https://jellyfin.example.com", keyboard: .url)
+                field("Username", text: $username)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Password").font(.footnote).foregroundStyle(.secondary)
+                    SecureField(editing == nil ? "Password" : "Only to sign in again", text: $password)
+                        .plainTextEntry()
+                        .padding(14)
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            } else if kind == .xtream {
                 field("Server URL", text: $server, placeholder: "http://example.com:8080", keyboard: .url)
                 field("Username", text: $username)
                 VStack(alignment: .leading, spacing: 6) {
@@ -565,7 +577,8 @@ struct AddPlaylistForm: View {
             Button {
                 submit()
             } label: {
-                Text(busy ? (kind == .m3u ? "Loading playlist…" : "Connecting…") : (editing == nil ? "Save and connect" : "Save changes"))
+                Text(busy ? (kind == .m3u ? "Loading playlist…" : kind == .jellyfin ? "Signing in…" : "Connecting…")
+                     : (editing == nil ? (kind == .jellyfin ? "Sign in" : "Save and connect") : "Save changes"))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
@@ -573,6 +586,12 @@ struct AddPlaylistForm: View {
             .disabled(busy)
             if let error {
                 Text(error).font(.subheadline).foregroundStyle(.red).multilineTextAlignment(.center)
+            }
+            if kind == .jellyfin {
+                Text("Your Jellyfin server shows up as its own source: switch to it in Settings > Playlists and Movies and Shows fill from it. Kroma keeps a sign-in token, not your password.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             if kind == .m3u {
                 Text("M3U links come from legal sources like Free-TV, iptv-org, an HDHomeRun or a Plex/Jellyfin server. iPhones play HLS (.m3u8) streams; other kinds may not play here.")
@@ -604,6 +623,8 @@ struct AddPlaylistForm: View {
                                                     password: password, link: link, guideLink: guideLink)
             } else if kind == .m3u {
                 result = await model.addM3UPlaylist(name: name, link: link, guideLink: guideLink)
+            } else if kind == .jellyfin {
+                result = await model.addJellyfinServer(name: name, server: server, username: username, password: password)
             } else {
                 result = await model.addPlaylist(name: name, server: server, username: username, password: password)
             }

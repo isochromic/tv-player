@@ -25,11 +25,19 @@ public struct Playlist: Codable, Hashable, Identifiable, Sendable {
     public var m3uURL: String?
     /// Optional guide (XMLTV) link for M3U playlists.
     public var epgURL: String?
+    /// Set for a Jellyfin server (`server` = its address, `username` = the account). No password is kept:
+    /// the server's access token stands in for it.
+    public var jellyfin: JellyfinLogin?
 
     public var isM3U: Bool { m3uURL != nil }
+    public var isJellyfin: Bool { jellyfin != nil }
+    /// Xtream login (live channels from player_api.php, Movies and Shows from its catalog).
+    public var isXtream: Bool { !isM3U && !isJellyfin }
+    /// Has live channels Kroma can list (Jellyfin's live TV isn't supported yet).
+    public var hasLiveTV: Bool { !isJellyfin }
 
     public init(id: String, name: String, server: String, username: String, password: String,
-                m3uURL: String? = nil, epgURL: String? = nil) {
+                m3uURL: String? = nil, epgURL: String? = nil, jellyfin: JellyfinLogin? = nil) {
         self.id = id
         self.name = name
         self.server = server
@@ -37,6 +45,7 @@ public struct Playlist: Codable, Hashable, Identifiable, Sendable {
         self.password = password
         self.m3uURL = m3uURL
         self.epgURL = epgURL
+        self.jellyfin = jellyfin
     }
 }
 

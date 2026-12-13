@@ -50,7 +50,7 @@ struct SendToTVView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if model.playlists.isEmpty {
+                if model.tvPlaylists.isEmpty {
                     ContentUnavailableView("No playlists yet", systemImage: "tv",
                                            description: Text("Add a playlist first, then send it to your TV."))
                 } else if target == nil && !typing && Self.canScan && cameraAllowed != false {
@@ -69,7 +69,7 @@ struct SendToTVView: View {
             }
         }
         .onAppear {
-            if selected.isEmpty { selected = Set(model.playlists.map(\.id)) }
+            if selected.isEmpty { selected = Set(model.tvPlaylists.map(\.id)) }
         }
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 520)
@@ -161,7 +161,7 @@ struct SendToTVView: View {
             }
 
             Section {
-                ForEach(model.playlists) { p in
+                ForEach(model.tvPlaylists) { p in
                     Button {
                         if selected.contains(p.id) { selected.remove(p.id) } else { selected.insert(p.id) }
                     } label: {
@@ -266,7 +266,7 @@ struct SendToTVView: View {
             state = .failed("Check the address and code against the TV screen.")
             return
         }
-        let chosen = model.playlists.filter { selected.contains($0.id) }
+        let chosen = model.tvPlaylists.filter { selected.contains($0.id) }
         state = .sending
         Task {
             do {

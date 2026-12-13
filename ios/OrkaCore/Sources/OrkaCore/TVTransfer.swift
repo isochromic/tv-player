@@ -171,7 +171,7 @@ public enum TVTransfer {
     // MARK: Sending
 
     public static func payload(_ playlists: [Playlist], from device: String, extras: Extras = Extras()) -> Payload {
-        Payload(v: 2, from: device, playlists: playlists.map { p in
+        Payload(v: 2, from: device, playlists: playlists.filter { !$0.isJellyfin }.map { p in
             var item: Item
             if let link = p.m3uURL {
                 item = Item(name: p.name, kind: "m3u", server: link, username: "", password: "", epgUrl: p.epgURL)

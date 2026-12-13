@@ -65,7 +65,7 @@ struct VodBrowseView: View {
     private var unavailable: some View {
         VStack(spacing: 10) {
             Image(systemName: kind == .series ? "tv" : "film").font(.largeTitle).foregroundStyle(.secondary)
-            Text("\(VodModel.title(kind)) need an Xtream login").font(.headline)
+            Text("\(VodModel.title(kind)) need an Xtream login or a Jellyfin server").font(.headline)
             Text("Free M3U playlists like Free-TV only have live channels.")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
@@ -186,6 +186,10 @@ struct VodBrowseView: View {
                 }
                 .scrollIndicators(.hidden)
             }
+        }
+        // Jellyfin servers: the server's own Favorites.
+        if let favs = vod.serverFavorites[kind], !favs.isEmpty {
+            VodShelf(title: "Favorites", items: favs, seeAll: nil)
         }
         if let recent = vod.recent[kind].map({ model.visibleVodItems($0) }), !recent.isEmpty {
             VodShelf(title: "Recently added", items: recent, seeAll: nil)

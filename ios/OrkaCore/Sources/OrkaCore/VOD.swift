@@ -49,6 +49,8 @@ public enum VodFormat {
     public static func playsOnApple(_ ext: String?) -> Bool {
         if ffmpegAvailable { return true }
         guard let e = ext?.trimmingCharacters(in: .whitespaces).lowercased(), !e.isEmpty else { return true }
+        // Jellyfin converts anything AVPlayer can't open (see JellyfinClient.streamMode).
+        if e.hasPrefix(JellyfinClient.containerTag) { return true }
         return appleTypes.contains(e)
     }
 }

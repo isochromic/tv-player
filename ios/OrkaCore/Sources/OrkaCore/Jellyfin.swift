@@ -1,0 +1,630 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+// Jellyfin servers. A server is added like a playlist (Playlist.jellyfin is set) and fills Movies and
+// Shows from the server itself: there is no catalog download and no combined view across sources.
+
+/// What Kroma keeps after signing in. No password: the access token stands in for it.
+public struct JellyfinLogin: Codable, Hashable, Sendable {
+    public var userId: String
+    public var token: String
+    public var serverName: String?
+    public var serverId: String?
+
+    public init(userId: String, token: String, serverName: String? = nil, serverId: String? = nil) {
+        self.userId = userId
+        self.token = token
+        self.serverName = serverName
+        self.serverId = serverId
+    }
+}
+
+/// How this app introduces itself to the server (shown in Jellyfin's Dashboard > Devices).
+public struct JellyfinDevice: Sendable {
+    public var client: String
+    public var name: String
+    /// Stable per device; the server ties sessions to it.
+    public var id: String
+    public var version: String
+
+    public init(client: String = "Kroma", name: String, id: String, version: String) {
+        self.client = client
+        self.name = name
+        self.id = id
+        self.version = version
+    }
+}
+
+public enum JellyfinError: LocalizedError, Equatable {
+    case notJellyfin
+    case wrongLogin
+    case signedOut
+    case notFound
+
+    public var errorDescription: String? {
+        switch self {
+        case .notJellyfin: return "That address didn't answer like a Jellyfin server."
+        case .wrongLogin: return "The username or password is wrong."
+        case .signedOut: return "The server signed Kroma out. Edit the server in Settings and sign in again."
+        case .notFound: return "The server doesn't have that anymore."
+        }
+    }
+}
+
+/// Watch state the server keeps per title for the signed-in user.
+public struct JellyfinUserData: Hashable, Sendable {
+    public var position: Double
+    public var played: Bool
+    public var favorite: Bool
+    public var lastPlayed: Date?
+}
+
+/// One entry from the server, mapped onto Kroma's VOD types.
+public struct JellyfinEntry: Sendable {
+    /// The movie or the show (for an episode: its show).
+    public var item: VodItem
+    /// Set when the entry is an episode.
+    public var episode: Episode?
+    public var userData: JellyfinUserData?
+    /// Seconds.
+    public var duration: Double?
+}
+
+/// A server's name and version, from /System/Info/Public (no sign-in needed).
+public struct JellyfinServerInfo: Sendable {
+    public var address: String
+    public var name: String
+    public var id: String?
+    public var version: String?
+}
+
+public struct JellyfinClient: Sendable {
+    public let session: URLSession
+    public let device: JellyfinDevice
+
+    public init(session: URLSession = XtreamClient.makeSession(), device: JellyfinDevice) {
+        self.session = session
+        self.device = device
+    }
+
+    /// Jellyfin's run time unit: 10,000,000 ticks a second.
+    public static let ticksPerSecond = 10_000_000.0
+
+    // MARK: Addresses
+
+    /// Addresses to try for what the user typed, best first. "192.168.0.5" → http on 8096 and plain;
+    /// "media.example.com" → https first. Strips "/web/..." pasted from the browser.
+    public static func candidateAddresses(_ raw: String) -> [String] {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = s.range(of: "#") { s = String(s[..<r.lowerBound]) }
+        if let r = s.range(of: "/web/", options: .caseInsensitive) { s = String(s[..<r.lowerBound]) }
+        if s.lowercased().hasSuffix("/web") { s.removeLast(4) }
+        while s.hasSuffix("/") { s.removeLast() }
+        guard !s.isEmpty else { return [] }
+        let lower = s.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") { return [s] }
+        let host = s.split(separator: "/").first.map(String.init) ?? s
+        let hasPort = host.contains(":")
+        let local = isLocalHost(host.split(separator: ":").first.map(String.init) ?? host)
+        var out: [String] = []
+        if local {
+            if !hasPort { out.append("http://\(s):8096") }
+            out.append("http://\(s)")
+            out.append("https://\(s)")
+        } else {
+            out.append("https://\(s)")
+            out.append("http://\(s)")
+            if !hasPort { out.append("http://\(s):8096") }
+        }
+        return out
+    }
+
+    static func isLocalHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        if h == "localhost" || h.hasSuffix(".local") || h.hasSuffix(".lan") || h.hasSuffix(".home") { return true }
+        let parts = h.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4 else { return !h.contains(".") }
+        return parts[0] == 10 || parts[0] == 127 || (parts[0] == 192 && parts[1] == 168)
+            || (parts[0] == 172 && (16...31).contains(parts[1])) || (parts[0] == 100 && (64...127).contains(parts[1]))
+    }
+
+    public func authorization(token: String?) -> String {
+        func clean(_ s: String) -> String { s.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: ",", with: " ") }
+        var h = "MediaBrowser Client=\"\(clean(device.client))\", Device=\"\(clean(device.name))\", DeviceId=\"\(clean(device.id))\", Version=\"\(clean(device.version))\""
+        if let token { h += ", Token=\"\(clean(token))\"" }
+        return h
+    }
+
+    // MARK: Requests
+
+    private func url(_ server: String, _ path: String, _ query: [String: String] = [:]) throws -> URL {
+        guard var comps = URLComponents(string: server + path) else { throw OrkaError.badAddress }
+        if !query.isEmpty {
+            comps.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        guard let url = comps.url else { throw OrkaError.badAddress }
+        return url
+    }
+
+    private func send(_ server: String, _ path: String, query: [String: String] = [:], method: String = "GET",
+                      body: Data? = nil, token: String?, timeout: TimeInterval = 30) async throws -> Data {
+        var req = URLRequest(url: try url(server, path, query), timeoutInterval: timeout)
+        req.httpMethod = method
+        let auth = authorization(token: token)
+        req.setValue(auth, forHTTPHeaderField: "Authorization")
+        // Servers older than 10.8 only read this one.
+        req.setValue(auth, forHTTPHeaderField: "X-Emby-Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            req.httpBody = body
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, resp) = try await session.data(for: req)
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            switch http.statusCode {
+            case 401: throw token == nil ? JellyfinError.wrongLogin : JellyfinError.signedOut
+            case 404: throw JellyfinError.notFound
+            default: throw OrkaError.http(http.statusCode)
+            }
+        }
+        return data
+    }
+
+    /// Signed-in request. `paths` = the current route first, then the older one (servers before 10.9).
+    private func get(_ p: Playlist, _ paths: [String], query: [String: String] = [:]) async throws -> Data {
+        guard let login = p.jellyfin else { throw JellyfinError.signedOut }
+        var lastError: Error = JellyfinError.notFound
+        for path in paths {
+            do {
+                return try await send(p.server, path, query: query, token: login.token)
+            } catch JellyfinError.notFound {
+                lastError = JellyfinError.notFound
+                continue
+            }
+        }
+        throw lastError
+    }
+
+    private func post(_ p: Playlist, _ paths: [String], query: [String: String] = [:], method: String = "POST",
+                      json: [String: Any]? = nil) async throws {
+        guard let login = p.jellyfin else { throw JellyfinError.signedOut }
+        let body = try json.map { try JSONSerialization.data(withJSONObject: $0) }
+        for (i, path) in paths.enumerated() {
+            do {
+                _ = try await send(p.server, path, query: query, method: method, body: body, token: login.token, timeout: 15)
+                return
+            } catch JellyfinError.notFound where i < paths.count - 1 {
+                continue
+            }
+        }
+    }
+
+    // MARK: Signing in
+
+    /// Finds the server behind what the user typed. Throws `notJellyfin` when nothing answers like one.
+    public func findServer(_ typed: String) async throws -> JellyfinServerInfo {
+        let candidates = Self.candidateAddresses(typed)
+        guard !candidates.isEmpty else { throw OrkaError.badAddress }
+        var firstError: Error?
+        for address in candidates {
+            do {
+                let data = try await send(address, "/System/Info/Public", token: nil, timeout: 8)
+                if let info = Self.parseServerInfo(data, address: address) { return info }
+                firstError = firstError ?? JellyfinError.notJellyfin
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        if let e = firstError as? URLError { throw e }
+        throw JellyfinError.notJellyfin
+    }
+
+    static func parseServerInfo(_ data: Data, address: String) -> JellyfinServerInfo? {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              o["Id"] != nil || o["ServerName"] != nil || o["Version"] != nil else { return nil }
+        return JellyfinServerInfo(address: address, name: o.str("ServerName") ?? "Jellyfin",
+                                  id: o.str("Id"), version: o.str("Version"))
+    }
+
+    /// Username and password sign-in. Returns the login to keep (token, user id).
+    public func signIn(server: JellyfinServerInfo, username: String, password: String) async throws -> JellyfinLogin {
+        let body = try JSONSerialization.data(withJSONObject: ["Username": username, "Pw": password])
+        let data = try await send(server.address, "/Users/AuthenticateByName", method: "POST", body: body, token: nil)
+        guard let login = Self.parseAuth(data, server: server) else { throw JellyfinError.notJellyfin }
+        return login
+    }
+
+    static func parseAuth(_ data: Data, server: JellyfinServerInfo?) -> JellyfinLogin? {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let token = o.str("AccessToken"),
+              let user = o["User"] as? [String: Any], let userId = user.str("Id") else { return nil }
+        return JellyfinLogin(userId: userId, token: token, serverName: server?.name,
+                             serverId: o.str("ServerId") ?? server?.id)
+    }
+
+    /// Tells the server this device signed out (the token stops working). Best effort.
+    public func signOut(_ p: Playlist) async {
+        try? await post(p, ["/Sessions/Logout"])
+    }
+
+    // MARK: Browsing
+
+    static func itemType(_ kind: ContentKind) -> String { kind == .series ? "Series" : "Movie" }
+
+    private static let listFields = "DateCreated,PremiereDate,ProductionYear,Genres"
+
+    private func itemsQuery(_ p: Playlist, _ extra: [String: String]) -> [String: String] {
+        var q = ["userId": p.jellyfin?.userId ?? "", "Recursive": "true", "Fields": Self.listFields,
+                 "EnableImageTypes": "Primary,Backdrop,Thumb", "ImageTypeLimit": "1"]
+        q.merge(extra) { $1 }
+        return q
+    }
+
+    private func items(_ p: Playlist, _ extra: [String: String]) async throws -> [JellyfinEntry] {
+        let uid = p.jellyfin?.userId ?? ""
+        let data = try await get(p, ["/Items", "/Users/\(uid)/Items"], query: itemsQuery(p, extra))
+        return Self.parseEntries(data, server: p.server)
+    }
+
+    /// The genres that have movies (or shows): Kroma's categories for a Jellyfin server.
+    public func genres(_ p: Playlist, kind: ContentKind) async throws -> [ChannelCategory] {
+        let data = try await get(p, ["/Genres"], query: [
+            "userId": p.jellyfin?.userId ?? "", "IncludeItemTypes": Self.itemType(kind),
+            "Recursive": "true", "SortBy": "SortName",
+        ])
+        return Self.parseList(data).compactMap { o in
+            guard let id = o.str("Id"), let name = o.str("Name") else { return nil }
+            return ChannelCategory(id: id, name: name)
+        }
+    }
+
+    /// One genre's titles, A to Z. `genreId` nil = everything.
+    public func titles(_ p: Playlist, kind: ContentKind, genreId: String?, limit: Int = 300) async throws -> [VodItem] {
+        var q = ["IncludeItemTypes": Self.itemType(kind), "SortBy": "SortName", "SortOrder": "Ascending", "Limit": String(limit)]
+        if let genreId { q["GenreIds"] = genreId }
+        return try await items(p, q).map(\.item)
+    }
+
+    public func recentlyAdded(_ p: Playlist, kind: ContentKind, limit: Int = 30) async throws -> [VodItem] {
+        try await items(p, [
+            "IncludeItemTypes": Self.itemType(kind),
+            "SortBy": kind == .series ? "DateLastContentAdded,DateCreated" : "DateCreated",
+            "SortOrder": "Descending", "Limit": String(limit),
+        ]).map(\.item)
+    }
+
+    public func favorites(_ p: Playlist, kind: ContentKind, limit: Int = 60) async throws -> [VodItem] {
+        try await items(p, [
+            "IncludeItemTypes": Self.itemType(kind), "Filters": "IsFavorite",
+            "SortBy": "SortName", "Limit": String(limit),
+        ]).map(\.item)
+    }
+
+    /// Top rated titles (the Featured slider's fallback).
+    public func topRated(_ p: Playlist, kind: ContentKind, limit: Int = 40) async throws -> [VodItem] {
+        try await items(p, [
+            "IncludeItemTypes": Self.itemType(kind), "SortBy": "CommunityRating,SortName",
+            "SortOrder": "Descending", "Limit": String(limit),
+        ]).map(\.item)
+    }
+
+    public func search(_ p: Playlist, kind: ContentKind, query: String, limit: Int = 60) async throws -> [VodItem] {
+        try await items(p, [
+            "IncludeItemTypes": Self.itemType(kind), "searchTerm": query, "Limit": String(limit),
+        ]).map(\.item)
+    }
+
+    /// Movies and episodes started but not finished, latest first (the server's Continue watching).
+    public func resumeEntries(_ p: Playlist, limit: Int = 40) async throws -> [JellyfinEntry] {
+        try await items(p, [
+            "IncludeItemTypes": "Movie,Episode", "Filters": "IsResumable", "MediaTypes": "Video",
+            "SortBy": "DatePlayed", "SortOrder": "Descending", "Limit": String(limit),
+            "Fields": Self.listFields + ",Overview",
+        ])
+    }
+
+    /// The next episode to watch of each show in progress.
+    public func nextUp(_ p: Playlist, limit: Int = 20) async throws -> [JellyfinEntry] {
+        let data = try await get(p, ["/Shows/NextUp"], query: [
+            "userId": p.jellyfin?.userId ?? "", "Limit": String(limit), "Fields": Self.listFields + ",Overview",
+            "EnableImageTypes": "Primary,Backdrop,Thumb", "ImageTypeLimit": "1",
+        ])
+        return Self.parseEntries(data, server: p.server)
+    }
+
+    private func fetchItem(_ p: Playlist, id: String) async throws -> [String: Any] {
+        let uid = p.jellyfin?.userId ?? ""
+        let data = try await get(p, ["/Items/\(id)", "/Users/\(uid)/Items/\(id)"], query: ["userId": uid])
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw JellyfinError.notFound }
+        return o
+    }
+
+    public func movieInfo(_ p: Playlist, item: VodItem) async throws -> (MovieInfo, JellyfinUserData?) {
+        let o = try await fetchItem(p, id: item.itemId)
+        return Self.movieInfo(o, server: p.server, fallback: item)
+    }
+
+    /// A show's page: details plus every episode (one request), and the watch state of each episode.
+    public func seriesInfo(_ p: Playlist, item: VodItem) async throws -> (SeriesInfo, [String: JellyfinUserData]) {
+        async let episodes = get(p, ["/Shows/\(item.itemId)/Episodes"], query: [
+            "userId": p.jellyfin?.userId ?? "", "Fields": "Overview", "EnableImageTypes": "Primary,Thumb", "ImageTypeLimit": "1",
+        ])
+        let o = try await fetchItem(p, id: item.itemId)
+        let eps = Self.parseEntries(try await episodes, server: p.server)
+        return Self.seriesInfo(o, episodes: eps, server: p.server, fallback: item)
+    }
+
+    // MARK: Watch state
+
+    public func setPlayed(_ p: Playlist, itemId: String, played: Bool) async throws {
+        let uid = p.jellyfin?.userId ?? ""
+        try await post(p, ["/UserPlayedItems/\(itemId)", "/Users/\(uid)/PlayedItems/\(itemId)"],
+                       query: ["userId": uid], method: played ? "POST" : "DELETE")
+    }
+
+    public func setFavorite(_ p: Playlist, itemId: String, favorite: Bool) async throws {
+        let uid = p.jellyfin?.userId ?? ""
+        try await post(p, ["/UserFavoriteItems/\(itemId)", "/Users/\(uid)/FavoriteItems/\(itemId)"],
+                       query: ["userId": uid], method: favorite ? "POST" : "DELETE")
+    }
+
+    /// Takes a title out of the server's Continue watching (its spot goes back to the start).
+    public func clearPosition(_ p: Playlist, itemId: String) async throws {
+        let uid = p.jellyfin?.userId ?? ""
+        try await post(p, ["/UserItems/\(itemId)/UserData", "/Users/\(uid)/Items/\(itemId)/UserData"],
+                       query: ["userId": uid], json: ["PlaybackPositionTicks": 0])
+    }
+
+    public enum PlaybackEvent: String, Sendable { case start, progress, stopped }
+
+    /// Tells the server what's playing, so its Continue watching and watched marks stay right
+    /// (and its dashboard shows the stream). The server marks a title watched when it stops near the end.
+    public func report(_ p: Playlist, event: PlaybackEvent, itemId: String, playSessionId: String,
+                       position: Double, paused: Bool = false, transcoding: Bool = false) async {
+        let path: String
+        switch event {
+        case .start: path = "/Sessions/Playing"
+        case .progress: path = "/Sessions/Playing/Progress"
+        case .stopped: path = "/Sessions/Playing/Stopped"
+        }
+        var body: [String: Any] = [
+            "ItemId": itemId, "MediaSourceId": itemId, "PlaySessionId": playSessionId,
+            "PositionTicks": Int64(max(0, position) * Self.ticksPerSecond),
+            "CanSeek": true, "IsPaused": paused,
+            "PlayMethod": transcoding ? "Transcode" : "DirectPlay",
+        ]
+        if event == .progress { body["EventName"] = paused ? "Pause" : "TimeUpdate" }
+        try? await post(p, [path], json: body)
+    }
+
+    // MARK: Playing
+
+    public enum StreamMode: Sendable {
+        /// The original file as it is (AVPlayer for MP4/MOV, AetherEngine for MKV and the rest).
+        case direct
+        /// The server repackages (or converts) it into HLS that AVPlayer plays.
+        case hls
+    }
+
+    /// Plays the original file directly when this device can, else asks the server for HLS.
+    public static func streamMode(container: String?, ffmpegAvailable: Bool) -> StreamMode {
+        if ffmpegAvailable { return .direct }
+        guard let c = untag(container)?.lowercased(), !c.isEmpty else { return .direct }
+        // Jellyfin names MP4 files "mov,mp4,m4a,3gp,3g2,mj2".
+        let parts = Set(c.split(separator: ",").map(String.init))
+        return parts.isDisjoint(with: ["mp4", "m4v", "mov"]) ? .hls : .direct
+    }
+
+    public static func streamURL(_ p: Playlist, itemId: String, container: String?, mode: StreamMode,
+                                 playSessionId: String, deviceId: String) -> URL? {
+        guard let login = p.jellyfin else { return nil }
+        var q: [String: String] = [
+            "MediaSourceId": itemId, "api_key": login.token, "DeviceId": deviceId, "PlaySessionId": playSessionId,
+        ]
+        let path: String
+        switch mode {
+        case .direct:
+            q["static"] = "true"
+            // The extension tells the player which engine to use (mkv → AetherEngine).
+            let raw = untag(container)
+            let ext = raw?.split(separator: ",").first.map { String($0).lowercased() } ?? ""
+            let clean = ext == "mov" && raw?.contains("mp4") == true ? "mp4" : ext
+            path = clean.isEmpty ? "/Videos/\(itemId)/stream" : "/Videos/\(itemId)/stream.\(clean)"
+        case .hls:
+            q["VideoCodec"] = "h264,hevc"
+            q["AudioCodec"] = "aac,ac3,eac3"
+            q["TranscodingMaxAudioChannels"] = "6"
+            q["SegmentContainer"] = "mp4"
+            q["MaxStreamingBitrate"] = "120000000"
+            q["AllowVideoStreamCopy"] = "true"
+            q["AllowAudioStreamCopy"] = "true"
+            q["BreakOnNonKeyFrames"] = "true"
+            path = "/Videos/\(itemId)/master.m3u8"
+        }
+        guard var comps = URLComponents(string: p.server + path) else { return nil }
+        comps.queryItems = q.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return comps.url
+    }
+
+    public enum ImageKind: String, Sendable { case primary = "Primary", backdrop = "Backdrop", thumb = "Thumb" }
+
+    public static func imageURL(_ server: String, itemId: String, kind: ImageKind, tag: String?, maxWidth: Int) -> String {
+        let index = kind == .backdrop ? "/0" : ""
+        var s = "\(server)/Items/\(itemId)/Images/\(kind.rawValue)\(index)?maxWidth=\(maxWidth)&quality=90"
+        if let tag, let enc = tag.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) { s += "&tag=\(enc)" }
+        return s
+    }
+
+    // MARK: Parsing
+
+    static func parseList(_ data: Data) -> [[String: Any]] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        if let o = root as? [String: Any], let items = o["Items"] as? [[String: Any]] { return items }
+        return root as? [[String: Any]] ?? []
+    }
+
+    public static func parseEntries(_ data: Data, server: String) -> [JellyfinEntry] {
+        parseList(data).compactMap { entry($0, server: server) }
+    }
+
+    static func date(_ s: String?) -> Date? {
+        guard let s, s.count >= 19 else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return f.date(from: String(s.prefix(19)))
+    }
+
+    static func seconds(_ ticks: Any?) -> Double? {
+        guard let n = ticks as? NSNumber else { return nil }
+        let s = n.doubleValue / ticksPerSecond
+        return s > 0 ? s : nil
+    }
+
+    static func userData(_ o: [String: Any]) -> JellyfinUserData? {
+        guard let u = o["UserData"] as? [String: Any] else { return nil }
+        return JellyfinUserData(
+            position: seconds(u["PlaybackPositionTicks"]) ?? 0,
+            played: (u["Played"] as? Bool) ?? false,
+            favorite: (u["IsFavorite"] as? Bool) ?? false,
+            lastPlayed: date(u.str("LastPlayedDate"))
+        )
+    }
+
+    static func primaryTag(_ o: [String: Any]) -> String? {
+        (o["ImageTags"] as? [String: Any])?.str("Primary")
+    }
+
+    /// Jellyfin titles always play here (the server converts what the player can't open), so their
+    /// file type is kept as "jellyfin:<container>"; VodFormat reads that as playable.
+    public static let containerTag = "jellyfin:"
+
+    static func container(_ o: [String: Any]) -> String? {
+        var c = o.str("Container")
+        if c == nil, let sources = o["MediaSources"] as? [[String: Any]] { c = sources.first?.str("Container") }
+        return containerTag + (c?.lowercased() ?? "")
+    }
+
+    /// "jellyfin:mkv" → "mkv"; nil when unknown.
+    public static func untag(_ ext: String?) -> String? {
+        guard var e = ext else { return nil }
+        if e.hasPrefix(containerTag) { e.removeFirst(containerTag.count) }
+        return e.isEmpty ? nil : e
+    }
+
+    /// Movie, show or episode. Episodes come back as their show plus the episode.
+    static func entry(_ o: [String: Any], server: String) -> JellyfinEntry? {
+        guard let id = o.str("Id") else { return nil }
+        let type = o.str("Type") ?? ""
+        let name = o.str("Name") ?? "Untitled"
+        let rating = (o["CommunityRating"] as? NSNumber)?.doubleValue
+        let year = (o["ProductionYear"] as? NSNumber)?.intValue
+        let added = date(o.str("DateCreated"))
+        let duration = seconds(o["RunTimeTicks"])
+        let ud = userData(o)
+        switch type {
+        case "Episode":
+            guard let seriesId = o.str("SeriesId") else { return nil }
+            let seriesTag = o.str("SeriesPrimaryImageTag")
+            let show = VodItem(kind: .series, itemId: seriesId, name: o.str("SeriesName") ?? name, categoryId: "",
+                               poster: imageURL(server, itemId: seriesId, kind: .primary, tag: seriesTag, maxWidth: 400),
+                               rating: nil, year: nil, added: nil, ext: nil)
+            let still: String?
+            if let tag = primaryTag(o) {
+                still = imageURL(server, itemId: id, kind: .primary, tag: tag, maxWidth: 640)
+            } else {
+                still = nil
+            }
+            let ep = Episode(id: id, season: (o["ParentIndexNumber"] as? NSNumber)?.intValue ?? 1,
+                             number: (o["IndexNumber"] as? NSNumber)?.intValue ?? 0, title: name,
+                             ext: container(o), plot: o.str("Overview"), duration: duration.map { Int($0) }, image: still)
+            return JellyfinEntry(item: show, episode: ep, userData: ud, duration: duration)
+        case "Movie", "Series", "Video", "":
+            let kind: ContentKind = type == "Series" ? .series : .movies
+            let tag = primaryTag(o)
+            let item = VodItem(kind: kind, itemId: id, name: name, categoryId: "",
+                               poster: tag == nil ? nil : imageURL(server, itemId: id, kind: .primary, tag: tag, maxWidth: 400),
+                               rating: rating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }, year: year, added: added,
+                               ext: kind == .movies ? container(o) : nil)
+            return JellyfinEntry(item: item, episode: nil, userData: ud, duration: duration)
+        default:
+            return nil
+        }
+    }
+
+    static func backdrop(_ o: [String: Any], server: String) -> String? {
+        if let tags = o["BackdropImageTags"] as? [String], let tag = tags.first, let id = o.str("Id") {
+            return imageURL(server, itemId: id, kind: .backdrop, tag: tag, maxWidth: 1280)
+        }
+        if let tags = o["ParentBackdropImageTags"] as? [String], let tag = tags.first, let pid = o.str("ParentBackdropItemId") {
+            return imageURL(server, itemId: pid, kind: .backdrop, tag: tag, maxWidth: 1280)
+        }
+        return nil
+    }
+
+    static func people(_ o: [String: Any], type: String) -> String? {
+        guard let list = o["People"] as? [[String: Any]] else { return nil }
+        let names = list.filter { $0.str("Type") == type }.compactMap { $0.str("Name") }.prefix(8)
+        return names.isEmpty ? nil : names.joined(separator: ", ")
+    }
+
+    static func genres(_ o: [String: Any]) -> String? {
+        guard let g = o["Genres"] as? [String], !g.isEmpty else { return nil }
+        return g.prefix(4).joined(separator: ", ")
+    }
+
+    static func movieInfo(_ o: [String: Any], server: String, fallback: VodItem) -> (MovieInfo, JellyfinUserData?) {
+        let e = entry(o, server: server)
+        let rating = (o["CommunityRating"] as? NSNumber)?.doubleValue
+        let info = MovieInfo(
+            streamId: fallback.itemId,
+            name: o.str("Name") ?? fallback.name,
+            plot: o.str("Overview"),
+            cast: people(o, type: "Actor"),
+            director: people(o, type: "Director"),
+            genre: genres(o),
+            duration: seconds(o["RunTimeTicks"]).map { Int($0) },
+            rating: rating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil } ?? fallback.rating,
+            releaseDate: o.str("PremiereDate").map { String($0.prefix(10)) }
+                ?? (o["ProductionYear"] as? NSNumber).map { "\($0.intValue)" },
+            trailer: nil,
+            poster: e?.item.poster ?? fallback.poster,
+            backdrop: backdrop(o, server: server),
+            ext: container(o) ?? fallback.ext
+        )
+        return (info, userData(o))
+    }
+
+    static func seriesInfo(_ o: [String: Any], episodes: [JellyfinEntry], server: String,
+                           fallback: VodItem) -> (SeriesInfo, [String: JellyfinUserData]) {
+        var bySeason: [Int: [Episode]] = [:]
+        var states: [String: JellyfinUserData] = [:]
+        for e in episodes {
+            guard let ep = e.episode else { continue }
+            bySeason[ep.season, default: []].append(ep)
+            if let ud = e.userData { states[ep.id] = ud }
+        }
+        for k in bySeason.keys { bySeason[k]?.sort { $0.number < $1.number } }
+        let rating = (o["CommunityRating"] as? NSNumber)?.doubleValue
+        let tag = primaryTag(o)
+        let info = SeriesInfo(
+            seriesId: fallback.itemId,
+            name: o.str("Name") ?? fallback.name,
+            plot: o.str("Overview"),
+            cast: people(o, type: "Actor"),
+            genre: genres(o),
+            rating: rating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil } ?? fallback.rating,
+            releaseDate: o.str("PremiereDate").map { String($0.prefix(10)) }
+                ?? (o["ProductionYear"] as? NSNumber).map { "\($0.intValue)" },
+            poster: tag.map { imageURL(server, itemId: fallback.itemId, kind: .primary, tag: $0, maxWidth: 400) } ?? fallback.poster,
+            backdrop: backdrop(o, server: server),
+            // Specials (season 0) go last.
+            seasons: bySeason.keys.sorted { ($0 == 0 ? Int.max : $0) < ($1 == 0 ? Int.max : $1) },
+            episodes: bySeason
+        )
+        return (info, states)
+    }
+}

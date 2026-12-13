@@ -75,7 +75,7 @@ public enum CloudMerge {
             while t.hasSuffix("/") { t.removeLast() }
             return t
         }
-        return a.isM3U == b.isM3U && norm(a.server) == norm(b.server)
+        return a.isM3U == b.isM3U && a.isJellyfin == b.isJellyfin && norm(a.server) == norm(b.server)
             && a.username.trimmingCharacters(in: .whitespaces) == b.username.trimmingCharacters(in: .whitespaces)
     }
 

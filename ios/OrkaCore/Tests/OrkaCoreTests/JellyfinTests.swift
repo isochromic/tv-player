@@ -1,0 +1,154 @@
+import XCTest
+@testable import OrkaCore
+
+final class JellyfinTests: XCTestCase {
+
+    private let server = "http://10.0.0.5:8096"
+
+    private func playlist() -> Playlist {
+        Playlist(id: "jf1", name: "Home", server: server, username: "alex", password: "",
+                 jellyfin: JellyfinLogin(userId: "u1", token: "tok", serverName: "Home"))
+    }
+
+    func testAddressesToTry() {
+        XCTAssertEqual(JellyfinClient.candidateAddresses("192.168.0.20"),
+                       ["http://192.168.0.20:8096", "http://192.168.0.20", "https://192.168.0.20"])
+        XCTAssertEqual(JellyfinClient.candidateAddresses("192.168.0.20:8920"),
+                       ["http://192.168.0.20:8920", "https://192.168.0.20:8920"])
+        XCTAssertEqual(JellyfinClient.candidateAddresses("media.example.com"),
+                       ["https://media.example.com", "http://media.example.com", "http://media.example.com:8096"])
+        XCTAssertEqual(JellyfinClient.candidateAddresses(" https://jf.example.com/web/index.html#!/home "),
+                       ["https://jf.example.com"])
+        XCTAssertEqual(JellyfinClient.candidateAddresses("http://nas.local:8096/"), ["http://nas.local:8096"])
+        XCTAssertEqual(JellyfinClient.candidateAddresses(""), [])
+    }
+
+    func testPlaylistKinds() {
+        let p = playlist()
+        XCTAssertTrue(p.isJellyfin)
+        XCTAssertFalse(p.isXtream)
+        XCTAssertFalse(p.isM3U)
+        XCTAssertFalse(p.hasLiveTV)
+        // Old saves (no jellyfin field) still decode, as Xtream.
+        let old = #"{"id":"a","name":"A","server":"http://x","username":"u","password":"p"}"#
+        let decoded = try? JSONDecoder().decode(Playlist.self, from: Data(old.utf8))
+        XCTAssertEqual(decoded?.isXtream, true)
+        // Round trip keeps the login.
+        let data = try! JSONEncoder().encode(p)
+        XCTAssertEqual(try? JSONDecoder().decode(Playlist.self, from: data), p)
+        // A Jellyfin server and an Xtream login on the same address aren't the same source.
+        var x = p
+        x.jellyfin = nil
+        XCTAssertFalse(CloudMerge.sameSource(p, x))
+    }
+
+    func testSignInResponse() {
+        let json = #"{"User":{"Name":"alex","Id":"abc123"},"AccessToken":"t0k","ServerId":"srv"}"#
+        let info = JellyfinServerInfo(address: server, name: "Home", id: nil, version: "10.10.3")
+        let login = JellyfinClient.parseAuth(Data(json.utf8), server: info)
+        XCTAssertEqual(login, JellyfinLogin(userId: "abc123", token: "t0k", serverName: "Home", serverId: "srv"))
+        XCTAssertNil(JellyfinClient.parseAuth(Data("{}".utf8), server: info))
+        let pub = #"{"LocalAddress":"http://10.0.0.5:8096","ServerName":"Den","Version":"10.10.3","Id":"srv"}"#
+        XCTAssertEqual(JellyfinClient.parseServerInfo(Data(pub.utf8), address: server)?.name, "Den")
+        XCTAssertNil(JellyfinClient.parseServerInfo(Data("<html></html>".utf8), address: server))
+    }
+
+    func testAuthorizationHeader() {
+        let c = JellyfinClient(device: JellyfinDevice(name: "Alex's \"iPhone\"", id: "dev1", version: "1.0"))
+        XCTAssertEqual(c.authorization(token: "t"),
+                       #"MediaBrowser Client="Kroma", Device="Alex's iPhone", DeviceId="dev1", Version="1.0", Token="t""#)
+    }
+
+    func testItemsMapOntoVodTypes() {
+        let json = #"""
+        {"Items":[
+          {"Id":"m1","Name":"Predator: Badlands","Type":"Movie","ProductionYear":2025,"CommunityRating":7.4,
+           "Container":"mkv","DateCreated":"2026-12-01T10:20:30.1234567Z","RunTimeTicks":64800000000,
+           "ImageTags":{"Primary":"ptag"},"UserData":{"PlaybackPositionTicks":12000000000,"Played":false,"IsFavorite":true}},
+          {"Id":"s1","Name":"Puffin Rock","Type":"Series","ImageTags":{}},
+          {"Id":"e1","Name":"Baby Steps","Type":"Episode","SeriesId":"s1","SeriesName":"Puffin Rock",
+           "SeriesPrimaryImageTag":"stag","ParentIndexNumber":2,"IndexNumber":5,"Container":"mov,mp4,m4a,3gp,3g2,mj2",
+           "RunTimeTicks":4200000000,"ImageTags":{"Primary":"etag"},"UserData":{"PlaybackPositionTicks":0,"Played":true}},
+          {"Id":"b1","Name":"Collection","Type":"BoxSet"},
+          {"Name":"No id","Type":"Movie"}
+        ],"TotalRecordCount":5}
+        """#
+        let entries = JellyfinClient.parseEntries(Data(json.utf8), server: server)
+        XCTAssertEqual(entries.count, 3)
+
+        let movie = entries[0]
+        XCTAssertEqual(movie.item.kind, .movies)
+        XCTAssertEqual(movie.item.itemId, "m1")
+        XCTAssertEqual(movie.item.year, 2025)
+        XCTAssertEqual(movie.item.rating, 7.4)
+        XCTAssertEqual(movie.item.ext, "jellyfin:mkv")
+        XCTAssertTrue(movie.item.playsOnApple)
+        XCTAssertEqual(JellyfinClient.untag(movie.item.ext), "mkv")
+        XCTAssertEqual(movie.item.poster, "\(server)/Items/m1/Images/Primary?maxWidth=400&quality=90&tag=ptag")
+        XCTAssertEqual(movie.item.added, Date(timeIntervalSince1970: 1_796_120_430))
+        XCTAssertEqual(movie.duration, 6480)
+        XCTAssertEqual(movie.userData?.position, 1200)
+        XCTAssertEqual(movie.userData?.favorite, true)
+
+        XCTAssertEqual(entries[1].item.kind, .series)
+        XCTAssertNil(entries[1].item.poster)
+
+        let ep = entries[2]
+        XCTAssertEqual(ep.item.kind, .series)
+        XCTAssertEqual(ep.item.itemId, "s1")
+        XCTAssertEqual(ep.item.name, "Puffin Rock")
+        XCTAssertEqual(ep.item.poster, "\(server)/Items/s1/Images/Primary?maxWidth=400&quality=90&tag=stag")
+        XCTAssertEqual(ep.episode?.id, "e1")
+        XCTAssertEqual(ep.episode?.season, 2)
+        XCTAssertEqual(ep.episode?.number, 5)
+        XCTAssertEqual(ep.episode?.duration, 420)
+        XCTAssertEqual(ep.userData?.played, true)
+    }
+
+    func testShowPageGroupsSeasonsWithSpecialsLast() {
+        let show: [String: Any] = ["Id": "s1", "Name": "Puffin Rock", "Overview": "Puffins.", "Genres": ["Family", "Animation"],
+                                   "BackdropImageTags": ["bd"], "ProductionYear": 2015,
+                                   "People": [["Name": "Chris O'Dowd", "Type": "Actor"], ["Name": "Someone", "Type": "Director"]]]
+        let eps = #"""
+        {"Items":[
+          {"Id":"e3","Name":"C","Type":"Episode","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":2},
+          {"Id":"e1","Name":"A","Type":"Episode","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":1,
+           "UserData":{"PlaybackPositionTicks":300000000,"Played":false}},
+          {"Id":"e0","Name":"Special","Type":"Episode","SeriesId":"s1","ParentIndexNumber":0,"IndexNumber":1},
+          {"Id":"e4","Name":"D","Type":"Episode","SeriesId":"s1","ParentIndexNumber":2,"IndexNumber":1}
+        ]}
+        """#
+        let fallback = VodItem(kind: .series, itemId: "s1", name: "Puffin Rock", categoryId: "", poster: nil,
+                               rating: nil, year: nil, added: nil, ext: nil)
+        let entries = JellyfinClient.parseEntries(Data(eps.utf8), server: server)
+        let (info, states) = JellyfinClient.seriesInfo(show, episodes: entries, server: server, fallback: fallback)
+        XCTAssertEqual(info.seasons, [1, 2, 0])
+        XCTAssertEqual(info.episodes[1]?.map(\.id), ["e1", "e3"])
+        XCTAssertEqual(info.genre, "Family, Animation")
+        XCTAssertEqual(info.cast, "Chris O'Dowd")
+        XCTAssertEqual(info.releaseDate, "2015")
+        XCTAssertEqual(info.backdrop, "\(server)/Items/s1/Images/Backdrop/0?maxWidth=1280&quality=90&tag=bd")
+        XCTAssertEqual(states["e1"]?.position, 30)
+    }
+
+    func testStreamChoice() {
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mov,mp4,m4a,3gp,3g2,mj2", ffmpegAvailable: false), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", ffmpegAvailable: false), .hls)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:mkv", ffmpegAvailable: false), .hls)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:", ffmpegAvailable: false), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", ffmpegAvailable: true), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: nil, ffmpegAvailable: false), .direct)
+
+        let p = playlist()
+        let direct = JellyfinClient.streamURL(p, itemId: "m1", container: "jellyfin:mkv", mode: .direct, playSessionId: "ps", deviceId: "d")
+        XCTAssertEqual(direct?.absoluteString,
+                       "\(server)/Videos/m1/stream.mkv?DeviceId=d&MediaSourceId=m1&PlaySessionId=ps&api_key=tok&static=true")
+        let mp4 = JellyfinClient.streamURL(p, itemId: "m1", container: "mov,mp4,m4a", mode: .direct, playSessionId: "ps", deviceId: "d")
+        XCTAssertEqual(mp4?.pathExtension, "mp4")
+        let hls = JellyfinClient.streamURL(p, itemId: "m1", container: "mkv", mode: .hls, playSessionId: "ps", deviceId: "d")
+        XCTAssertEqual(hls?.path, "/Videos/m1/master.m3u8")
+        XCTAssertEqual(hls?.pathExtension, "m3u8")
+        // The engine planner sends MKV straight to AetherEngine.
+        XCTAssertFalse(EnginePlanner.appleCanOpen(direct!))
+    }
+}

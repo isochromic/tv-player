@@ -32,6 +32,8 @@ final class PlayerModel {
     @ObservationIgnored var resumePosition: (@MainActor (Channel) -> Double?)?
     /// Reports how far into a movie or episode we are (every few seconds, and when it stops).
     @ObservationIgnored var onVodProgress: (@MainActor (Channel, Double, Double) -> Void)?
+    /// A movie or episode stopped playing (closed, finished, or another one started). Position in seconds.
+    @ObservationIgnored var onVodEnded: (@MainActor (Channel, Double) -> Void)?
     @ObservationIgnored private var pendingSeek: Double?
     @ObservationIgnored private var timeObserver: Any?
 
@@ -107,7 +109,7 @@ final class PlayerModel {
     // MARK: Control
 
     func start(queue: [Channel], index: Int) {
-        reportVodProgress()
+        reportVodProgress(ending: true)
         zapTask?.cancel()
         activateAudio()
         self.queue = queue
@@ -119,7 +121,7 @@ final class PlayerModel {
     /// Channel up/down. A short delay lets you flick through several channels without starting each stream.
     func zap(_ delta: Int) {
         guard !queue.isEmpty else { return }
-        reportVodProgress()
+        reportVodProgress(ending: true)
         index = ((index + delta) % queue.count + queue.count) % queue.count
         status = "Loading…"
         failed = false
@@ -196,7 +198,7 @@ final class PlayerModel {
     }
 
     func stop() {
-        reportVodProgress()
+        reportVodProgress(ending: true)
         zapTask?.cancel()
         cancelRetry()
         stallTask?.cancel()
@@ -623,7 +625,7 @@ final class PlayerModel {
         stallTask?.cancel()
         status = "Finished"
         if vodDuration > 0 { vodPosition = vodDuration }
-        reportVodProgress()
+        reportVodProgress(ending: true)
         updateNowPlaying()
     }
 
@@ -637,9 +639,10 @@ final class PlayerModel {
         if Int(seconds) % 10 == 0 { reportVodProgress() }
     }
 
-    private func reportVodProgress() {
-        guard let c = current, c.isVod, vodDuration > 0 else { return }
-        onVodProgress?(c, vodPosition, vodDuration)
+    private func reportVodProgress(ending: Bool = false) {
+        guard let c = current, c.isVod else { return }
+        if vodDuration > 0 { onVodProgress?(c, vodPosition, vodDuration) }
+        if ending { onVodEnded?(c, vodPosition) }
     }
 
     /// Movies and episodes: jump to a spot (the seek bar).

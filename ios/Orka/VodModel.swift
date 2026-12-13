@@ -9,6 +9,8 @@ import OrkaCore
 @Observable
 final class VodModel {
     @ObservationIgnored private let client = XtreamClient()
+    /// Jellyfin servers: Movies and Shows come straight from the server (no catalog download).
+    @ObservationIgnored let jellyfin = JellyfinClient(device: JellyfinDevice.current)
     @ObservationIgnored private var store: VodStore?
     @ObservationIgnored private var storeFor: String?
     @ObservationIgnored private var tasks: [ContentKind: Task<Void, Never>] = [:]
@@ -41,7 +43,7 @@ final class VodModel {
 
     /// Reads how many titles are saved and when, for Settings > Library.
     func loadSummaries(for p: Playlist?) {
-        guard let p, !p.isM3U, let store = openStore(p) else { summaries = [:]; return }
+        guard let p, p.isXtream, let store = openStore(p) else { summaries = [:]; return }
         let id = p.id
         Task.detached(priority: .utility) { [weak self] in
             var out: [ContentKind: VodStore.Summary] = [:]
@@ -57,7 +59,7 @@ final class VodModel {
 
     /// Downloads the full catalog in the background. Live TV and playback always come first.
     func sync(_ kind: ContentKind, playlist p: Playlist?) {
-        guard let p, !p.isM3U, !isSyncing(kind), let store = openStore(p) else { return }
+        guard let p, p.isXtream, !isSyncing(kind), let store = openStore(p) else { return }
         states[kind] = .syncing
         progress[kind] = VodSyncProgress(kind: kind, step: .categories)
         let client = self.client
@@ -138,6 +140,8 @@ final class VodModel {
         seriesInfos.removeAll()
         resumes.removeAll()
         resumesFor = nil
+        serverFavorites.removeAll()
+        jellyfinFor = nil
         store = nil
         storeFor = nil
     }
@@ -164,7 +168,17 @@ final class VodModel {
     /// Home's Movies/Shows slides: read Recently added from the saved catalog (disk only, never the
     /// network, never a sync). Called by Home a few seconds after it appears.
     func loadRecentForHome(_ kind: ContentKind, playlist p: Playlist?) {
-        guard let p, !p.isM3U, recent[kind] == nil, let store = openStore(p) else { return }
+        guard let p, !p.isM3U, recent[kind] == nil else { return }
+        if p.isJellyfin {
+            jellyfinFor = p.id
+            let client = jellyfin
+            Task { [weak self] in
+                let items = (try? await client.recentlyAdded(p, kind: kind)) ?? []
+                self?.setRecent(kind, items, categories: [], playlistId: p.id)
+            }
+            return
+        }
+        guard let store = openStore(p) else { return }
         let id = p.id
         Task.detached(priority: .utility) { [weak self] in
             let items = store.recentlyAdded(kind)
@@ -174,7 +188,7 @@ final class VodModel {
     }
 
     private func setRecent(_ kind: ContentKind, _ items: [VodItem], categories cats: [ChannelCategory], playlistId: String) {
-        guard storeFor == playlistId, recent[kind] == nil else { return }
+        guard current == playlistId, recent[kind] == nil else { return }
         recent[kind] = items
         // Category names let hidden countries apply to the slides too.
         if categories[kind] == nil, !cats.isEmpty { categories[kind] = cats }
@@ -202,7 +216,20 @@ final class VodModel {
     }
 
     func loadTopForHome(_ kind: ContentKind, playlist p: Playlist?) {
-        guard let p, !p.isM3U, top[kind] == nil, !topLoading.contains(kind), let store = openStore(p) else { return }
+        guard let p, !p.isM3U, top[kind] == nil, !topLoading.contains(kind) else { return }
+        if p.isJellyfin {
+            // The server's own best-rated titles, reshuffled weekly (no TMDB matching needed).
+            topLoading.insert(kind)
+            jellyfinFor = p.id
+            let client = jellyfin
+            Task { [weak self] in
+                let rated = (try? await client.topRated(p, kind: kind, limit: 60)) ?? []
+                self?.setTop(kind, Array(FeaturedPicker.weeklyShuffle(rated).prefix(40)), ranks: [:], backdrops: [:],
+                             categories: [], playlistId: p.id)
+            }
+            return
+        }
+        guard let store = openStore(p) else { return }
         topLoading.insert(kind)
         let id = p.id
         let cacheKey = "tmdb_trending_\(kind.rawValue)"
@@ -235,7 +262,7 @@ final class VodModel {
     private func setTop(_ kind: ContentKind, _ items: [VodItem], ranks: [String: Int], backdrops new: [String: String],
                         categories cats: [ChannelCategory], playlistId: String) {
         topLoading.remove(kind)
-        guard storeFor == playlistId else { return }
+        guard current == playlistId else { return }
         top[kind] = items
         trendRank.merge(ranks) { $1 }
         backdrops.merge(new) { old, _ in old }
@@ -268,7 +295,7 @@ final class VodModel {
     /// Settings > Library > Movie / Show categories: the saved list, else just the categories from the
     /// provider (one small request, saved; never the full catalog).
     func loadCategoriesForSettings(_ kind: ContentKind, playlist p: Playlist?) async {
-        guard let p, !p.isM3U, let store = openStore(p) else { return }
+        guard let p, p.isXtream, let store = openStore(p) else { return }
         let id = p.id
         var cats = await Task.detached(priority: .userInitiated) { store.categories(kind) }.value
         if cats.isEmpty {
@@ -291,7 +318,12 @@ final class VodModel {
     /// Movies or Shows was opened: show what's saved at once, fetch categories if there are none,
     /// and (re)build the full catalog in the background when it's missing or over a day old.
     func open(_ kind: ContentKind, playlist p: Playlist?) {
-        guard let p, !p.isM3U, let store = openStore(p) else { return }
+        guard let p, !p.isM3U else { return }
+        if p.isJellyfin {
+            openJellyfin(kind, playlist: p)
+            return
+        }
+        guard let store = openStore(p) else { return }
         if let last = openedAt[kind], Date().timeIntervalSince(last) < 60 { return }
         openedAt[kind] = Date()
         loadResumes(p.id)
@@ -325,7 +357,7 @@ final class VodModel {
     }
 
     private func setCategoriesError(_ kind: ContentKind, playlistId: String, _ error: Error) {
-        guard storeFor == playlistId, (categories[kind] ?? []).isEmpty else { return }
+        guard current == playlistId, (categories[kind] ?? []).isEmpty else { return }
         categoriesError[kind] = Self.friendly(error)
         openedAt[kind] = nil
     }
@@ -334,7 +366,18 @@ final class VodModel {
     /// there is one, else from the provider (and saved for next time).
     func loadShelf(_ kind: ContentKind, category: String, playlist p: Playlist?) {
         let key = Self.shelfKey(kind, category)
-        guard let p, shelves[key] == nil, !shelfLoading.contains(key), let store = openStore(p) else { return }
+        guard let p, shelves[key] == nil, !shelfLoading.contains(key) else { return }
+        if p.isJellyfin {
+            shelfLoading.insert(key)
+            let client = jellyfin
+            Task { [weak self] in
+                let items = (try? await client.titles(p, kind: kind, genreId: category.isEmpty ? nil : category,
+                                                     limit: category.isEmpty ? 3000 : 300)) ?? []
+                self?.setShelf(key, items, playlistId: p.id)
+            }
+            return
+        }
+        guard let store = openStore(p) else { return }
         shelfLoading.insert(key)
         let client = self.client
         let id = p.id
@@ -353,18 +396,28 @@ final class VodModel {
 
     private func setShelf(_ key: String, _ items: [VodItem], playlistId: String) {
         shelfLoading.remove(key)
-        guard storeFor == playlistId else { return }
+        guard current == playlistId else { return }
         shelves[key] = items
     }
 
     /// Search the saved catalog (whole words, like channel search).
     func search(_ kind: ContentKind, _ query: String, playlist p: Playlist?) async -> [VodItem] {
-        guard let p, !p.isM3U, let store = openStore(p) else { return [] }
+        guard let p, !p.isM3U else { return [] }
+        if p.isJellyfin {
+            return (try? await jellyfin.search(p, kind: kind, query: query)) ?? []
+        }
+        guard let store = openStore(p) else { return [] }
         return await Task.detached(priority: .userInitiated) { store.search(kind, query) }.value
     }
 
     func movieInfo(_ item: VodItem, playlist p: Playlist) async throws -> MovieInfo {
         if let hit = movieInfos[item.id] { return hit }
+        if p.isJellyfin {
+            let (info, state) = try await jellyfin.movieInfo(p, item: item)
+            movieInfos[item.id] = info
+            if let state { applyServerState(p, item: item, episode: nil, state: state, duration: info.duration.map(Double.init)) }
+            return info
+        }
         let info = try await client.movieInfo(p, item: item)
         movieInfos[item.id] = info
         return info
@@ -372,6 +425,19 @@ final class VodModel {
 
     func seriesInfo(_ item: VodItem, playlist p: Playlist) async throws -> SeriesInfo {
         if let hit = seriesInfos[item.id] { return hit }
+        if p.isJellyfin {
+            let (info, states) = try await jellyfin.seriesInfo(p, item: item)
+            seriesInfos[item.id] = info
+            for eps in info.episodes.values {
+                for ep in eps {
+                    if let st = states[ep.id] {
+                        applyServerState(p, item: item, episode: ep, state: st, duration: ep.duration.map(Double.init))
+                    }
+                }
+            }
+            saveResumes()
+            return info
+        }
         let info = try await client.seriesInfo(p, item: item)
         seriesInfos[item.id] = info
         return info
@@ -394,6 +460,17 @@ final class VodModel {
     private(set) var resumes: [String: Resume] = [:]
     @ObservationIgnored private var resumesFor: String?
     @ObservationIgnored private var nowPlaying: [String: (VodItem, Episode?)] = [:]
+    /// Jellyfin: the server's play session for what's playing (so Continue watching and watched marks
+    /// stay right on the server and in Jellyfin's other apps).
+    private struct ServerSession {
+        var playlist: Playlist
+        var itemId: String
+        var sessionId: String
+        var transcoding: Bool
+        var started = false
+        var lastReport = Date.distantPast
+    }
+    @ObservationIgnored private var serverSessions: [String: ServerSession] = [:]
 
     func loadResumes(_ playlistId: String) {
         guard resumesFor != playlistId else { return }
@@ -426,7 +503,16 @@ final class VodModel {
     /// Something to play in the player, built from a movie or an episode.
     func channel(for item: VodItem, episode: Episode?, playlist p: Playlist) -> Channel? {
         let address: URL?
-        if let episode {
+        if p.isJellyfin {
+            let itemId = episode?.id ?? item.itemId
+            let container = episode?.ext ?? (episode == nil ? item.ext : nil)
+            let mode = JellyfinClient.streamMode(container: container, ffmpegAvailable: VodFormat.ffmpegAvailable)
+            let session = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            address = JellyfinClient.streamURL(p, itemId: itemId, container: container, mode: mode,
+                                               playSessionId: session, deviceId: JellyfinDevice.current.id)
+            serverSessions[Self.streamId(item, episode)] = ServerSession(playlist: p, itemId: itemId, sessionId: session,
+                                                                        transcoding: mode == .hls)
+        } else if let episode {
             address = XtreamClient.episodeURL(p, episode)
         } else {
             address = XtreamClient.movieURL(p, streamId: item.itemId, ext: item.ext)
@@ -449,6 +535,37 @@ final class VodModel {
         loadResumes(channel.playlistId)
         resumes[channel.streamId] = Resume(item: entry.0, episode: entry.1, position: position, duration: duration, updated: Date())
         saveResumes()
+        reportToServer(channel.streamId, position: position, ended: false)
+    }
+
+    /// The player stopped or moved on from this movie or episode.
+    func playbackEnded(_ channel: Channel, position: Double) {
+        reportToServer(channel.streamId, position: position, ended: true)
+    }
+
+    private func reportToServer(_ streamId: String, position: Double, ended: Bool) {
+        guard var s = serverSessions[streamId] else { return }
+        let event: JellyfinClient.PlaybackEvent
+        if ended {
+            guard s.started else { serverSessions[streamId] = nil; return }
+            event = .stopped
+            serverSessions[streamId] = nil
+        } else if !s.started {
+            event = .start
+            s.started = true
+            s.lastReport = Date()
+            serverSessions[streamId] = s
+        } else {
+            guard Date().timeIntervalSince(s.lastReport) >= 9 else { return }
+            event = .progress
+            s.lastReport = Date()
+            serverSessions[streamId] = s
+        }
+        let client = jellyfin
+        Task.detached(priority: .utility) {
+            await client.report(s.playlist, event: event, itemId: s.itemId, playSessionId: s.sessionId,
+                                position: position, transcoding: s.transcoding)
+        }
     }
 
     func startOver(_ channel: Channel) {
@@ -464,14 +581,28 @@ final class VodModel {
     /// Clears Continue watching and the resume points behind it, for one playlist.
     func clearContinueWatching(_ playlistId: String) {
         loadResumes(playlistId)
+        let gone = continueWatching(.movies) + continueWatching(.series)
         resumes = [:]
         saveResumes()
+        forgetOnServer(gone)
     }
 
     /// Takes one movie or show (every episode) out of Continue watching.
     func removeFromContinueWatching(_ item: VodItem) {
+        let gone = resumes.values.filter { $0.item.id == item.id }
         resumes = resumes.filter { $0.value.item.id != item.id }
         saveResumes()
+        forgetOnServer(gone)
+    }
+
+    /// Jellyfin keeps Continue watching on the server: clear the spots there too.
+    private func forgetOnServer(_ list: [Resume]) {
+        guard let id = resumesFor, let p = activePlaylist?(), p.id == id, p.isJellyfin, !list.isEmpty else { return }
+        let client = jellyfin
+        let ids = list.map { $0.episode?.id ?? $0.item.itemId }
+        Task.detached(priority: .utility) {
+            for itemId in ids { try? await client.clearPosition(p, itemId: itemId) }
+        }
     }
 
     /// Unfinished movies and shows, newest first; one entry per show (its latest episode).
@@ -487,6 +618,105 @@ final class VodModel {
     /// The latest episode watched of a show, if any.
     func lastEpisode(of item: VodItem) -> Resume? {
         resumes.values.filter { $0.item.id == item.id && $0.episode != nil }.max { $0.updated < $1.updated }
+    }
+
+    // MARK: Jellyfin
+
+    /// The Jellyfin server whose Movies and Shows are showing (Xtream playlists use `storeFor`).
+    @ObservationIgnored private var jellyfinFor: String?
+    private var current: String? { storeFor ?? jellyfinFor }
+    /// The server's Favorites, per kind (Jellyfin only).
+    private(set) var serverFavorites: [ContentKind: [VodItem]] = [:]
+
+    /// Movies or Shows opened on a Jellyfin server: genres become the categories; Recently added,
+    /// Favorites and Continue watching come from the server. Nothing is downloaded in bulk.
+    private func openJellyfin(_ kind: ContentKind, playlist p: Playlist) {
+        jellyfinFor = p.id
+        loadResumes(p.id)
+        if let last = openedAt[kind], Date().timeIntervalSince(last) < 60 { return }
+        openedAt[kind] = Date()
+        let client = jellyfin
+        let id = p.id
+        Task { [weak self] in
+            do {
+                let genres = try await client.genres(p, kind: kind)
+                guard let self, self.current == id else { return }
+                // "A–Z" lists every title (also ones without a genre).
+                self.categories[kind] = [ChannelCategory(id: "", name: "A–Z")] + genres
+                self.categoriesError[kind] = nil
+            } catch {
+                self?.setCategoriesError(kind, playlistId: id, error)
+            }
+        }
+        Task { [weak self] in
+            guard let items = try? await client.recentlyAdded(p, kind: kind) else { return }
+            guard let self, self.current == id else { return }
+            self.recent[kind] = items
+        }
+        Task { [weak self] in
+            guard let items = try? await client.favorites(p, kind: kind) else { return }
+            guard let self, self.current == id else { return }
+            self.serverFavorites[kind] = items
+        }
+        Task { [weak self] in
+            guard let entries = try? await client.resumeEntries(p) else { return }
+            self?.applyServerResumes(p, entries)
+        }
+    }
+
+    /// The server's Continue watching wins over what this device saved, except for a spot saved in the
+    /// last two minutes (the server may not have it yet). Watched marks (finished) are kept.
+    private func applyServerResumes(_ p: Playlist, _ entries: [JellyfinEntry]) {
+        guard resumesFor == p.id else { return }
+        var next: [String: Resume] = [:]
+        let now = Date()
+        for (sid, r) in resumes where r.finished || now.timeIntervalSince(r.updated) < 120 { next[sid] = r }
+        for e in entries {
+            guard let ud = e.userData, ud.position > 0, let duration = e.duration else { continue }
+            let sid = Self.streamId(e.item, e.episode)
+            if let mine = next[sid], now.timeIntervalSince(mine.updated) < 120 { continue }
+            next[sid] = Resume(item: e.item, episode: e.episode, position: ud.position, duration: duration,
+                               updated: ud.lastPlayed ?? now)
+        }
+        resumes = next
+        saveResumes()
+    }
+
+    /// Watch state from a title's page (watched, or where it was left).
+    private func applyServerState(_ p: Playlist, item: VodItem, episode: Episode?, state: JellyfinUserData, duration: Double?) {
+        loadResumes(p.id)
+        let sid = Self.streamId(item, episode)
+        let now = Date()
+        if let mine = resumes[sid], now.timeIntervalSince(mine.updated) < 120 { return }
+        let d = duration ?? 0
+        if state.played {
+            let full = d > 0 ? d : 1
+            resumes[sid] = Resume(item: item, episode: episode, position: full, duration: full, updated: state.lastPlayed ?? now)
+        } else if state.position > 0, d > 0 {
+            resumes[sid] = Resume(item: item, episode: episode, position: state.position, duration: d, updated: state.lastPlayed ?? now)
+        } else if resumes[sid] != nil {
+            // Cleared or marked unwatched on the server (or in another Jellyfin app).
+            resumes[sid] = nil
+        }
+        if episode == nil { saveResumes() }
+    }
+
+    /// Marks a movie or episode watched (or not) here and on the server.
+    func setWatched(_ item: VodItem, episode: Episode?, watched: Bool, playlist p: Playlist) {
+        loadResumes(p.id)
+        let sid = Self.streamId(item, episode)
+        if watched {
+            let d = Double(episode?.duration ?? 0)
+            let full = d > 0 ? d : max(1, resumes[sid]?.duration ?? 1)
+            resumes[sid] = Resume(item: item, episode: episode, position: full, duration: full, updated: Date())
+        } else {
+            resumes[sid] = nil
+        }
+        saveResumes()
+        guard p.isJellyfin else { return }
+        let client = jellyfin
+        let itemId = episode?.id ?? item.itemId
+        Task.detached(priority: .utility) { try? await client.setPlayed(p, itemId: itemId, played: watched) }
     }
 
     // MARK: Text
@@ -528,6 +758,27 @@ final class VodModel {
         }
         return (error as? LocalizedError)?.errorDescription ?? "Something went wrong."
     }
+}
+
+extension JellyfinDevice {
+    /// This device, as Jellyfin's Dashboard > Devices lists it. The id is made once and kept.
+    static let current: JellyfinDevice = {
+        let key = "jellyfin_device_id"
+        let id: String
+        if let saved = UserDefaults.standard.string(forKey: key) {
+            id = saved
+        } else {
+            id = UUID().uuidString
+            UserDefaults.standard.set(id, forKey: key)
+        }
+        #if os(macOS)
+        let name = "Kroma on Mac"
+        #else
+        let name = "Kroma on iPhone"
+        #endif
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        return JellyfinDevice(name: name, id: id, version: version)
+    }()
 }
 
 extension Channel {

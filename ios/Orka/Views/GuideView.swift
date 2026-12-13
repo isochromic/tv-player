@@ -177,6 +177,13 @@ struct GuideView: View {
     @ViewBuilder
     private var emptyState: some View {
         VStack(spacing: 14) {
+            if model.active?.isJellyfin == true {
+                Image(systemName: "server.rack").font(.largeTitle).foregroundStyle(.secondary)
+                Text("No Live TV from Jellyfin yet").font(.headline)
+                Text("Your server's movies and shows are in Movies and Shows. Switch to an IPTV playlist in Settings for live channels.")
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+            } else {
             switch model.syncStates[.live] ?? .idle {
             case .syncing:
                 ProgressView()
@@ -192,6 +199,7 @@ struct GuideView: View {
                 Text("No channels yet").font(.headline)
                 Button("Sync Live TV") { Task { await model.refreshLive() } }
                     .buttonStyle(.glassProminent)
+            }
             }
         }
         .padding(.top, 60)

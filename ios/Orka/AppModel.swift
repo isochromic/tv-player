@@ -130,6 +130,8 @@ final class AppModel {
     private(set) var activeID: String?
     private(set) var account: AccountInfo?
     var active: Playlist? { playlists.first { $0.id == activeID } ?? playlists.first }
+    /// Playlists the TV app can use (Send to TV). Jellyfin servers aren't supported on the TV yet.
+    var tvPlaylists: [Playlist] { playlists.filter { !$0.isJellyfin } }
 
     // MARK: Live TV
     private(set) var library = Library()
@@ -217,6 +219,9 @@ final class AppModel {
         player.onVodProgress = { [weak self] channel, position, duration in
             self?.vod.progressChanged(channel, position: position, duration: duration)
         }
+        player.onVodEnded = { [weak self] channel, position in
+            self?.vod.playbackEnded(channel, position: position)
+        }
         player.onPictureInPictureStarted = { [weak self] in self?.showPlayer = false }
         player.onRestoreFromPictureInPicture = { [weak self] in self?.showPlayer = true }
     }
@@ -258,7 +263,7 @@ final class AppModel {
         guard booted else { return }
         startSportsUpdates()
         CloudSync.shared.appBecameActive()
-        if active != nil, Date().timeIntervalSince(liveSyncedAt ?? .distantPast) > 12 * 3600 {
+        if active?.hasLiveTV == true, Date().timeIntervalSince(liveSyncedAt ?? .distantPast) > 12 * 3600 {
             Task { await refreshLive() }
         } else if active?.isM3U == true, let updated = guideUpdated, Date().timeIntervalSince(updated) > 12 * 3600 {
             loadGuide(force: true)
@@ -285,7 +290,8 @@ final class AppModel {
     }
 
     private func loadActive() async {
-        guard let p = active else { return }
+        // Jellyfin servers have no live channel list (yet): Movies and Shows load when opened.
+        guard let p = active, p.hasLiveTV else { return }
         let cache = self.cache
         let hit = await Task.detached(priority: .userInitiated) { () -> (Library, Date)? in
             guard let saved = cache.load(playlistId: p.id) else { return nil }
@@ -300,7 +306,7 @@ final class AppModel {
     }
 
     func refreshLive() async {
-        guard let p = active, syncStates[.live] != .syncing else { return }
+        guard let p = active, p.hasLiveTV, syncStates[.live] != .syncing else { return }
         syncStates[.live] = .syncing
         let client = xtream
         let cache = self.cache
@@ -366,7 +372,7 @@ final class AppModel {
 
     func refreshAccount() async {
         // Account details (status, expiry, connections) only exist for Xtream logins.
-        guard let p = active, !p.isM3U else {
+        guard let p = active, p.isXtream else {
             account = nil
             return
         }
@@ -424,7 +430,20 @@ final class AppModel {
         var updated = old
         updated.name = n.isEmpty ? old.name : n
         do {
-            if old.isM3U {
+            if old.isJellyfin {
+                let u = username.trimmingCharacters(in: trim)
+                let s = server.trimmingCharacters(in: trim)
+                if s.isEmpty || u.isEmpty { return "Please fill in the server address and username." }
+                let changed = JellyfinClient.candidateAddresses(s).first != old.server || u != old.username
+                // Signing in again needs the password; just renaming doesn't.
+                if changed || !password.isEmpty {
+                    let info = try await vod.jellyfin.findServer(s)
+                    let login = try await vod.jellyfin.signIn(server: info, username: u, password: password)
+                    updated.server = info.address
+                    updated.username = u
+                    updated.jellyfin = login
+                }
+            } else if old.isM3U {
                 let l = link.trimmingCharacters(in: trim)
                 if l.isEmpty { return "Please enter the playlist link." }
                 let url = XtreamClient.normalizeLink(l)
@@ -452,12 +471,52 @@ final class AppModel {
                 }
             }
         } catch {
+            if let j = error as? JellyfinError { return j.localizedDescription }
             return (old.isM3U ? "Couldn't load that playlist: " : "Couldn't connect: ") + friendly(error)
         }
         if let i = playlists.firstIndex(where: { $0.id == old.id }) { playlists[i] = updated }
         savePlaylists()
         if active?.id == old.id { setActive(old.id) }
         return nil
+    }
+
+    /// Signs in to a Jellyfin server and adds it as a source of its own (Movies and Shows come from it).
+    func addJellyfinServer(name: String, server: String, username: String, password: String) async -> String? {
+        let trim = CharacterSet.whitespacesAndNewlines
+        let s = server.trimmingCharacters(in: trim)
+        let u = username.trimmingCharacters(in: trim)
+        if s.isEmpty || u.isEmpty { return "Please fill in the server address and username." }
+        do {
+            let info = try await vod.jellyfin.findServer(s)
+            let login = try await vod.jellyfin.signIn(server: info, username: u, password: password)
+            let n = name.trimmingCharacters(in: trim)
+            let playlist = Playlist(
+                id: String(UUID().uuidString.prefix(8)).lowercased(),
+                name: n.isEmpty ? info.name : n,
+                server: info.address,
+                username: u,
+                password: "",
+                jellyfin: login
+            )
+            if let same = playlists.first(where: { CloudMerge.sameSource($0, playlist) }) {
+                // Already added: refresh its sign-in instead of adding it twice.
+                var refreshed = same
+                refreshed.jellyfin = login
+                if let i = playlists.firstIndex(where: { $0.id == same.id }) { playlists[i] = refreshed }
+                savePlaylists()
+                setActive(same.id)
+                return nil
+            }
+            playlists.append(playlist)
+            savePlaylists()
+            account = nil
+            setActive(playlist.id)
+            return nil
+        } catch let e as JellyfinError {
+            return e.localizedDescription
+        } catch {
+            return "Couldn't connect: \(friendly(error))"
+        }
     }
 
     /// Adds an M3U playlist (Free-TV, iptv-org, HDHomeRun, Plex...). It's downloaded once to check it.
@@ -537,7 +596,8 @@ final class AppModel {
         }
         // A new playlist to use (first one from the other device), or the one in use changed its login.
         if oldActive?.id != now.id || oldActive?.server != now.server || oldActive?.username != now.username
-            || oldActive?.password != now.password || oldActive?.m3uURL != now.m3uURL {
+            || oldActive?.password != now.password || oldActive?.m3uURL != now.m3uURL
+            || oldActive?.jellyfin != now.jellyfin {
             setActive(now.id)
             return
         }
@@ -578,6 +638,11 @@ final class AppModel {
     }
 
     func removePlaylist(_ id: String) {
+        if let p = playlists.first(where: { $0.id == id }), p.isJellyfin {
+            // Signs this device out on the server (its token stops working). Best effort.
+            let client = vod.jellyfin
+            Task.detached(priority: .utility) { await client.signOut(p) }
+        }
         playlists.removeAll { $0.id == id }
         savePlaylists()
         cache.remove(playlistId: id)
