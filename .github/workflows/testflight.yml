@@ -90,7 +90,7 @@ jobs:
       - name: Turn on iCloud for the app id
         continue-on-error: true
         run: |
-          pip install --quiet pyjwt cryptography || pip install --quiet --break-system-packages pyjwt cryptography
+          python3 -m pip install --quiet pyjwt cryptography || python3 -m pip install --quiet --break-system-packages pyjwt cryptography
           python3 ios/scripts/asc_enable_icloud.py
 
       - name: Build the app (archive)
