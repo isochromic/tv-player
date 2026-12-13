@@ -10,8 +10,8 @@ public enum PlaybackEngine: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .apple: return "Apple (AVPlayer)"
-        case .ffmpeg: return "FFmpeg (AetherEngine)"
+        case .apple: return "Apple"
+        case .ffmpeg: return "AetherEngine"
         }
     }
 }
@@ -27,8 +27,8 @@ public enum EngineMode: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .automatic: return "Automatic"
-        case .ffmpegFirst: return "FFmpeg engine first"
+        case .automatic: return "Automatic (Apple, then AetherEngine)"
+        case .ffmpegFirst: return "AetherEngine first"
         case .appleOnly: return "Apple only"
         }
     }

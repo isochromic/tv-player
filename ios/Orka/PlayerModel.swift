@@ -350,7 +350,7 @@ final class PlayerModel {
 
     /// Picture size and bitrate of the current stream, for the info panel.
     func streamDetails() -> String? {
-        if activeEngine == .ffmpeg { return "FFmpeg engine (AetherEngine)" }
+        if activeEngine == .ffmpeg { return "AetherEngine" }
         guard let item = avPlayer.currentItem else { return nil }
         var parts: [String] = []
         let size = item.presentationSize
@@ -359,7 +359,7 @@ final class PlayerModel {
             let bps = event.indicatedBitrate > 0 ? event.indicatedBitrate : event.observedBitrate
             if bps > 0 { parts.append(String(format: "%.1f Mbps", bps / 1_000_000)) }
         }
-        parts.append("Apple player")
+        parts.append("Apple")
         return parts.joined(separator: "  ·  ")
     }
 
@@ -493,7 +493,7 @@ final class PlayerModel {
         cancelRetry()
         stallTask?.cancel()
         retries = 0
-        status = activeEngine == .ffmpeg ? "Trying the FFmpeg engine…" : "Trying the Apple player…"
+        status = activeEngine == .ffmpeg ? "Trying AetherEngine…" : "Trying Apple…"
         reload()
         return true
     }

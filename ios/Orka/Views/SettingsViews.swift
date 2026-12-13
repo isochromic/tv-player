@@ -277,7 +277,7 @@ struct SettingsView: View {
             Text("Player")
         } footer: {
             Text(FFmpegPlayback.isAvailable
-                 ? "Automatic plays with Apple's player first (best battery, picture in picture, AirPlay) and switches to the FFmpeg engine when a stream won't play there, such as MKV movies or raw TS channels."
+                 ? "Automatic plays with Apple first (best battery, picture in picture, AirPlay) and switches to AetherEngine when a stream won't play there, such as MKV movies or raw TS channels."
                  : "This build has only Apple's player.")
         }
     }
