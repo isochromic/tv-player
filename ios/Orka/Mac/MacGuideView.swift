@@ -1,11 +1,11 @@
-#if os(macOS)
 import SwiftUI
 import OrkaCore
 
 /// The Mac guide: groups on the left, a 2-hour time grid on the right (like the TV app), and a
 /// panel on top for the selected program. Guide data is fetched only for rows on screen
 /// (same `ensureEpg` rules as the iPhone: max 4 at once, 30 min cache). "List" shows the
-/// iPhone's list guide instead.
+/// iPhone's list guide instead. The iPad uses it too (Guide tab in a regular-width window), so
+/// everything here must build for iOS as well.
 struct MacGuideView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("mac_guide_list") private var listMode = false
@@ -23,7 +23,8 @@ struct MacGuideView: View {
     }
 
     var body: some View {
-        if listMode {
+        // The iPad always shows the grid here; its narrow windows get the list (PadGuideView).
+        if listMode && !Device.isPad {
             GuideView()
                 .toolbar { modePicker }
         } else {
@@ -74,6 +75,7 @@ struct MacGuideView: View {
                 }
             }
             .background(OrkaBackground())
+            .miniPlayerInset()
             .navigationTitle(model.groupName(model.guideGroup))
             .searchable(text: $filter, placement: .toolbar, prompt: "Filter this group")
             .toolbar {
@@ -85,7 +87,9 @@ struct MacGuideView: View {
                     Button { shift(1) } label: { Label("Later", systemImage: "chevron.right") }
                         .help("Later")
                 }
+                #if os(macOS)
                 modePicker
+                #endif
             }
             .onChange(of: model.guideGroup) { _, _ in selected = nil }
         }
@@ -324,4 +328,3 @@ struct MacProgramPanel: View {
         return (p.isOn(at: Date()) ? "NOW · " : "") + when + " · " + ch.name
     }
 }
-#endif

@@ -16,31 +16,10 @@ struct RootView: View {
                 #if os(macOS)
                 MacMainView()
                 #else
-                TabView(selection: $model.tab) {
-                    Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
-                    // "Live TV" on iPhone: it shows channel lists, not a time grid (the Mac and TV keep "Guide").
-                    Tab("Live TV", systemImage: "list.bullet.rectangle", value: AppTab.guide) { GuideView() }
-                    Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
-                    // The iPhone tab bar holds five items and a search tab counts as one. Default: Movies and
-                    // Shows tabs, with Search as a magnifying glass at the top of each tab (`searchButton()`).
-                    // Settings > Home > Tabs can switch to one Library tab plus the round Search button.
-                    if tabLayout == .library {
-                        Tab("Library", systemImage: "books.vertical", value: AppTab.library) { VodBrowseView(kind: .movies, library: true) }
-                        Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
-                    } else {
-                        Tab("Movies", systemImage: "film", value: AppTab.movies) { VodBrowseView(kind: .movies) }
-                        Tab("Shows", systemImage: "tv", value: AppTab.shows) { VodBrowseView(kind: .series) }
-                    }
-                }
-                .minimizesTabBarOnScroll()
-                .onChange(of: tabLayout) { _, layout in
-                    // Keep the selected tab one that exists in the new layout.
-                    switch (layout, model.tab) {
-                    case (.library, .movies), (.library, .shows): model.tab = .library
-                    case (.separate, .library): model.tab = .movies
-                    case (.separate, .search): model.tab = .home
-                    default: break
-                    }
+                if Device.isPad {
+                    padTabs
+                } else {
+                    phoneTabs
                 }
                 #endif
             }
@@ -73,4 +52,79 @@ struct RootView: View {
             }
         }
     }
+
+    #if os(iOS)
+    /// iPhone: five tabs (Settings > Home > Tabs picks Movies + Shows or Library + Search).
+    @ViewBuilder
+    private var phoneTabs: some View {
+        @Bindable var model = model
+        TabView(selection: $model.tab) {
+            Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
+            // "Live TV" on iPhone: it shows channel lists, not a time grid (the Mac and TV keep "Guide").
+            Tab("Live TV", systemImage: "list.bullet.rectangle", value: AppTab.guide) { GuideView() }
+            Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
+            // The iPhone tab bar holds five items and a search tab counts as one. Default: Movies and
+            // Shows tabs, with Search as a magnifying glass at the top of each tab (`searchButton()`).
+            // Settings > Home > Tabs can switch to one Library tab plus the round Search button.
+            if tabLayout == .library {
+                Tab("Library", systemImage: "books.vertical", value: AppTab.library) { VodBrowseView(kind: .movies, library: true) }
+                Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
+            } else {
+                Tab("Movies", systemImage: "film", value: AppTab.movies) { VodBrowseView(kind: .movies) }
+                Tab("Shows", systemImage: "tv", value: AppTab.shows) { VodBrowseView(kind: .series) }
+            }
+        }
+        .minimizesTabBarOnScroll()
+        .onChange(of: tabLayout) { _, layout in
+            // Keep the selected tab one that exists in the new layout.
+            switch (layout, model.tab) {
+            case (.library, .movies), (.library, .shows): model.tab = .library
+            case (.separate, .library): model.tab = .movies
+            case (.separate, .search): model.tab = .home
+            default: break
+            }
+        }
+    }
+
+    /// iPad: every section is a tab, and the tab bar turns into a sidebar like the Mac's
+    /// (Dec 2026). Guide is the time grid when the window is wide enough.
+    private var padTabs: some View {
+        @Bindable var model = model
+        return TabView(selection: $model.tab) {
+            Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
+            Tab("Guide", systemImage: "list.bullet.rectangle", value: AppTab.guide) { PadGuideView() }
+            Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
+            Tab("Movies", systemImage: "film", value: AppTab.movies) { VodBrowseView(kind: .movies) }
+            Tab("Shows", systemImage: "tv", value: AppTab.shows) { VodBrowseView(kind: .series) }
+            Tab("Favorites", systemImage: "star.fill", value: AppTab.favorites) { FavoritesView() }
+            if model.playlists.contains(where: \.isJellyfin) {
+                Tab("Downloads", systemImage: "arrow.down.circle", value: AppTab.downloads) {
+                    NavigationStack { DownloadsView() }
+                }
+            }
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .onAppear {
+            // The iPhone's Library tab doesn't exist here.
+            if model.tab == .library { model.tab = .movies }
+        }
+    }
+    #endif
 }
+
+#if os(iOS)
+/// The iPad's Guide: the Mac's time grid in a wide window, the iPhone's channel list in a narrow one
+/// (Split View, Slide Over).
+struct PadGuideView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        if sizeClass == .regular {
+            MacGuideView()
+        } else {
+            GuideView()
+        }
+    }
+}
+#endif

@@ -156,8 +156,8 @@ struct HomeView: View {
             Section("Go to") {
                 Button { model.tab = .guide } label: { Label("Live TV", systemImage: "dot.radiowaves.left.and.right") }
                 Button { model.tab = .sports } label: { Label("Sports", systemImage: "sportscourt") }
-                Button { model.tab = tabLayout == .library ? .library : .movies } label: { Label("Movies", systemImage: "film") }
-                Button { model.tab = tabLayout == .library ? .library : .shows } label: { Label("Shows", systemImage: "tv") }
+                Button { model.tab = tabLayout == .library && !Device.isPad ? .library : .movies } label: { Label("Movies", systemImage: "film") }
+                Button { model.tab = tabLayout == .library && !Device.isPad ? .library : .shows } label: { Label("Shows", systemImage: "tv") }
             }
             if model.playlists.contains(where: \.isJellyfin) {
                 Section {

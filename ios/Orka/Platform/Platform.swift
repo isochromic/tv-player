@@ -25,6 +25,17 @@ extension Image {
     }
 }
 
+/// Which kind of device the app runs on (iPad gets the sidebar and the time-grid guide).
+enum Device {
+    @MainActor static var isPad: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
+    }
+}
+
 /// The keyboard a text field wants on iPhone. Ignored on the Mac.
 enum FieldKeyboard {
     case standard, url

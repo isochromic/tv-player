@@ -254,8 +254,11 @@ struct SettingsView: View {
     private var homeSection: some View {
         Section {
             #if os(iOS)
-            Picker("Tabs", selection: $tabLayout) {
-                ForEach(TabLayout.allCases, id: \.self) { Text($0.label).tag($0) }
+            // The iPad has every section in its sidebar, so this iPhone choice doesn't apply there.
+            if !Device.isPad {
+                Picker("Tabs", selection: $tabLayout) {
+                    ForEach(TabLayout.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
             }
             #endif
             NavigationLink {
