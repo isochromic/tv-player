@@ -229,6 +229,8 @@ private fun VodStrip(vm: AppViewModel, kind: VodKind) {
             }
         }
         st.error != null -> TvButton("Update failed · ${st.error} · OK to try again", onClick = { vm.syncVod(kind) })
+        // Jellyfin: the source pill already names the server; no count or status line (Alex).
+        vm.vodSource?.isJellyfin == true -> Unit
         else -> DimText(vm.vodStatusLine(kind))
     }
 }
