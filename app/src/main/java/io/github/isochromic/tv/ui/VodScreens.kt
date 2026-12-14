@@ -611,14 +611,23 @@ private fun ColumnScope.ShowBody(vm: AppViewModel, item: VodItem, onBackdrop: (S
                 modifier = Modifier.focusRequester(firstFocus),
             )
         }
+        // Shuffle (Alex): every episode of every season, in random order, from the start of each.
+        TvButton(
+            "⤨  Shuffle",
+            onClick = {
+                val all = i.seasons.flatMap { s -> i.episodes[s].orEmpty() }.distinctBy { it.id }.shuffled()
+                val queue = all.mapNotNull { vm.vodChannel(item, it) }
+                if (queue.isNotEmpty()) vm.playVod(queue, 0, fromStart = true)
+            },
+            modifier = if (resumeEp == null) Modifier.focusRequester(firstFocus) else Modifier,
+        )
         if (vm.vodSource?.isJellyfin == true) {
             val fav = vm.isJellyfinFavorite(item.itemId)
             TvButton(if (fav) "♥" else "♡", onClick = { vm.setJellyfinFavorite(item, !fav) })
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
             itemsIndexed(i.seasons) { idx, s ->
-                val mod = if (resumeEp == null && idx == 0) Modifier.focusRequester(firstFocus) else Modifier
-                SeasonChip("Season $s", selected = s == season, onClick = { season = s }, modifier = mod)
+                SeasonChip("Season $s", selected = s == season, onClick = { season = s })
             }
         }
     }
@@ -638,9 +647,10 @@ private fun ColumnScope.ShowBody(vm: AppViewModel, item: VodItem, onBackdrop: (S
                 // Hold OK: Download / Mark watched (Jellyfin).
                 onLongClick = if (jelly) ({ menuFor = if (menuFor == e.id) null else e.id }) else null,
             ) {
-                Text("E${e.number}", fontSize = 16.sp, color = AppColors.TextDim, modifier = Modifier.width(56.dp))
+                EpisodeThumb(e.image ?: i.backdrop, e.number)
+                Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(e.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${e.number}. ${e.title}", fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     e.plot?.let { Text(it, fontSize = 13.sp, color = AppColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     if (r != null) {
                         Spacer(Modifier.height(5.dp))
@@ -657,7 +667,7 @@ private fun ColumnScope.ShowBody(vm: AppViewModel, item: VodItem, onBackdrop: (S
                 }
             }
             if (menuFor == e.id) {
-                Row(Modifier.padding(start = 72.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.padding(start = 160.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (dl == null) TvButton("↓  Download", onClick = { menuFor = null; vm.downloadTarget = item to e })
                     else if (dl.state == DownloadState.DONE) TvButton("Delete download", onClick = { menuFor = null; DownloadCenter.remove(dl.id) }, danger = true)
                     TvButton(if (watched) "Mark unwatched" else "Mark watched", onClick = { menuFor = null; vm.setJellyfinPlayed(e.id, !watched) })
@@ -667,6 +677,22 @@ private fun ColumnScope.ShowBody(vm: AppViewModel, item: VodItem, onBackdrop: (S
         }
     }
     if (jelly) DimText("Hold OK on an episode to download it or mark it watched.", Modifier.padding(top = 6.dp), size = 13)
+}
+
+/** A 16:9 still for an episode row (the episode's own image, else the show's backdrop, else its number). */
+@Composable
+private fun EpisodeThumb(url: String?, number: Int) {
+    Box(
+        Modifier.size(width = 128.dp, height = 72.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Card),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("E$number", fontSize = 15.sp, color = AppColors.TextDim)
+        if (url != null) {
+            val ctx = LocalContext.current
+            val req = remember(url) { ImageRequest.Builder(ctx).data(url).size(256, 144).crossfade(true).build() }
+            AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
 }
 
 @Composable

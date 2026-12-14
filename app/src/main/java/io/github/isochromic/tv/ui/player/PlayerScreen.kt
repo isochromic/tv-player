@@ -92,7 +92,11 @@ private fun buildPlayer(context: Context, dataSource: OkHttpDataSource.Factory):
     val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(20_000, 60_000, 1_500, 3_000)
         .build()
-    val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+    // EXTENSION_RENDERER_MODE_ON: the box's own decoders first, FFmpeg for audio it can't play
+    // (DTS, TrueHD...), which otherwise leaves movies silent.
+    val renderers = DefaultRenderersFactory(context)
+        .setEnableDecoderFallback(true)
+        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
     return ExoPlayer.Builder(context, renderers)
         .setMediaSourceFactory(mediaSources)
         .setLoadControl(loadControl)

@@ -75,6 +75,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
+    // FFmpeg audio decoders (Jellyfin's build, matched to Media3 1.5): DTS, TrueHD, E-AC3 and others the box
+    // can't decode itself; without it such movies play with no sound.
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // QR code for "Import from phone" (encoder only, pure Java).
