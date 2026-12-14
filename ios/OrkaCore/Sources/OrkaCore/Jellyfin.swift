@@ -59,6 +59,10 @@ public struct JellyfinUserData: Hashable, Sendable {
     public var played: Bool
     public var favorite: Bool
     public var lastPlayed: Date?
+    /// Shows: episodes not watched yet.
+    public var unplayedCount: Int? = nil
+    /// 0...100 (movies: how far in; shows: share of episodes watched).
+    public var playedPercentage: Double? = nil
 }
 
 /// One entry from the server, mapped onto Kroma's VOD types.
@@ -371,6 +375,30 @@ public struct JellyfinClient: Sendable {
         ]).map(\.item)
     }
 
+    /// One page of the grid view: every movie (or show) that passes the filters, in the chosen order.
+    /// `downloadedIds` limits it to those titles when "Downloaded" is on (empty = nothing to show).
+    public func libraryPage(_ p: Playlist, kind: ContentKind, query: JellyfinLibraryQuery, downloadedIds: [String],
+                            start: Int, limit: Int) async throws -> (entries: [JellyfinEntry], total: Int) {
+        if query.downloaded && downloadedIds.isEmpty { return ([], 0) }
+        var q = query.parameters(kind: kind, downloadedIds: downloadedIds)
+        q["StartIndex"] = String(start)
+        q["Limit"] = String(limit)
+        q["EnableTotalRecordCount"] = "true"
+        q["EnableUserData"] = "true"
+        let uid = p.jellyfin?.userId ?? ""
+        let data = try await get(p, ["/Items", "/Users/\(uid)/Items"], query: itemsQuery(p, q))
+        let entries = Self.parseEntries(data, server: p.server)
+        return (entries, Self.parseTotal(data) ?? (start + entries.count))
+    }
+
+    /// The genres, years and tags that movies (or shows) on this server have, for the grid's filters.
+    public func filterOptions(_ p: Playlist, kind: ContentKind) async throws -> JellyfinFilterOptions {
+        let data = try await get(p, ["/Items/Filters"], query: [
+            "userId": p.jellyfin?.userId ?? "", "IncludeItemTypes": Self.itemType(kind), "Recursive": "true",
+        ])
+        return Self.parseFilters(data)
+    }
+
     /// Movies and episodes started but not finished, latest first (the server's Continue watching).
     public func resumeEntries(_ p: Playlist, limit: Int = 40) async throws -> [JellyfinEntry] {
         try await items(p, [
@@ -635,6 +663,25 @@ public struct JellyfinClient: Sendable {
         return root as? [[String: Any]] ?? []
     }
 
+    static func parseTotal(_ data: Data) -> Int? {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return (o["TotalRecordCount"] as? NSNumber)?.intValue
+    }
+
+    static func parseFilters(_ data: Data) -> JellyfinFilterOptions {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return JellyfinFilterOptions() }
+        func names(_ key: String) -> [String] {
+            let raw = o[key] as? [Any] ?? []
+            let list = raw.compactMap { v -> String? in
+                if let s = v as? String { return s.trimmedOrNil }
+                return (v as? [String: Any])?.str("Name")
+            }
+            return Array(Set(list)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+        let years = (o["Years"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue ?? Int(($0 as? String) ?? "") }
+        return JellyfinFilterOptions(genres: names("Genres"), years: Array(Set(years)).sorted(by: >), tags: names("Tags"))
+    }
+
     public static func parseEntries(_ data: Data, server: String) -> [JellyfinEntry] {
         parseList(data).compactMap { entry($0, server: server) }
     }
@@ -660,7 +707,9 @@ public struct JellyfinClient: Sendable {
             position: seconds(u["PlaybackPositionTicks"]) ?? 0,
             played: (u["Played"] as? Bool) ?? false,
             favorite: (u["IsFavorite"] as? Bool) ?? false,
-            lastPlayed: date(u.str("LastPlayedDate"))
+            lastPlayed: date(u.str("LastPlayedDate")),
+            unplayedCount: (u["UnplayedItemCount"] as? NSNumber)?.intValue,
+            playedPercentage: (u["PlayedPercentage"] as? NSNumber)?.doubleValue
         )
     }
 

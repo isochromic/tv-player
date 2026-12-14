@@ -688,6 +688,105 @@ final class VodModel {
         resumes.values.filter { $0.item.id == item.id && $0.episode != nil }.max { $0.updated < $1.updated }
     }
 
+    // MARK: Jellyfin grid view
+
+    enum Layout: String { case rows, grid }
+
+    /// Rows (shelves) or grid, per screen; saved on this device.
+    private(set) var layouts: [ContentKind: Layout] = [:]
+
+    func layout(_ kind: ContentKind) -> Layout {
+        if let l = layouts[kind] { return l }
+        return Layout(rawValue: UserDefaults.standard.string(forKey: "vod_layout_\(kind.rawValue)") ?? "") ?? .rows
+    }
+
+    func setLayout(_ layout: Layout, _ kind: ContentKind) {
+        layouts[kind] = layout
+        UserDefaults.standard.set(layout.rawValue, forKey: "vod_layout_\(kind.rawValue)")
+    }
+
+    struct GridState {
+        var playlistId: String
+        var entries: [JellyfinEntry] = []
+        var total: Int?
+        var loading = false
+        var error: String?
+        var loadedAt: Date?
+        var done: Bool { total.map { entries.count >= $0 } ?? false }
+    }
+
+    private(set) var grids: [ContentKind: GridState] = [:]
+    private(set) var gridQueries: [ContentKind: JellyfinLibraryQuery] = [:]
+    private(set) var filterChoices: [String: JellyfinFilterOptions] = [:]
+    @ObservationIgnored private var gridGeneration: [ContentKind: Int] = [:]
+    private static let gridPage = 120
+
+    func gridQuery(_ kind: ContentKind) -> JellyfinLibraryQuery { gridQueries[kind] ?? JellyfinLibraryQuery() }
+
+    func filterOptions(_ kind: ContentKind, playlist p: Playlist?) -> JellyfinFilterOptions? {
+        guard let p else { return nil }
+        return filterChoices["\(p.id)|\(kind.rawValue)"]
+    }
+
+    /// The grid on screen: loads the first page (again after a minute, so watched marks catch up)
+    /// and the filter choices.
+    func openGrid(_ kind: ContentKind, playlist p: Playlist?) {
+        guard let p, p.isJellyfin else { return }
+        let key = "\(p.id)|\(kind.rawValue)"
+        if filterChoices[key] == nil {
+            let client = jellyfin
+            Task { [weak self] in
+                if let o = try? await client.filterOptions(p, kind: kind) { self?.filterChoices[key] = o }
+            }
+        }
+        if let g = grids[kind], g.playlistId == p.id, let at = g.loadedAt, Date().timeIntervalSince(at) < 60 { return }
+        if let g = grids[kind], g.playlistId == p.id, g.loading { return }
+        loadGrid(kind, playlist: p, reset: true)
+    }
+
+    func setGridQuery(_ query: JellyfinLibraryQuery, _ kind: ContentKind, playlist p: Playlist?) {
+        gridQueries[kind] = query
+        guard let p, p.isJellyfin else { return }
+        loadGrid(kind, playlist: p, reset: true)
+    }
+
+    /// The next page, when the last posters scroll into view.
+    func loadMoreGrid(_ kind: ContentKind, playlist p: Playlist?) {
+        guard let p, let g = grids[kind], g.playlistId == p.id, !g.loading, !g.done, g.error == nil,
+              gridQuery(kind).sort != .random else { return }
+        loadGrid(kind, playlist: p, reset: false)
+    }
+
+    private func loadGrid(_ kind: ContentKind, playlist p: Playlist, reset: Bool) {
+        let gen = (gridGeneration[kind] ?? 0) + 1
+        gridGeneration[kind] = gen
+        var state = grids[kind].flatMap { $0.playlistId == p.id ? $0 : nil } ?? GridState(playlistId: p.id)
+        state.loading = true
+        state.error = nil
+        let start = reset ? 0 : state.entries.count
+        grids[kind] = state
+        let query = gridQuery(kind)
+        let ids = Array(Set(downloads.records.filter { $0.playlistId == p.id && $0.state == .done }.map(\.item.itemId)))
+        let limit = query.sort == .random ? 300 : Self.gridPage
+        let client = jellyfin
+        Task { [weak self] in
+            do {
+                let page = try await client.libraryPage(p, kind: kind, query: query, downloadedIds: ids, start: start, limit: limit)
+                guard let self, self.gridGeneration[kind] == gen else { return }
+                var g = self.grids[kind] ?? GridState(playlistId: p.id)
+                g.entries = reset ? page.entries : g.entries + page.entries
+                g.total = query.sort == .random ? g.entries.count : page.total
+                g.loading = false
+                if reset { g.loadedAt = Date() }
+                self.grids[kind] = g
+            } catch {
+                guard let self, self.gridGeneration[kind] == gen else { return }
+                self.grids[kind]?.loading = false
+                self.grids[kind]?.error = Self.friendly(error)
+            }
+        }
+    }
+
     // MARK: Jellyfin
 
     /// The Jellyfin server whose Movies and Shows are showing (Xtream playlists use `storeFor`).

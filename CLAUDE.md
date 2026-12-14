@@ -325,6 +325,15 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   after the first tap; on session start it loads the current channel (default media receiver) and pauses the phone; channel
   changes re-cast (`PlayerView` task). Media from `AppModel.castMedia`: Jellyfin = `JellyfinClient.castURL` (HLS H.264/AAC TS),
   else the stream URL (IPTV servers without CORS may not play on a Chromecast). Ending a session seeks the phone to the TV's spot.
+- Grid view (Alex, Dec 2026; mockup boards 7–9 of "Kroma Jellyfin mockups"): Jellyfin Movies/Shows have a rows/grid switch
+  (`VodLayoutSwitch`, UserDefaults `vod_layout_<kind>`, per device) beside the source pill. Grid = `JellyfinGridView` in
+  `Views/JellyfinGridViews.swift`: 3 posters across (adaptive on Mac), title/year/progress over the art, corner mark
+  (`JellyfinPosterMark`: dot = unwatched movie, number = episodes left, check = show finished). Chips Genres / Years /
+  Sort by / Tags (+ ✕ to reset) open `JellyfinChoiceSheet` (multi-pick; any picked matches) and `JellyfinSortSheet`
+  (sort, order, Show only Unwatched/Favorites/Downloaded). Rules in `OrkaCore/JellyfinLibrary.swift` (`JellyfinLibraryQuery`
+  → /Items parameters; Downloaded = `Ids` of finished downloads). `VodModel` grid section: pages of 120
+  (`libraryPage`, `TotalRecordCount`), Random = one page of 300, first page reloads after a minute; choices from
+  `/Items/Filters`. Filters live in memory only.
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
 
 ## Send to TV / Import from phone (both apps)
