@@ -214,7 +214,8 @@ private fun Sidebar(
     // Room between the highlight and the menu's edges (a bit more once the menu opens).
     val inset by animateDpAsState(if (open) 18.dp else 13.dp, label = "inset")
     // Collapsed, the menu is just its icons over the screen (no panel), so backgrounds run to the edge.
-    val panel by animateFloatAsState(if (open) 1f else 0f, label = "panel")
+    // Open, the panel is slightly see-through.
+    val panel by animateFloatAsState(if (open) 0.88f else 0f, label = "panel")
     Column(
         Modifier
             .graphicsLayer { translationX = slide.toPx() }
