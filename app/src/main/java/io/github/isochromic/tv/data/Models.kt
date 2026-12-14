@@ -11,12 +11,23 @@ data class Playlist(
     val kind: String = KIND_XTREAM,
     /** Optional guide (XMLTV) link for M3U playlists. */
     val epgUrl: String? = null,
+    /** Set for a Jellyfin server (kind "jellyfin"): the sign-in key. [server] is the address that answered. */
+    val jellyfin: JellyfinLogin? = null,
 ) {
     val isM3u: Boolean get() = kind == KIND_M3U
+    val isXtream: Boolean get() = kind == KIND_XTREAM
+    val isJellyfin: Boolean get() = kind == KIND_JELLYFIN
+
+    /** Xtream logins and M3U links have live channels; a Jellyfin server only fills Movies and Shows. */
+    val hasLiveTV: Boolean get() = !isJellyfin
+
+    /** Can fill Movies and Shows. */
+    val hasVod: Boolean get() = isXtream || isJellyfin
 
     companion object {
         const val KIND_XTREAM = "xtream"
         const val KIND_M3U = "m3u"
+        const val KIND_JELLYFIN = "jellyfin"
     }
 }
 

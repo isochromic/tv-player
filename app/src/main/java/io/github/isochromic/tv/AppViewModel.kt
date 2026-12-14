@@ -41,6 +41,18 @@ import io.github.isochromic.tv.data.VodJson
 import io.github.isochromic.tv.data.MovieInfo
 import io.github.isochromic.tv.data.SeriesInfo
 import io.github.isochromic.tv.data.Episode
+import io.github.isochromic.tv.data.ByteText
+import io.github.isochromic.tv.data.DownloadCenter
+import io.github.isochromic.tv.data.DownloadQuality
+import io.github.isochromic.tv.data.DownloadRecord
+import io.github.isochromic.tv.data.DownloadRules
+import io.github.isochromic.tv.data.JellyfinClient
+import io.github.isochromic.tv.data.JellyfinException
+import io.github.isochromic.tv.data.JellyfinMediaInfo
+import io.github.isochromic.tv.data.JellyfinUserData
+import io.github.isochromic.tv.data.MediaSegment
+import io.github.isochromic.tv.data.PendingWatchUpdate
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.LazyListState
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +124,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var activeId by mutableStateOf(prefs.activePlaylistId)
         private set
-    val active: Playlist? get() = playlists.find { it.id == activeId } ?: playlists.firstOrNull()
+    /** The IPTV playlist for Live TV, the guide and Sports (never a Jellyfin server). */
+    val active: Playlist? get() = playlists.find { it.id == activeId && it.hasLiveTV } ?: playlists.firstOrNull { it.hasLiveTV }
+
+    /** The source pill on Movies and Shows: an Xtream login or a Jellyfin server. Per device. */
+    var vodSourceId by mutableStateOf(prefs.vodSourceId)
+        private set
+
+    /** What fills Movies and Shows: the chosen source, else the IPTV playlist (Xtream), else a Jellyfin server. */
+    val vodSource: Playlist?
+        get() = playlists.find { it.id == vodSourceId && it.hasVod } ?: active?.takeIf { it.hasVod }
+            ?: playlists.firstOrNull { it.hasVod }
+
+    /** Everything the source pill can switch between (it shows when there are 2+). */
+    fun vodSources(): List<Playlist> = playlists.filter { it.hasVod }
+
+    fun setVodSource(id: String) {
+        val before = vodSource?.id
+        vodSourceId = id
+        prefs.vodSourceId = id
+        if (vodSource?.id != before) resetVod()
+        vodSource?.id?.let { hiddenVodCategories = loadHiddenVod(it) }
+    }
     var account by mutableStateOf<AccountInfo?>(null)
         private set
     var showAddPlaylist by mutableStateOf(false)
@@ -263,10 +296,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         active?.id?.let {
             hiddenGroups = prefs.hiddenGroups(it)
             featuredGroupIds = prefs.featuredGroups(it)
-            hiddenVodCategories = loadHiddenVod(it)
         }
+        vodSource?.id?.let { hiddenVodCategories = loadHiddenVod(it) }
         loadActive()
         checkForUpdate(manual = false)
+        // Downloads: read the list, restart any that were cut off, and send watch updates made offline.
+        // Never blocks launch.
+        viewModelScope.launch {
+            delay(4_000)
+            withContext(Dispatchers.IO) { DownloadCenter.load(app) }
+            DownloadCenter.kick(app)
+            flushPendingWatch()
+        }
     }
 
     fun categoryName(id: String): String? = categories.firstOrNull { it.id == id }?.name
@@ -431,15 +472,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setActive(id: String) {
-        if (id != activeId) resetVod()
+        // A Jellyfin server has no live TV: picking it means "use it for Movies and Shows".
+        if (playlists.find { it.id == id }?.isJellyfin == true) {
+            setVodSource(id)
+            return
+        }
+        val vodBefore = vodSource?.id
         activeId = id
+        if (vodSource?.id != vodBefore) resetVod()
         prefs.activePlaylistId = id
         categories = emptyList()
         channels = emptyList()
         allChannels = emptyList()
         groupCounts = emptyMap()
         hiddenGroups = prefs.hiddenGroups(id)
-        hiddenVodCategories = loadHiddenVod(id)
+        vodSource?.id?.let { hiddenVodCategories = loadHiddenVod(it) }
         featuredGroupIds = prefs.featuredGroups(id)
         account = null
         epgStates.values.forEach { it.value = null }
@@ -454,7 +501,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deletePlaylist(id: String) {
-        if (vodStoreFor == id) resetVod()
+        val gone = playlists.find { it.id == id }
+        if (gone?.isJellyfin == true) {
+            // Signs this device out on the server and deletes the server's downloads.
+            viewModelScope.launch { jf.signOut(gone) }
+            DownloadCenter.load(getApplication())
+            DownloadCenter.removeAll(id)
+        }
+        if (vodStoreFor == id || vodSource?.id == id) resetVod()
         VodStore.delete(getApplication<Application>(), id)
         playlists = playlists.filterNot { it.id == id }
         prefs.savePlaylists(playlists)
@@ -696,8 +750,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Reads how many titles are saved and when (for Settings). */
     fun loadVodSummaries() {
-        val p = active ?: return
-        if (p.isM3u) return
+        val p = vodSource ?: return
+        if (!p.isXtream) return
         val store = openVodStore(p)
         viewModelScope.launch {
             val sums = withContext(Dispatchers.IO) { VodKind.values().associateWith { store.summary(it) } }
@@ -707,8 +761,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun syncVod(kind: VodKind) {
-        val p = active ?: return
-        if (p.isM3u || vodJobs[kind]?.isActive == true) return
+        val p = vodSource ?: return
+        if (!p.isXtream || vodJobs[kind]?.isActive == true) return
         val store = openVodStore(p)
         setVod(kind) { it.copy(syncing = true, error = null, progress = VodProgress(kind, VodProgress.Step.CATEGORIES)) }
         vodJobs[kind] = viewModelScope.launch {
@@ -773,6 +827,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vodRowStates.clear()
         vodDetail = null
         vodPanel = null
+        jfResume = emptyList()
+        jfFavorites = emptyMap()
+        jfUserData = emptyMap()
         vodStore?.close()
         vodStore = null
         vodStoreFor = null
@@ -780,6 +837,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** One line for Settings (and later the progress strip). */
     fun vodStatusLine(kind: VodKind): String {
+        vodSource?.takeIf { it.isJellyfin }?.let { return "From your Jellyfin server · ${it.jellyfin?.serverName ?: it.name}" }
         val st = vodStatus[kind] ?: VodStatus()
         val p = st.progress
         if (st.syncing && p != null) {
@@ -816,6 +874,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
         val finished: Boolean get() = fraction > 0.95f
+        val streamId: String get() = if (episode != null) "vod.e.${episode.id}" else "vod.m.${item.itemId}"
     }
 
     var vodCategories by mutableStateOf<Map<VodKind, List<Category>>>(emptyMap())
@@ -855,12 +914,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * and (re)build the full catalog in the background when it's missing or over a day old.
      */
     fun openVod(kind: VodKind) {
-        val p = active ?: return
+        val p = vodSource ?: return
         if (p.isM3u) return
         val now = System.currentTimeMillis()
         vodOpenedAt[kind]?.let { if (now - it < 60_000) return }
         vodOpenedAt[kind] = now
         loadVodResumes(p.id)
+        if (p.isJellyfin) {
+            openJellyfin(p, kind)
+            return
+        }
         val store = openVodStore(p)
         viewModelScope.launch {
             val (sum, saved, recent) = withContext(Dispatchers.IO) {
@@ -901,9 +964,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** One category's titles, when its row shows: from the saved catalog, else from the provider. */
     fun loadVodShelf(kind: VodKind, categoryId: String) {
-        val p = active ?: return
+        val p = vodSource ?: return
         val key = vodShelfKey(kind, categoryId)
         if (vodShelves.containsKey(key) || !vodShelfLoading.add(key)) return
+        if (p.isJellyfin) {
+            viewModelScope.launch {
+                val items = try {
+                    jf.titles(p, kind, categoryId.ifEmpty { null })
+                } catch (e: CancellationException) {
+                    vodShelfLoading.remove(key)
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                vodShelfLoading.remove(key)
+                if (vodSource?.id == p.id) vodShelves = vodShelves + (key to items)
+            }
+            return
+        }
         val store = openVodStore(p)
         val fromStore = hasVodCatalog(kind)
         viewModelScope.launch {
@@ -925,21 +1003,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Search the saved catalog (whole words, like channel search). */
     suspend fun searchVod(kind: VodKind, query: String): List<VodItem> {
-        val p = active ?: return emptyList()
+        val p = vodSource ?: return emptyList()
         if (p.isM3u || query.isBlank()) return emptyList()
+        if (p.isJellyfin) return runCatching { jf.search(p, kind, query, 40) }.getOrDefault(emptyList())
         val store = openVodStore(p)
         return withContext(Dispatchers.IO) { runCatching { store.search(kind, query, 40) }.getOrDefault(emptyList()) }
     }
 
     suspend fun movieInfo(item: VodItem): MovieInfo {
         movieInfos[item.key]?.let { return it }
-        val p = active ?: throw java.io.IOException("No playlist")
+        val p = vodSource ?: throw java.io.IOException("No playlist")
+        if (p.isJellyfin) {
+            val (info, ud) = jf.movieInfo(p, item)
+            ud?.let { applyServerState(p, item, null, it, info.durationSec?.toDouble()) }
+            return info.also { movieInfos[item.key] = it }
+        }
         return client.movieInfo(p, item).also { movieInfos[item.key] = it }
     }
 
     suspend fun seriesInfo(item: VodItem): SeriesInfo {
         seriesInfos[item.key]?.let { return it }
-        val p = active ?: throw java.io.IOException("No playlist")
+        val p = vodSource ?: throw java.io.IOException("No playlist")
+        if (p.isJellyfin) {
+            val (info, states) = jf.seriesInfo(p, item)
+            val eps = info.episodes.values.flatten().associateBy { it.id }
+            states.forEach { (id, ud) -> eps[id]?.let { applyServerState(p, item, it, ud, it.durationSec?.toDouble()) } }
+            return info.also { seriesInfos[item.key] = it }
+        }
         return client.seriesInfo(p, item).also { seriesInfos[item.key] = it }
     }
 
@@ -981,8 +1071,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Something the player can play, built from a movie or an episode. */
     fun vodChannel(item: VodItem, episode: Episode?): Channel? {
-        val p = active ?: return null
+        val p = vodSource ?: return null
         val sid = if (episode != null) "vod.e.${episode.id}" else "vod.m.${item.itemId}"
+        if (p.isJellyfin) return jellyfinChannel(p, sid, item, episode)
         val url = if (episode != null) client.vodUrl(p, "series", episode.id, episode.ext)
         else client.vodUrl(p, "movie", item.itemId, item.ext)
         vodNowPlaying[sid] = item to episode
@@ -1009,6 +1100,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun vodProgress(ch: Channel, positionMs: Long, durationMs: Long) {
         val (item, episode) = vodNowPlaying[ch.streamId] ?: return
         if (durationMs <= 0) return
+        reportJellyfin(ch, positionMs, durationMs)
         loadVodResumes(ch.playlistId)
         vodResumes = vodResumes + (ch.streamId to VodResume(item, episode, positionMs, durationMs, System.currentTimeMillis()))
         saveVodResumes()
@@ -1017,7 +1109,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Unfinished movies and shows, newest first; one entry per show (its latest episode). */
     fun continueWatching(kind: VodKind): List<VodResume> {
         val seen = HashSet<String>()
-        return vodResumes.values
+        // Jellyfin: the server's list, unless this device saved a spot in the last 2 minutes.
+        val server = if (vodSource?.isJellyfin == true) jfResume.filter { r ->
+            val local = vodResumes[r.streamId]
+            local == null || local.updatedMs < r.updatedMs || System.currentTimeMillis() - local.updatedMs > 120_000
+        } else emptyList()
+        val merged = vodResumes + server.associateBy { it.streamId }
+        return merged.values
             .filter { it.item.kind == kind && it.positionMs > 30_000 }
             .sortedByDescending { it.updatedMs }
             .filter { seen.add(it.item.key) }
@@ -1026,19 +1124,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Settings > History: how many titles Continue watching holds for this playlist. */
     fun continueWatchingCount(): Int {
-        val p = active ?: return 0
+        val p = vodSource ?: return 0
         if (vodResumesFor != p.id) return 0
         return VodKind.values().sumOf { continueWatching(it).size }
     }
 
     /** Reads the saved resume points (small; for Settings > History). */
     fun loadResumesForSettings() {
-        active?.let { loadVodResumes(it.id) }
+        vodSource?.let { loadVodResumes(it.id) }
     }
 
     /** Clears Continue watching (and the resume points behind it) for the playlist in use. */
     fun clearContinueWatching() {
-        val p = active ?: return
+        val p = vodSource ?: return
+        if (p.isJellyfin) {
+            val ids = (jfResume.map { it.episode?.id ?: it.item.itemId } +
+                vodResumes.values.map { it.episode?.id ?: it.item.itemId }).distinct()
+            jfResume = emptyList()
+            viewModelScope.launch { ids.forEach { runCatching { jf.clearPosition(p, it) } } }
+        }
         loadVodResumes(p.id)
         vodResumes = emptyMap()
         saveVodResumes()
@@ -1052,6 +1156,404 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun lastEpisode(item: VodItem): VodResume? =
         vodResumes.values.filter { it.item.key == item.key && it.episode != null }.maxByOrNull { it.updatedMs }
+
+    // ---- Jellyfin -----------------------------------------------------------------
+    // A Jellyfin server fills Movies and Shows straight from the server (no catalog download). Same
+    // rules as the iPhone app; see CLAUDE.md "Jellyfin servers".
+
+    private val jf by lazy {
+        JellyfinClient(http, JellyfinClient.Device(
+            name = (android.os.Build.MODEL ?: "Android").ifBlank { "Android" },
+            id = prefs.jellyfinDeviceId,
+            version = BuildConfig.VERSION_NAME,
+        ))
+    }
+
+    /** The server's Continue watching (movies and episodes started elsewhere too). */
+    var jfResume by mutableStateOf<List<VodResume>>(emptyList())
+        private set
+    /** The server's favorites shelf, per kind. */
+    var jfFavorites by mutableStateOf<Map<VodKind, List<VodItem>>>(emptyMap())
+        private set
+    /** Watched / favorite marks by Jellyfin item id (movie, show or episode), from the pages you open. */
+    var jfUserData by mutableStateOf<Map<String, JellyfinUserData>>(emptyMap())
+        private set
+
+    private class JfSession(
+        val playlist: Playlist,
+        val itemId: String,
+        val playSessionId: String,
+        /** Playing a downloaded file (reports that fail are kept for later). */
+        val local: Boolean,
+        var started: Boolean = false,
+        var stopped: Boolean = false,
+        var lastReportMs: Long = 0,
+        var positionMs: Long = 0,
+        var durationMs: Long = 0,
+    )
+
+    private val jfSessions = HashMap<String, JfSession>()
+
+    private fun openJellyfin(p: Playlist, kind: VodKind) {
+        viewModelScope.launch {
+            try {
+                val cats = listOf(Category("", "A–Z")) + jf.genres(p, kind)
+                if (vodSource?.id != p.id) return@launch
+                vodCategories = vodCategories + (kind to cats)
+                vodCategoriesError = vodCategoriesError - kind
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (vodSource?.id == p.id) {
+                    vodCategoriesError = vodCategoriesError + (kind to friendly(e))
+                    vodOpenedAt.remove(kind)
+                }
+                return@launch
+            }
+            val recent = runCatching { jf.recentlyAdded(p, kind) }.getOrNull()
+            if (recent != null && vodSource?.id == p.id) vodRecent = vodRecent + (kind to recent)
+            val favs = runCatching { jf.favorites(p, kind) }.getOrNull()
+            if (favs != null && vodSource?.id == p.id) jfFavorites = jfFavorites + (kind to favs)
+            loadJellyfinResume(p)
+        }
+    }
+
+    /** The server's Continue watching, for Movies/Shows and Home. Sends offline watch updates first. */
+    fun loadJellyfinResume(p: Playlist? = vodSource) {
+        if (p == null || !p.isJellyfin) return
+        viewModelScope.launch {
+            flushPendingWatch()
+            val entries = runCatching { jf.resumeEntries(p) }.getOrNull() ?: return@launch
+            if (vodSource?.id != p.id) return@launch
+            jfResume = entries.mapNotNull { e ->
+                val ud = e.userData ?: return@mapNotNull null
+                val dur = e.duration ?: return@mapNotNull null
+                VodResume(e.item, e.episode, (ud.position * 1000).toLong(), (dur * 1000).toLong(), ud.lastPlayedMs ?: 0L)
+            }
+        }
+    }
+
+    /** A spot or watched mark from the server: it wins unless this device saved one in the last 2 minutes. */
+    private fun applyServerState(p: Playlist, item: VodItem, episode: Episode?, ud: JellyfinUserData, durationSec: Double?) {
+        val itemId = episode?.id ?: item.itemId
+        jfUserData = jfUserData + (itemId to ud)
+        loadVodResumes(p.id)
+        val sid = if (episode != null) "vod.e.${episode.id}" else "vod.m.${item.itemId}"
+        val local = vodResumes[sid]
+        if (local != null && System.currentTimeMillis() - local.updatedMs < 120_000) return
+        val dur = ((durationSec ?: 0.0) * 1000).toLong()
+        val at = ud.lastPlayedMs ?: 0L
+        when {
+            ud.position > 0 && dur > 0 -> vodResumes = vodResumes + (sid to VodResume(item, episode, (ud.position * 1000).toLong(), dur, at))
+            local != null && (ud.played || at > local.updatedMs) -> vodResumes = vodResumes - sid
+            else -> return
+        }
+        saveVodResumes()
+    }
+
+    fun isJellyfinFavorite(itemId: String) = jfUserData[itemId]?.favorite == true
+
+    fun isJellyfinPlayed(itemId: String) = jfUserData[itemId]?.played == true
+
+    fun setJellyfinFavorite(item: VodItem, favorite: Boolean) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val old = jfUserData[item.itemId] ?: JellyfinUserData(0.0, false, false, null)
+        jfUserData = jfUserData + (item.itemId to old.copy(favorite = favorite))
+        val list = jfFavorites[item.kind].orEmpty().filterNot { it.key == item.key }
+        jfFavorites = jfFavorites + (item.kind to if (favorite) listOf(item) + list else list)
+        viewModelScope.launch { runCatching { jf.setFavorite(p, item.itemId, favorite) } }
+    }
+
+    fun setJellyfinPlayed(itemId: String, played: Boolean) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val old = jfUserData[itemId] ?: JellyfinUserData(0.0, false, false, null)
+        jfUserData = jfUserData + (itemId to old.copy(played = played, position = 0.0))
+        loadVodResumes(p.id)
+        val gone = vodResumes.filterValues { (it.episode?.id ?: it.item.itemId) == itemId }.keys
+        if (gone.isNotEmpty()) { vodResumes = vodResumes - gone; saveVodResumes() }
+        jfResume = jfResume.filterNot { (it.episode?.id ?: it.item.itemId) == itemId }
+        viewModelScope.launch { runCatching { jf.setPlayed(p, itemId, played) } }
+    }
+
+    /** The movie or episode behind a player channel, when it comes from a Jellyfin server. */
+    fun jellyfinItemId(ch: Channel): String? = jfSessions[ch.streamId]?.itemId
+
+    /** Plays the downloaded file when there is one, else the server's file as it is (ExoPlayer plays them all). */
+    private fun jellyfinChannel(p: Playlist, sid: String, item: VodItem, episode: Episode?): Channel? {
+        val itemId = episode?.id ?: item.itemId
+        val local = DownloadCenter.localFile(p.id, itemId)
+        val old = jfSessions[sid]?.takeIf { it.playlist.id == p.id && it.local == (local != null) && !it.started }
+        val session = old ?: JfSession(p, itemId, UUID.randomUUID().toString().replace("-", ""), local != null)
+        jfSessions[sid] = session
+        val url = local?.let { android.net.Uri.fromFile(it).toString() }
+            ?: JellyfinClient.streamUrl(p, itemId, episode?.ext ?: item.ext, session.playSessionId, prefs.jellyfinDeviceId)
+            ?: return null
+        vodNowPlaying[sid] = item to episode
+        val name = episode?.let { "${item.name} · S${it.season} E${it.number}" } ?: item.name
+        return Channel(playlistId = p.id, streamId = sid, num = 0, name = name, logo = item.poster, categoryId = "", epgId = null, url = url)
+    }
+
+    /** Called by the player about every 10 s: start, progress (at least 9 s apart) and the end. */
+    private fun reportJellyfin(ch: Channel, positionMs: Long, durationMs: Long) {
+        val s = jfSessions[ch.streamId] ?: return
+        if (s.stopped) return
+        s.positionMs = positionMs
+        s.durationMs = durationMs
+        val now = System.currentTimeMillis()
+        val ended = positionMs >= durationMs - 1_000
+        val event = when {
+            ended -> JellyfinClient.PlaybackEvent.STOPPED
+            !s.started -> JellyfinClient.PlaybackEvent.START
+            now - s.lastReportMs >= 9_000 -> JellyfinClient.PlaybackEvent.PROGRESS
+            else -> return
+        }
+        s.started = true
+        s.lastReportMs = now
+        sendJellyfin(s, event)
+    }
+
+    /** The player moved on (another channel, an episode, or closed): tell the server where it stopped. */
+    private fun endJellyfin(ch: Channel?) {
+        val s = ch?.let { jfSessions[it.streamId] } ?: return
+        if (!s.started || s.stopped) return
+        sendJellyfin(s, JellyfinClient.PlaybackEvent.STOPPED)
+    }
+
+    private fun sendJellyfin(s: JfSession, event: JellyfinClient.PlaybackEvent) {
+        if (event == JellyfinClient.PlaybackEvent.STOPPED) {
+            s.stopped = true
+            // A new session for the next time this title plays.
+            jfSessions.entries.removeAll { it.value === s }
+        }
+        val pos = s.positionMs / 1000.0
+        val finished = s.durationMs > 0 && s.positionMs >= s.durationMs * 0.9
+        viewModelScope.launch {
+            try {
+                jf.sendReport(s.playlist, event, s.itemId, s.playSessionId, pos)
+                // The server marks a streamed title watched by itself; a downloaded one may not be its file.
+                if (event == JellyfinClient.PlaybackEvent.STOPPED && s.local && finished) jf.setPlayed(s.playlist, s.itemId, true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (s.local) DownloadCenter.addPending(PendingWatchUpdate(s.playlist.id, s.itemId, pos, finished))
+            }
+            if (event == JellyfinClient.PlaybackEvent.STOPPED) {
+                if (finished) jfUserData[s.itemId]?.let { jfUserData = jfUserData + (s.itemId to it.copy(played = true, position = 0.0)) }
+                if (finished && s.local && prefs.deleteWatchedDownloads) {
+                    DownloadCenter.record(s.playlist.id, s.itemId)?.takeIf { it.episode != null }?.let { DownloadCenter.remove(it.id) }
+                }
+                if (vodSource?.id == s.playlist.id) loadJellyfinResume(s.playlist)
+            }
+        }
+    }
+
+    private var flushing = false
+
+    /** Sends watch updates saved while offline, oldest first; stops at the first that can't get through. */
+    suspend fun flushPendingWatch() {
+        if (flushing || DownloadCenter.pending.isEmpty()) return
+        flushing = true
+        try {
+            for (u in DownloadCenter.pending.toList()) {
+                val p = playlists.find { it.id == u.playlistId && it.isJellyfin }
+                if (p == null) { DownloadCenter.dropPending(u); continue }
+                try {
+                    jf.sendWatchUpdate(p, u)
+                    DownloadCenter.dropPending(u)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: JellyfinException) {
+                    if (e.reason == JellyfinException.Reason.NOT_FOUND) DownloadCenter.dropPending(u) else break
+                } catch (_: Exception) {
+                    break
+                }
+            }
+        } finally {
+            flushing = false
+        }
+    }
+
+    /** Skip intro / recap / credits times for what's playing (empty for live TV and Xtream titles). */
+    suspend fun mediaSegments(ch: Channel): List<MediaSegment> {
+        val s = jfSessions[ch.streamId] ?: return emptyList()
+        return runCatching { jf.segments(s.playlist, s.itemId) }.getOrDefault(emptyList())
+    }
+
+    // ---- Adding a Jellyfin server ----
+
+    fun addJellyfin(name: String, address: String, username: String, password: String, onResult: (String?) -> Unit) {
+        if (address.isBlank() || username.isBlank()) {
+            onResult("Please fill in the server address and username.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val info = jf.findServer(address)
+                val login = jf.signIn(info, username.trim(), password)
+                val p = Playlist(
+                    id = UUID.randomUUID().toString().take(8),
+                    name = name.trim().ifBlank { info.name },
+                    server = info.address,
+                    username = username.trim(),
+                    password = "",
+                    kind = Playlist.KIND_JELLYFIN,
+                    jellyfin = login,
+                )
+                playlists = playlists + p
+                prefs.savePlaylists(playlists)
+                showAddPlaylist = false
+                setVodSource(p.id)
+                onResult(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult(friendly(e))
+            }
+        }
+    }
+
+    /** Edit: a new address or password signs in again; a new name alone just renames. */
+    fun updateJellyfin(old: Playlist, name: String, address: String, username: String, password: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val sameServer = address.isBlank() || JellyfinClient.candidateAddresses(address).firstOrNull() == old.server ||
+                    address.trim().trimEnd('/') == old.server
+                val updated = if (password.isEmpty() && sameServer && username.trim() == old.username) {
+                    old.copy(name = name.trim().ifBlank { old.name })
+                } else {
+                    val info = jf.findServer(address.ifBlank { old.server })
+                    val login = jf.signIn(info, username.trim().ifBlank { old.username }, password)
+                    old.copy(name = name.trim().ifBlank { old.name }, server = info.address,
+                        username = username.trim().ifBlank { old.username }, jellyfin = login)
+                }
+                playlists = playlists.map { if (it.id == old.id) updated else it }
+                prefs.savePlaylists(playlists)
+                closePlaylistEditor()
+                if (vodSource?.id == old.id) resetVod()
+                onResult(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult(friendly(e))
+            }
+        }
+    }
+
+    // ---- Downloads ------------------------------------------------------------------
+    // Rules in data/Downloads.kt (same as the iPhone's); files and the queue in data/DownloadCenter.kt.
+
+    var showDownloads by mutableStateOf(false)
+
+    data class DownloadChoice(
+        val info: JellyfinMediaInfo,
+        val qualities: List<DownloadQuality>,
+        val storage: DownloadCenter.Storage,
+    ) {
+        /** "MKV · 4K · 18.4 GB" for the original, "about 3.9 GB" for a converted copy. */
+        fun sizeText(q: DownloadQuality): String {
+            if (q == DownloadQuality.ORIGINAL) {
+                val parts = listOfNotNull(
+                    info.container?.let { JellyfinClient.cleanExt(it).uppercase().ifEmpty { null } },
+                    info.height?.let { h -> if (h >= 2000) "4K" else "${h}p" },
+                    info.size?.let { ByteText.string(it) },
+                )
+                return parts.joinToString(" · ")
+            }
+            return q.estimatedBytes(info.duration ?: 0.0)?.let { "about " + ByteText.string(it) } ?: "Size not known yet"
+        }
+    }
+
+    /** What the Download picker offers for a movie or episode (asks the server about the file). */
+    suspend fun downloadChoice(item: VodItem, episode: Episode?): DownloadChoice {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: throw java.io.IOException("Downloads need a Jellyfin server")
+        val info = jf.mediaInfo(p, episode?.id ?: item.itemId)
+        val storage = withContext(Dispatchers.IO) { DownloadCenter.currentStorage(getApplication(), prefs) }
+        return DownloadChoice(info, DownloadRules.offered(info.height, info.bitrate), storage)
+    }
+
+    fun startDownload(item: VodItem, episode: Episode?, quality: DownloadQuality, choice: DownloadChoice) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val itemId = episode?.id ?: item.itemId
+        val container = choice.info.container ?: episode?.ext ?: item.ext
+        val url = DownloadRules.url(p, itemId, container, quality, prefs.jellyfinDeviceId) ?: return
+        val duration = choice.info.duration ?: (episode?.durationSec ?: 0).toDouble().takeIf { it > 0 }
+        val r = DownloadRecord(
+            playlistId = p.id,
+            itemId = itemId,
+            item = item,
+            episode = episode,
+            quality = quality,
+            root = choice.storage.root.path,
+            path = p.id + "/" + DownloadRules.fileName(itemId, quality, container),
+            bytesExpected = if (quality == DownloadQuality.ORIGINAL) choice.info.size else quality.estimatedBytes(duration ?: 0.0),
+            duration = duration,
+            wifiOnly = downloadWifiOnly,
+            url = url,
+        )
+        DownloadCenter.enqueue(getApplication(), r)
+    }
+
+    fun downloadState(item: VodItem, episode: Episode?): DownloadRecord? {
+        val p = vodSource ?: return null
+        return DownloadCenter.record(p.id, episode?.id ?: item.itemId)
+    }
+
+    /** Resumes a paused or failed download (with a fresh address, in case the server key changed). */
+    fun resumeDownload(r: DownloadRecord) {
+        val p = playlists.find { it.id == r.playlistId }
+        val container = if (r.quality == DownloadQuality.ORIGINAL) r.path.substringAfterLast('.') else null
+        val url = p?.let { DownloadRules.url(it, r.itemId, container, r.quality, prefs.jellyfinDeviceId) }
+        DownloadCenter.resume(getApplication(), r.id, url)
+    }
+
+    /** Plays a downloaded title from the Downloads screen (works offline, from any source). */
+    fun playDownload(r: DownloadRecord) {
+        val p = playlists.find { it.id == r.playlistId } ?: return
+        if (!r.file.exists()) return
+        loadVodResumes(p.id)
+        val sid = r.streamId
+        val old = jfSessions[sid]?.takeIf { it.local && !it.started }
+        jfSessions[sid] = old ?: JfSession(p, r.itemId, UUID.randomUUID().toString().replace("-", ""), true)
+        vodNowPlaying[sid] = r.item to r.episode
+        val ch = Channel(playlistId = p.id, streamId = sid, num = 0, name = r.displayName, logo = r.item.poster,
+            categoryId = "", epgId = null, url = android.net.Uri.fromFile(r.file).toString())
+        play(listOf(ch), 0)
+    }
+
+    var downloadWifiOnly by mutableStateOf(prefs.downloadWifiOnly)
+        private set
+    var deleteWatchedDownloads by mutableStateOf(prefs.deleteWatchedDownloads)
+        private set
+
+    fun updateDownloadWifiOnly(v: Boolean) {
+        downloadWifiOnly = v
+        prefs.downloadWifiOnly = v
+    }
+
+    fun updateDeleteWatchedDownloads(v: Boolean) {
+        deleteWatchedDownloads = v
+        prefs.deleteWatchedDownloads = v
+    }
+
+    fun downloadStorages(): List<DownloadCenter.Storage> = DownloadCenter.storages(getApplication())
+
+    fun currentDownloadStorage(): DownloadCenter.Storage = DownloadCenter.currentStorage(getApplication(), prefs)
+
+    fun setDownloadStorage(s: DownloadCenter.Storage) {
+        prefs.putString("download_root", s.root.path)
+        downloadStorageVersion++
+    }
+
+    /** Bumped when the storage choice changes, so Settings reads it again. */
+    var downloadStorageVersion by mutableStateOf(0)
+        private set
+
+    /** Downloads screen opened: retry what's waiting and send offline watch updates. */
+    fun openDownloads() {
+        DownloadCenter.load(getApplication())
+        DownloadCenter.kick(getApplication())
+        viewModelScope.launch { flushPendingWatch() }
+    }
 
     // ---- Loading ---------------------------------------------------------
 
@@ -1230,13 +1732,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cur = hiddenVodCategories[kind].orEmpty()
         val next = if (visible) cur - ids.toSet() else cur + ids
         hiddenVodCategories = hiddenVodCategories + (kind to next)
-        active?.id?.let { prefs.saveHiddenVod(kind.key, it, next) }
+        vodSource?.id?.let { prefs.saveHiddenVod(kind.key, it, next) }
     }
 
     /** For Settings: the saved categories, else just the categories from the provider (never the full catalog). */
     fun loadVodCategoriesForSettings(kind: VodKind) {
-        val p = active ?: return
+        val p = vodSource ?: return
         if (p.isM3u) return
+        if (p.isJellyfin) {
+            viewModelScope.launch {
+                val cats = runCatching { jf.genres(p, kind) }.getOrNull() ?: return@launch
+                if (vodSource?.id == p.id) vodCategories = vodCategories + (kind to listOf(Category("", "A–Z")) + cats)
+            }
+            return
+        }
         val store = openVodStore(p)
         viewModelScope.launch {
             var cats = withContext(Dispatchers.IO) { runCatching { store.categories(kind) }.getOrDefault(emptyList()) }
@@ -1295,9 +1804,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * kind (cached in Prefs); without a key (BuildConfig.TMDB_KEY empty) or offline it's the fallback alone.
      */
     fun loadTopForHome(kind: VodKind) {
-        val p = active ?: return
+        val p = vodSource ?: return
         if (p.isM3u || vodTop.containsKey(kind) || kind in vodTopLoading) return
         vodTopLoading += kind
+        if (p.isJellyfin) {
+            viewModelScope.launch {
+                val top = runCatching { FeaturedPicker.weeklyShuffle(jf.topRated(p, kind)) }.getOrDefault(emptyList())
+                vodTopLoading -= kind
+                if (vodSource?.id == p.id) vodTop = vodTop + (kind to top)
+            }
+            return
+        }
         val store = openVodStore(p)
         val key = BuildConfig.TMDB_KEY
         val cacheKey = "tmdb_trending_${kind.key}"
@@ -1360,8 +1877,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Reads Recently added for Home's slides (disk only, never the network or a sync). */
     fun loadRecentForHome(kind: VodKind) {
-        val p = active ?: return
+        val p = vodSource ?: return
         if (p.isM3u || vodRecent.containsKey(kind)) return
+        if (p.isJellyfin) {
+            viewModelScope.launch {
+                val items = runCatching { jf.recentlyAdded(p, kind) }.getOrDefault(emptyList())
+                if (vodSource?.id == p.id && !vodRecent.containsKey(kind)) vodRecent = vodRecent + (kind to items)
+            }
+            return
+        }
         val store = openVodStore(p)
         viewModelScope.launch {
             val (items, cats) = withContext(Dispatchers.IO) {
@@ -1755,6 +2279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Playback --------------------------------------------------------
 
     fun play(queue: List<Channel>, index: Int) {
+        queue.getOrNull(index).let { next -> if (next?.streamId != currentChannel?.streamId) endJellyfin(currentChannel) }
         pauseVodForPlayback()
         playQueue = queue
         playIndex = index
@@ -1788,11 +2313,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun zap(delta: Int) {
         if (playQueue.isEmpty()) return
         pauseVodForPlayback()
+        endJellyfin(currentChannel)
         playIndex = (playIndex + delta).mod(playQueue.size)
         currentChannel?.takeIf { !it.isVod }?.let { addRecent(it) }
     }
 
     fun stopPlayback() {
+        endJellyfin(currentChannel)
         pendingFocusKey = currentChannel?.key
         playQueue = emptyList()
         playIndex = -1

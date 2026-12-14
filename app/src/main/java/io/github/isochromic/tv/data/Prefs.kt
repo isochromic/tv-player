@@ -22,6 +22,7 @@ class Prefs(context: Context) {
                     password = o.getString("password"),
                     kind = o.optString("kind", Playlist.KIND_XTREAM).ifEmpty { Playlist.KIND_XTREAM },
                     epgUrl = o.optString("epgUrl").takeIf { it.isNotEmpty() },
+                    jellyfin = JellyfinLogin.fromJson(o.optJSONObject("jellyfin")),
                 )
             }
         }.getOrDefault(emptyList())
@@ -39,6 +40,7 @@ class Prefs(context: Context) {
                     .put("password", p.password)
                     .put("kind", p.kind)
                     .put("epgUrl", p.epgUrl ?: "")
+                    .putOpt("jellyfin", p.jellyfin?.toJson())
             )
         }
         sp.edit().putString(KEY_PLAYLISTS, arr.toString()).apply()
@@ -47,6 +49,26 @@ class Prefs(context: Context) {
     var activePlaylistId: String?
         get() = sp.getString(KEY_ACTIVE, null)
         set(v) = sp.edit().putString(KEY_ACTIVE, v).apply()
+
+    /** The playlist or Jellyfin server that fills Movies and Shows (the source pill), per device. */
+    var vodSourceId: String?
+        get() = sp.getString("vod_source", null)
+        set(v) = sp.edit().putString("vod_source", v).apply()
+
+    /** Stable id this device gives Jellyfin servers (their Dashboard > Devices list). */
+    val jellyfinDeviceId: String
+        get() = sp.getString("jellyfin_device_id", null) ?: java.util.UUID.randomUUID().toString().replace("-", "").also {
+            sp.edit().putString("jellyfin_device_id", it).apply()
+        }
+
+    /** Settings > Downloads. */
+    var downloadWifiOnly: Boolean
+        get() = sp.getBoolean("download_wifi_only", true)
+        set(v) = sp.edit().putBoolean("download_wifi_only", v).apply()
+
+    var deleteWatchedDownloads: Boolean
+        get() = sp.getBoolean("download_delete_watched", false)
+        set(v) = sp.edit().putBoolean("download_delete_watched", v).apply()
 
     /** Favorite channel keys, in the order they were added. */
     fun favorites(): List<String> {
