@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -242,7 +243,9 @@ fun GuideScreen(vm: AppViewModel) {
             fun widthOf(ms: Long): Dp = timeline * (ms.toFloat() / WINDOW_MS)
 
             Column(Modifier.fillMaxSize()) {
-                TimeRuler(windowStart, chWidth, ::widthOf, offsetHours)
+                TimeRuler(windowStart, chWidth, ::widthOf, offsetHours) { delta ->
+                    offsetHours = (offsetHours + delta).coerceIn(0, MAX_OFFSET_HOURS)
+                }
                 if (list.isEmpty()) {
                     DimText(
                         if (cat == FAVORITES_CATEGORY) "No favorites yet. Hold OK on a channel to add one."
@@ -523,9 +526,33 @@ private fun GuideHeader(focusState: State<GuideFocus?>, now: Long, reserveEnd: D
 }
 
 @Composable
-private fun TimeRuler(windowStart: Long, chWidth: Dp, widthOf: (Long) -> Dp, offsetHours: Int) {
-    Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
+private fun TimeRuler(windowStart: Long, chWidth: Dp, widthOf: (Long) -> Dp, offsetHours: Int, onShift: (Int) -> Unit) {
+    val touch = LocalTouchMode.current
+    Row(Modifier.fillMaxWidth().height(if (touch) 40.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (touch) {
+            // Tablets: the remote's ◀▶ at the edge of the guide become these two buttons.
+            Row(Modifier.width(chWidth).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "‹",
+                    modifier = Modifier.clickable(enabled = offsetHours > 0) { onShift(-1) }.padding(horizontal = 14.dp, vertical = 6.dp),
+                    fontSize = 22.sp,
+                    color = if (offsetHours > 0) AppColors.Text else AppColors.TextDim,
+                )
+                Text(
+                    if (offsetHours == 0) "Now" else "+${offsetHours}h",
+                    modifier = Modifier.clickable { onShift(-offsetHours) }.padding(horizontal = 4.dp, vertical = 6.dp),
+                    fontSize = 13.sp,
+                    color = AppColors.Highlight,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "›",
+                    modifier = Modifier.clickable { onShift(1) }.padding(horizontal = 14.dp, vertical = 6.dp),
+                    fontSize = 22.sp,
+                    color = AppColors.Text,
+                )
+            }
+        } else Text(
             if (offsetHours == 0) "Now" else "+${offsetHours}h",
             modifier = Modifier.width(chWidth).padding(start = 12.dp),
             fontSize = 13.sp,

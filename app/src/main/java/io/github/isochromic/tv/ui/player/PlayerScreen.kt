@@ -10,6 +10,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import io.github.isochromic.tv.ui.LocalTouchMode
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -271,6 +279,15 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     BackHandler(enabled = !mini) { vm.minimizePlayer() }
 
     val upDelta = if (vm.invertKeys) 1 else -1
+    val touch = LocalTouchMode.current
+
+    fun playPause() {
+        when {
+            failed -> { start(); showOverlay() }
+            ended -> { player.seekTo(0); ended = false; status = ""; setPaused(false) }
+            else -> setPaused(!paused)
+        }
+    }
 
     Box(
         modifier
@@ -353,7 +370,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
             },
         )
 
-        if (paused && !mini) {
+        if (paused && !mini && !touch) {
             Box(
                 Modifier
                     .align(Alignment.Center)
@@ -456,6 +473,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         }
                         }
                     }
+                    if (!touch) {
                     Spacer(Modifier.width(24.dp))
                     val hints = when {
                         !channel.isVod -> "OK pause/play   ▲▼ channel   BACK small window"
@@ -463,9 +481,95 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         else -> "OK pause/play   ◀▶ 10s   BACK small window"
                     }
                     Text(hints, fontSize = 14.sp, color = AppColors.TextDim)
+                    }
                 }
             }
         }
+
+        // Tablets: tap the picture to show or hide the controls, swipe up/down to change channel
+        // (or episode), and on-screen buttons stand in for the remote's keys.
+        if (touch && mini) {
+            Box(Modifier.fillMaxSize().clickable { vm.maximizePlayer() })
+        }
+        if (touch && !mini) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { if (showInfo && !paused && !failed) showInfo = false else showOverlay() })
+                    }
+                    .pointerInput(channel.isVod) {
+                        var total = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = {
+                                if (kotlin.math.abs(total) > 60.dp.toPx() && (!channel.isVod || vm.playQueue.size > 1)) {
+                                    vm.zap(if (total < 0) 1 else -1)
+                                }
+                            },
+                        ) { _, dy -> total += dy }
+                    },
+            )
+            AnimatedVisibility(
+                visible = showInfo || paused || failed,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    TouchButton("‹", Modifier.align(Alignment.TopStart).padding(24.dp)) { vm.minimizePlayer() }
+                    TouchButton("✕", Modifier.align(Alignment.TopEnd).padding(24.dp), fontSize = 22.sp) { vm.stopPlayback() }
+                    Row(
+                        Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val gap = Modifier.width(28.dp)
+                        if (channel.isVod) {
+                            if (vm.playQueue.size > 1) {
+                                TouchButton("⏮", size = 56.dp, fontSize = 20.sp) { vm.zap(-1) }
+                                Spacer(gap)
+                            }
+                            TouchButton("−10", size = 64.dp, fontSize = 18.sp) { seekBy(-10_000) }
+                            Spacer(gap)
+                            TouchButton(if (paused || failed || ended) "▶" else "❚❚", size = 84.dp, fontSize = 30.sp) { playPause() }
+                            Spacer(gap)
+                            TouchButton("+10", size = 64.dp, fontSize = 18.sp) { seekBy(10_000) }
+                            if (vm.playQueue.size > 1) {
+                                Spacer(gap)
+                                TouchButton("⏭", size = 56.dp, fontSize = 20.sp) { vm.zap(1) }
+                            }
+                        } else {
+                            TouchButton("CH −", size = 64.dp, fontSize = 15.sp) { vm.zap(-1) }
+                            Spacer(gap)
+                            TouchButton(if (paused || failed) "▶" else "❚❚", size = 84.dp, fontSize = 30.sp) { playPause() }
+                            Spacer(gap)
+                            TouchButton("CH +", size = 64.dp, fontSize = 15.sp) { vm.zap(1) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A round on-screen button for tablets (the TV never shows these). */
+@Composable
+private fun TouchButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 52.dp,
+    fontSize: TextUnit = 28.sp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color(0x99000000))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = fontSize, color = Color.White, fontWeight = FontWeight.SemiBold)
     }
 }
 
