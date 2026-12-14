@@ -19,6 +19,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
 import io.github.isochromic.tv.R
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -232,7 +235,14 @@ private fun Sidebar(
             .padding(horizontal = inset, vertical = 28.dp)
     ) {
         Row(Modifier.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.kroma_mark), contentDescription = "Kroma", modifier = Modifier.size(34.dp))
+            // High-quality filtering: the badge is drawn much smaller than its 256px file, and the default
+            // filter left its round edge jagged.
+            Image(
+                ImageBitmap.imageResource(R.drawable.kroma_mark),
+                contentDescription = "Kroma",
+                modifier = Modifier.size(34.dp),
+                filterQuality = FilterQuality.High,
+            )
             if (open) {
                 Spacer(Modifier.width(12.dp))
                 Column {
