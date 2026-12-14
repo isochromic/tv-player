@@ -472,7 +472,8 @@ fun VodDetailScreen(vm: AppViewModel) {
                 }
             }
         }
-        vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
+        // While the player is full screen, it shows the picker itself.
+        if (vm.currentChannel == null || vm.playerMini) vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
     }
 }
 

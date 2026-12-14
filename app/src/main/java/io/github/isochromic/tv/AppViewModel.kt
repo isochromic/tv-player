@@ -1292,6 +1292,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The movie or episode behind a player channel, when it comes from a Jellyfin server. */
     fun jellyfinItemId(ch: Channel): String? = jfSessions[ch.streamId]?.itemId
 
+    /** The movie (and episode) behind a player channel. */
+    fun vodPlaying(ch: Channel): Pair<VodItem, Episode?>? = vodNowPlaying[ch.streamId]
+
     /** Plays the downloaded file when there is one, else the server's file as it is (ExoPlayer plays them all). */
     private fun jellyfinChannel(p: Playlist, sid: String, item: VodItem, episode: Episode?): Channel? {
         val itemId = episode?.id ?: item.itemId

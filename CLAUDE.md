@@ -327,7 +327,7 @@ downloaded files queue as `PendingWatchUpdate`, flushed 4s after launch, on Home
 Favorites shelf, movie page Download/Favorite/Mark watched, show page hold OK on an episode = Download / Mark watched,
 `ui/DownloadsScreen.kt` (Download picker panel, menu item `Section.DOWNLOADS` shown when a Jellyfin server or download
 exists, Settings > Downloads incl. "Save downloads to" SD card), Home "Continue watching" row (`JellyfinBadge`), player
-Skip intro (`ui/player/PlayerExtras.kt`; OK skips while it shows; credits → next episode) and MENU = favorite.
+Skip intro (`ui/player/PlayerExtras.kt`; OK skips while it shows; credits → next episode) and MENU = favorite. Movies/episodes on the TV have a control row under the time bar (Alex's mockup: Previous, Back 10s, Play/Pause, Ahead 10s, Next episode | Favorite, Download; `VodControlRow`/`vodControls` in PlayerExtras.kt): OK pauses and puts the remote on the row (◀▶ move, OK presses); with the row not in use ◀▶ still jump 10s. Download from the player opens the same `DownloadPanel` (VodScreens skips it while the player is full screen).
 
 ## Send to TV / Import from phone (both apps)
 

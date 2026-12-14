@@ -70,7 +70,9 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import io.github.isochromic.tv.AppViewModel
+import io.github.isochromic.tv.data.DownloadState
 import io.github.isochromic.tv.data.USER_AGENT
+import io.github.isochromic.tv.ui.DownloadPanel
 import io.github.isochromic.tv.ui.AppColors
 import io.github.isochromic.tv.ui.formatTime
 import io.github.isochromic.tv.ui.clockTime
@@ -123,6 +125,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     var vodPos by remember { mutableLongStateOf(0L) }
     var vodDur by remember { mutableLongStateOf(0L) }
     var ended by remember { mutableStateOf(false) }
+    // Movies and episodes on the TV: the button the remote is on in the control row (null = row not in use).
+    var rowFocus by remember { mutableStateOf<VodControl?>(null) }
 
     fun showOverlay() {
         showInfo = true
@@ -271,6 +275,11 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         delay(5_000)
         if (!failed && !paused) showInfo = false
     }
+    LaunchedEffect(showInfo) { if (!showInfo) rowFocus = null }
+    // The Download picker opened from the control row hands the remote back when it closes.
+    LaunchedEffect(vm.downloadTarget == null) {
+        if (vm.downloadTarget == null && !mini) runCatching { focus.requestFocus() }
+    }
 
     // Full screen takes the remote; the small window leaves it to the screen behind.
     LaunchedEffect(mini) {
@@ -293,6 +302,27 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    fun activate(c: VodControl) {
+        when (c) {
+            VodControl.PREV -> vm.zap(-1)
+            VodControl.NEXT -> vm.zap(1)
+            VodControl.BACK -> seekBy(-10_000)
+            VodControl.AHEAD -> seekBy(10_000)
+            VodControl.PLAY -> playPause()
+            VodControl.FAVORITE -> vm.toggleVodFavorite(channel)
+            VodControl.DOWNLOAD -> {
+                val (item, episode) = vm.vodPlaying(channel) ?: return
+                val r = vm.downloadState(item, episode)
+                when (r?.state) {
+                    null -> vm.downloadTarget = item to episode
+                    DownloadState.PAUSED, DownloadState.FAILED -> vm.resumeDownload(r)
+                    else -> {}
+                }
+            }
+        }
+        showOverlay()
+    }
+
     Box(
         modifier
             .background(Color.Black)
@@ -300,32 +330,55 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
             .focusable(enabled = !mini)
             .onPreviewKeyEvent { e ->
                 if (mini) return@onPreviewKeyEvent false
+                // The Download picker is open over the player: let it have the keys.
+                if (vm.downloadTarget != null) return@onPreviewKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
                 val isDown = e.type == KeyEventType.KeyDown
                 if (channel.isVod) {
                     // Movies and episodes: ◀▶ skip 10s, ▲▼ move between episodes, OK pauses (or plays again at the end).
                     val handled = when (code) {
-                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { if (isDown) seekBy(-10_000); true }
-                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (isDown) seekBy(10_000); true }
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (isDown) {
+                                val rf = rowFocus
+                                val left = code == KeyEvent.KEYCODE_DPAD_LEFT
+                                if (!touch && rf != null && showInfo) {
+                                    // In the control row: move along it.
+                                    val list = vodControls(vm, channel)
+                                    val at = list.indexOf(rf).coerceAtLeast(0)
+                                    rowFocus = list[(at + if (left) -1 else 1).coerceIn(0, list.size - 1)]
+                                    showOverlay()
+                                } else seekBy(if (left) -10_000 else 10_000)
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> { if (isDown) seekBy(-10_000); true }
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (isDown) seekBy(10_000); true }
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
                             if (isDown) {
                                 if (vm.playQueue.size > 1) {
                                     val next = code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_CHANNEL_UP
                                     vm.zap(if (next) 1 else -1)
-                                } else showOverlay()
+                                } else {
+                                    showOverlay()
+                                    if (!touch && code == KeyEvent.KEYCODE_DPAD_DOWN) rowFocus = VodControl.PLAY
+                                }
                             }
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
                             if (isDown && e.nativeKeyEvent.repeatCount == 0) {
+                                val rf = rowFocus?.takeIf { code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && showInfo && !touch }
                                 when {
+                                    rf != null -> activate(rf)
                                     code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && !paused && !failed && !ended &&
                                         skip.perform(vm) { player.seekTo(it); vodPos = it } -> showOverlay()
                                     failed -> { start(); showOverlay() }
                                     ended -> { player.seekTo(0); ended = false; status = ""; setPaused(false) }
                                     else -> setPaused(!paused)
                                 }
+                                // OK brings up the control row, on Play/Pause.
+                                if (rf == null && !touch && code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) rowFocus = VodControl.PLAY
                             }
                             true
                         }
@@ -378,7 +431,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         )
 
         if (!mini) {
-            SkipButton(vm, skip, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (showInfo) 190.dp else 48.dp)) {
+            val skipBottom = when { !showInfo -> 48.dp; channel.isVod && !touch -> 280.dp; else -> 190.dp }
+            SkipButton(vm, skip, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = skipBottom)) {
                 skip.perform(vm) { player.seekTo(it); vodPos = it }
             }
         }
@@ -467,6 +521,12 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = if (failed) AppColors.Danger else AppColors.TextDim)
                             Spacer(Modifier.height(10.dp))
                             VodTimeBar({ vodPos }, { vodDur })
+                            if (!touch) {
+                                Spacer(Modifier.height(18.dp))
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    VodControlRow(vm, channel, vodControls(vm, channel), rowFocus, playing = !paused && !failed && !ended)
+                                }
+                            }
                         } else {
                         val cat = vm.categoryName(channel.categoryId)
                         val line = listOfNotNull(
@@ -486,7 +546,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         }
                         }
                     }
-                    if (!touch) {
+                    if (!touch && !channel.isVod) {
                     Spacer(Modifier.width(24.dp))
                     val hints = when {
                         !channel.isVod -> "OK pause/play   ▲▼ channel   BACK small window"
@@ -500,6 +560,9 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+
+        // Download picker opened from the control row (Jellyfin).
+        if (!mini) vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
 
         // Tablets: tap the picture to show or hide the controls, swipe up/down to change channel
         // (or episode), and on-screen buttons stand in for the remote's keys.
