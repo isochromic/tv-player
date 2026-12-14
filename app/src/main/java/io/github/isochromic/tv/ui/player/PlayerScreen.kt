@@ -340,6 +340,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
             .focusable(enabled = !mini)
             .onPreviewKeyEvent { e ->
                 if (mini) return@onPreviewKeyEvent false
+                val code = e.nativeKeyEvent.keyCode
+                val isDown = e.type == KeyEventType.KeyDown
                 // The Download picker is open over the player: let it have the keys.
                 if (vm.downloadTarget != null) return@onPreviewKeyEvent false
                 // The subtitle list is open: ▲▼ move, OK picks, anything else closes it.
@@ -358,8 +360,6 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     showOverlay()
                     return@onPreviewKeyEvent true
                 }
-                val code = e.nativeKeyEvent.keyCode
-                val isDown = e.type == KeyEventType.KeyDown
                 if (channel.isVod) {
                     // Movies and episodes: ◀▶ skip 10s, ▲▼ move between episodes, OK pauses (or plays again at the end).
                     val handled = when (code) {
