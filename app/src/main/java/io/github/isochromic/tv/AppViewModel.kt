@@ -1254,6 +1254,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun isJellyfinFavorite(itemId: String) = jfUserData[itemId]?.favorite == true
 
+    /** The player's favorite mark for a Jellyfin movie, or for the show an episode belongs to. */
+    fun isVodFavorite(ch: Channel): Boolean {
+        if (jfSessions[ch.streamId] == null) return false
+        val item = vodNowPlaying[ch.streamId]?.first ?: return false
+        return isJellyfinFavorite(item.itemId)
+    }
+
+    fun toggleVodFavorite(ch: Channel) {
+        if (jfSessions[ch.streamId] == null) return
+        val item = vodNowPlaying[ch.streamId]?.first ?: return
+        setJellyfinFavorite(item, !isJellyfinFavorite(item.itemId))
+    }
+
     fun isJellyfinPlayed(itemId: String) = jfUserData[itemId]?.played == true
 
     fun setJellyfinFavorite(item: VodItem, favorite: Boolean) {

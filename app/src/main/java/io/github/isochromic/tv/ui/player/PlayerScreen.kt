@@ -83,7 +83,9 @@ private const val MAX_RETRIES = 6
 
 @OptIn(UnstableApi::class)
 private fun buildPlayer(context: Context, dataSource: OkHttpDataSource.Factory): ExoPlayer {
-    val mediaSources = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSource)
+    // DefaultDataSource also opens downloaded files (file://); the network goes through OkHttp.
+    val mediaSources = DefaultMediaSourceFactory(context)
+        .setDataSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, dataSource))
     val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(20_000, 60_000, 1_500, 3_000)
         .build()
@@ -105,6 +107,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     // Kept so each channel can set its own connection details (some M3U channels need them).
     val dataSource = remember { OkHttpDataSource.Factory(vm.http).setUserAgent(USER_AGENT) }
     val player = remember { buildPlayer(context, dataSource) }
+    // Jellyfin: Skip intro / recap / credits (PlayerExtras.kt).
+    val skip = rememberSkip(vm, channel) { player.currentPosition }
     val focus = remember { FocusRequester() }
 
     var status by remember { mutableStateOf("") }
@@ -316,6 +320,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
                             if (isDown && e.nativeKeyEvent.repeatCount == 0) {
                                 when {
+                                    code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && !paused && !failed && !ended &&
+                                        skip.perform(vm) { player.seekTo(it); vodPos = it } -> showOverlay()
                                     failed -> { start(); showOverlay() }
                                     ended -> { player.seekTo(0); ended = false; status = ""; setPaused(false) }
                                     else -> setPaused(!paused)
@@ -323,7 +329,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             }
                             true
                         }
-                        KeyEvent.KEYCODE_MENU -> { if (isDown) showOverlay(); true }
+                        // Jellyfin: MENU marks the movie or show as a favorite on the server.
+                        KeyEvent.KEYCODE_MENU -> { if (isDown) { vm.toggleVodFavorite(channel); showOverlay() }; true }
                         else -> null
                     }
                     if (handled != null) return@onPreviewKeyEvent handled
@@ -369,6 +376,12 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 }
             },
         )
+
+        if (!mini) {
+            SkipButton(vm, skip, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (showInfo) 190.dp else 48.dp)) {
+                skip.perform(vm) { player.seekTo(it); vodPos = it }
+            }
+        }
 
         if (paused && !mini && !touch) {
             Box(
@@ -440,7 +453,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (vm.isFavorite(channel)) {
+                            if (vm.isFavorite(channel) || vm.isVodFavorite(channel)) {
                                 Spacer(Modifier.width(12.dp))
                                 Text("★", fontSize = 24.sp, color = AppColors.Star)
                             }
@@ -477,6 +490,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(24.dp))
                     val hints = when {
                         !channel.isVod -> "OK pause/play   ▲▼ channel   BACK small window"
+                        vm.jellyfinItemId(channel) != null && vm.playQueue.size > 1 -> "OK pause/play   ◀▶ 10s   ▲▼ episode   MENU favorite"
+                        vm.jellyfinItemId(channel) != null -> "OK pause/play   ◀▶ 10s   MENU favorite   BACK small window"
                         vm.playQueue.size > 1 -> "OK pause/play   ◀▶ 10s   ▲▼ episode   BACK small window"
                         else -> "OK pause/play   ◀▶ 10s   BACK small window"
                     }
