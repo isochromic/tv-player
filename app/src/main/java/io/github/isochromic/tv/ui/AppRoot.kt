@@ -72,7 +72,7 @@ const val MINI_PLAYER_MARGIN = 24
 /** True while the small player window is on screen (something plays and Back shrank it). */
 val AppViewModel.miniPlayerShowing: Boolean get() = playerMini && currentChannel != null
 internal val SIDEBAR_COLLAPSED = 76.dp
-private val SIDEBAR_EXPANDED = 230.dp
+private val SIDEBAR_EXPANDED = 240.dp
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
@@ -210,6 +210,8 @@ private fun Sidebar(
     val width by animateDpAsState(if (open) SIDEBAR_EXPANDED else SIDEBAR_COLLAPSED, label = "sidebar")
     // Slides off to the left while you're inside the TV Guide's channels.
     val slide by animateDpAsState(if (hidden && !open) -(SIDEBAR_COLLAPSED + 12.dp) else 0.dp, tween(220), label = "slide")
+    // Room between the highlight and the menu's edges (a bit more once the menu opens).
+    val inset by animateDpAsState(if (open) 18.dp else 13.dp, label = "inset")
     Column(
         Modifier
             .graphicsLayer { translationX = slide.toPx() }
@@ -223,19 +225,19 @@ private fun Sidebar(
             .width(width)
             .fillMaxHeight()
             .background(AppColors.Panel)
-            .padding(horizontal = 10.dp, vertical = 32.dp)
+            .padding(horizontal = inset, vertical = 28.dp)
     ) {
-        Row(Modifier.height(48.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.kroma_mark), contentDescription = "Kroma", modifier = Modifier.size(34.dp))
             if (open) {
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Kroma", fontSize = 18.sp, fontFamily = KronaOne, color = AppColors.Text, maxLines = 1)
-                    Text(vm.active?.name ?: "", fontSize = 12.sp, color = AppColors.TextDim, maxLines = 1)
+                    Text("Kroma", fontSize = 17.sp, fontFamily = KronaOne, color = AppColors.Text, maxLines = 1)
+                    Text(vm.active?.name ?: "", fontSize = 11.sp, color = AppColors.TextDim, maxLines = 1)
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
         Section.entries.forEach { s ->
             val mod = if (s == vm.section) Modifier.focusRequester(firstFocus) else Modifier
             SidebarItem(
@@ -248,14 +250,14 @@ private fun Sidebar(
                     contentDescription = s.label,
                     // The current section's icon carries the accent so you can tell where you are when collapsed.
                     tint = if (vm.section == s && !focused) AppColors.Accent else LocalContentColor.current,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                 )
                 if (open) {
-                    Spacer(Modifier.width(16.dp))
-                    Text(s.label, fontSize = 17.sp, maxLines = 1, softWrap = false)
+                    Spacer(Modifier.width(14.dp))
+                    Text(s.label, fontSize = 15.sp, maxLines = 1, softWrap = false)
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
         }
 
         // While something plays in the small window, a shortcut back to full screen.
@@ -263,12 +265,12 @@ private fun Sidebar(
         if (playing != null && vm.playerMini) {
             Spacer(Modifier.weight(1f))
             SidebarItem(onClick = { vm.maximizePlayer() }, selected = false) {
-                Icon(OrkaIcons.NowPlaying, contentDescription = "Now playing", tint = AppColors.Highlight, modifier = Modifier.size(24.dp))
+                Icon(OrkaIcons.NowPlaying, contentDescription = "Now playing", tint = AppColors.Highlight, modifier = Modifier.size(22.dp))
                 if (open) {
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(14.dp))
                     Column {
-                        Text("Now playing", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1)
-                        Text(playing.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Now playing", fontSize = 11.sp, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1)
+                        Text(playing.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -317,7 +319,7 @@ private fun SidebarItem(
                         pill,
                     ) else Modifier
                 )
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { content(focused) }
     }
