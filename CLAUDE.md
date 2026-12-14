@@ -313,6 +313,22 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   episodes default off, delete all). Removing a server deletes its downloads.
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
 
+**Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of
+Jellyfin.swift: `JellyfinClient`, `JellyfinLogin` in `Playlist.jellyfin`, kind `"jellyfin"`, `MediaSegment` + Intro Skipper
+parsing), `data/Downloads.kt` (port of Downloads.swift rules), `data/DownloadCenter.kt` (list in filesDir `downloads.json` /
+`pending.json`; `DownloadService` = foreground service type dataSync, one download at a time with OkHttp, Range resume for
+originals; files in `getExternalFilesDirs()` → `KromaDownloads/<playlistId>/`, so the SD card works; Prefs `download_root`).
+`AppViewModel`: `active` = IPTV playlist only (`hasLiveTV`), `vodSource` (Prefs `vod_source`) fills Movies/Shows; every VOD
+call site uses `vodSource`; Jellyfin branches in openVod/loadVodShelf/searchVod/movieInfo/seriesInfo/loadTop/loadRecent.
+ExoPlayer plays the original file always (`static=true`, any container), no server HLS. Reporting lives in the view model
+(`reportJellyfin` from `vodProgress`, STOPPED from play/zap/stopPlayback), so PlayerScreen needn't know; offline reports of
+downloaded files queue as `PendingWatchUpdate`, flushed 4s after launch, on Home and on Downloads. UI: Add playlist type row
+(M3U link, Xtream login, Jellyfin), source pill "<name> ⌄" beside the Movies/Shows title (list below it), Jellyfin
+Favorites shelf, movie page Download/Favorite/Mark watched, show page hold OK on an episode = Download / Mark watched,
+`ui/DownloadsScreen.kt` (Download picker panel, menu item `Section.DOWNLOADS` shown when a Jellyfin server or download
+exists, Settings > Downloads incl. "Save downloads to" SD card), Home "Continue watching" row (`JellyfinBadge`), player
+Skip intro (`ui/player/PlayerExtras.kt`; OK skips while it shows; credits → next episode) and MENU = favorite.
+
 ## Send to TV / Import from phone (both apps)
 
 First step toward sync: the iPhone/Mac app sends saved playlists (with logins) to the TV over the LAN,

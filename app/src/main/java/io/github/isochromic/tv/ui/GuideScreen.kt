@@ -97,8 +97,12 @@ fun formatTime(ms: Long): String = SimpleDateFormat("h:mm a", Locale.US).format(
 @Composable
 fun GuideScreen(vm: AppViewModel) {
     when {
-        vm.playlists.isEmpty() -> {
-            CenterMessage("No playlist yet", "Add an Xtream login or an M3U playlist link, or send them from Kroma on your iPhone.") {
+        vm.playlists.isEmpty() || vm.active == null -> {
+            CenterMessage(
+                if (vm.playlists.isEmpty()) "No playlist yet" else "No live TV yet",
+                if (vm.playlists.isEmpty()) "Add an Xtream login or an M3U playlist link, or send them from Kroma on your iPhone."
+                else "Your Jellyfin server fills Movies and Shows. For live channels, add an Xtream login or an M3U playlist link.",
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TvButton("Import from phone", onClick = { vm.openPhoneImport() })
                     TvButton("Add playlist", onClick = { vm.showAddPlaylist = true })
