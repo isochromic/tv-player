@@ -7,6 +7,8 @@ import OrkaCore
 #if canImport(UIKit)
 /// The system AirPlay button (picks an Apple TV or AirPlay speaker for the video and sound).
 struct AirPlayButton: UIViewRepresentable {
+    /// Only used on the Mac (iOS routes the whole app's playback).
+    var player: AVPlayer? = nil
     var tint: UIColor = .white
 
     func makeUIView(context: Context) -> AVRoutePickerView {
@@ -22,7 +24,7 @@ struct AirPlayButton: UIViewRepresentable {
 }
 #else
 struct AirPlayButton: NSViewRepresentable {
-    let player: AVPlayer
+    var player: AVPlayer?
 
     func makeNSView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()

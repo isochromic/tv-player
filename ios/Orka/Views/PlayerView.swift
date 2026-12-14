@@ -206,7 +206,7 @@ struct PlayerView: View {
                             .foregroundStyle(.white)
                     }
                 }
-                AirPlayButton()
+                AirPlayButton(player: player.avPlayer)
                     .frame(width: 44, height: 44)
                     .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityLabel("AirPlay")
