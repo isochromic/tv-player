@@ -329,7 +329,11 @@ private fun DownloadPoster(item: VodItem, sub: String, onLongClick: (() -> Unit)
 
 /** The Downloads rows in Settings (only when there's a Jellyfin server or something downloaded). */
 fun LazyListScope.downloadSettings(vm: AppViewModel) {
-    item { SettingHeader("Downloads") }
+    item {
+        val ctx = LocalContext.current
+        LaunchedEffect(Unit) { DownloadCenter.load(ctx) }
+        SettingHeader("Downloads")
+    }
     item(key = "dl_storage") {
         var open by remember { mutableStateOf(false) }
         val current = remember(vm.downloadStorageVersion) { vm.currentDownloadStorage() }

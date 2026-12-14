@@ -64,8 +64,9 @@ object DownloadCenter {
         tmp.renameTo(f)
     }
 
-    private fun saveRecords() = runCatching { write("downloads.json", DownloadRecord.listToJson(records)) }
-    private fun savePending() = runCatching { write("pending.json", PendingWatchUpdate.listToJson(pending)) }
+    // Nothing is written before the saved list was read (it would wipe it).
+    private fun saveRecords() { if (loaded) runCatching { write("downloads.json", DownloadRecord.listToJson(records)) } }
+    private fun savePending() { if (loaded) runCatching { write("pending.json", PendingWatchUpdate.listToJson(pending)) } }
 
     // ---- Storage ----
 

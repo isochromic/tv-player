@@ -1349,6 +1349,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                if (s.local) DownloadCenter.load(getApplication())
                 if (s.local) DownloadCenter.addPending(PendingWatchUpdate(s.playlist.id, s.itemId, pos, finished))
             }
             if (event == JellyfinClient.PlaybackEvent.STOPPED) {
@@ -1494,6 +1495,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startDownload(item: VodItem, episode: Episode?, quality: DownloadQuality, choice: DownloadChoice) {
         val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        DownloadCenter.load(getApplication())
         val itemId = episode?.id ?: item.itemId
         val container = choice.info.container ?: episode?.ext ?: item.ext
         val url = DownloadRules.url(p, itemId, container, quality, prefs.jellyfinDeviceId) ?: return

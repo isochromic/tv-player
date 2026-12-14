@@ -121,7 +121,7 @@ fun HomeScreen(vm: AppViewModel) {
     // Movies/Shows slides read the saved catalog a few seconds after Home opens, so live channels and
     // scores come first. Never the network, never a sync.
     val vodKinds = if (vm.featured.enabled) vm.featuredKindsInUse.mapNotNull { it.vodKind } else emptyList()
-    LaunchedEffect(vodKinds, vm.active?.id) {
+    LaunchedEffect(vodKinds, vm.vodSource?.id) {
         if (vodKinds.isEmpty()) return@LaunchedEffect
         delay(3_000)
         vodKinds.forEach { vm.loadTopForHome(it) }
