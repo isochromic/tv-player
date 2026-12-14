@@ -235,10 +235,10 @@ private fun Sidebar(
             .padding(horizontal = inset, vertical = 28.dp)
     ) {
         Row(Modifier.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // High-quality filtering: the badge is drawn much smaller than its 256px file, and the default
-            // filter left its round edge jagged.
+            // A copy made at the exact size (68px xhdpi / 102px xxhdpi, smooth downscale of kroma_mark):
+            // shrinking the 256px badge on the fly left its round edge jagged.
             Image(
-                ImageBitmap.imageResource(R.drawable.kroma_mark),
+                ImageBitmap.imageResource(R.drawable.kroma_mark_menu),
                 contentDescription = "Kroma",
                 modifier = Modifier.size(34.dp),
                 filterQuality = FilterQuality.High,
