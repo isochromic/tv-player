@@ -593,6 +593,7 @@ struct VodDetailView: View {
                     Button("Start over") { play(playItem, episode: nil, queue: nil, fromStart: true) }
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
+                DownloadButton(item: playItem, episode: nil)
             }
         } else {
             unplayable(ext)
@@ -701,6 +702,13 @@ struct VodDetailView: View {
     }
 
     private func episodeRow(_ ep: Episode, list: [Episode]) -> some View {
+        HStack(spacing: 8) {
+            episodeButton(ep, list: list)
+            if ep.playsOnApple { DownloadButton(item: item, episode: ep, compact: true) }
+        }
+    }
+
+    private func episodeButton(_ ep: Episode, list: [Episode]) -> some View {
         let r = model.vod.resumes[VodModel.streamId(item, ep)]
         return Button {
             if ep.playsOnApple { play(item, episode: ep, queue: list, fromStart: false) }

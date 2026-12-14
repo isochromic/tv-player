@@ -16,6 +16,14 @@ struct HomeView: View {
         #endif
     }
 
+    private func showDownloads() {
+        #if os(macOS)
+        model.tab = .downloads
+        #else
+        path.append(DownloadsRoute())
+        #endif
+    }
+
     var body: some View {
         let items = model.featuredItems()
         let showFeatured = model.featured.enabled && (!items.isEmpty || model.featuredLoading)
@@ -38,6 +46,7 @@ struct HomeView: View {
             .modifier(FeaturedGuideLoader())
             .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
             .navigationDestination(for: FavoritesRoute.self) { _ in FavoritesList() }
+            .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView() }
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
             .searchButton(vodPages: false)
             .task(id: model.vodSource?.id) {
@@ -149,6 +158,11 @@ struct HomeView: View {
                 Button { model.tab = .sports } label: { Label("Sports", systemImage: "sportscourt") }
                 Button { model.tab = tabLayout == .library ? .library : .movies } label: { Label("Movies", systemImage: "film") }
                 Button { model.tab = tabLayout == .library ? .library : .shows } label: { Label("Shows", systemImage: "tv") }
+            }
+            if model.playlists.contains(where: \.isJellyfin) {
+                Section {
+                    Button(action: showDownloads) { Label("Downloads", systemImage: "arrow.down.circle") }
+                }
             }
         } label: {
             HStack(spacing: 8) {

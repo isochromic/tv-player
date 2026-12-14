@@ -73,6 +73,17 @@ public struct JellyfinEntry: Sendable {
 }
 
 /// A server's name and version, from /System/Info/Public (no sign-in needed).
+/// The file behind a movie or episode.
+public struct JellyfinMediaInfo: Sendable, Equatable {
+    public var size: Int64?
+    /// Bits per second (video + audio).
+    public var bitrate: Int?
+    public var height: Int?
+    public var container: String?
+    /// Seconds.
+    public var duration: Double?
+}
+
 public struct JellyfinServerInfo: Sendable {
     public var address: String
     public var name: String
@@ -383,6 +394,13 @@ public struct JellyfinClient: Sendable {
     /// (and its dashboard shows the stream). The server marks a title watched when it stops near the end.
     public func report(_ p: Playlist, event: PlaybackEvent, itemId: String, playSessionId: String,
                        position: Double, paused: Bool = false, transcoding: Bool = false) async {
+        try? await sendReport(p, event: event, itemId: itemId, playSessionId: playSessionId, position: position,
+                              paused: paused, transcoding: transcoding)
+    }
+
+    /// Same as `report`, but says when the server couldn't be reached (offline downloads queue it).
+    public func sendReport(_ p: Playlist, event: PlaybackEvent, itemId: String, playSessionId: String,
+                           position: Double, paused: Bool = false, transcoding: Bool = false) async throws {
         let path: String
         switch event {
         case .start: path = "/Sessions/Playing"
@@ -396,7 +414,39 @@ public struct JellyfinClient: Sendable {
             "PlayMethod": transcoding ? "Transcode" : "DirectPlay",
         ]
         if event == .progress { body["EventName"] = paused ? "Pause" : "TimeUpdate" }
-        try? await post(p, [path], json: body)
+        try await post(p, [path], json: body)
+    }
+
+    /// Sends a watch update saved while offline: where the title was left, or that it was finished.
+    /// Skipped when the server saw the title played more recently (on another device).
+    public func sendWatchUpdate(_ p: Playlist, _ u: PendingWatchUpdate) async throws {
+        let o = try await fetchItem(p, id: u.itemId)
+        if u.isOlder(thanServer: Self.userData(o)?.lastPlayed) { return }
+        let uid = p.jellyfin?.userId ?? ""
+        let iso = ISO8601DateFormatter().string(from: u.at)
+        try await post(p, ["/UserItems/\(u.itemId)/UserData", "/Users/\(uid)/Items/\(u.itemId)/UserData"],
+                       query: ["userId": uid],
+                       json: ["PlaybackPositionTicks": u.played ? 0 : Int64(max(0, u.position) * Self.ticksPerSecond),
+                              "Played": u.played, "LastPlayedDate": iso])
+        if u.played { try await setPlayed(p, itemId: u.itemId, played: true) }
+    }
+
+    /// The file behind a movie or episode: size, bitrate and picture height (for the Download sheet).
+    public func mediaInfo(_ p: Playlist, itemId: String) async throws -> JellyfinMediaInfo {
+        Self.mediaInfo(try await fetchItem(p, id: itemId))
+    }
+
+    static func mediaInfo(_ o: [String: Any]) -> JellyfinMediaInfo {
+        let src = (o["MediaSources"] as? [[String: Any]])?.first ?? [:]
+        let streams = (src["MediaStreams"] as? [[String: Any]]) ?? (o["MediaStreams"] as? [[String: Any]]) ?? []
+        let video = streams.first { ($0["Type"] as? String) == "Video" }
+        func int64(_ v: Any?) -> Int64? { (v as? NSNumber)?.int64Value }
+        return JellyfinMediaInfo(
+            size: int64(src["Size"]),
+            bitrate: (src["Bitrate"] as? NSNumber)?.intValue ?? (video?["BitRate"] as? NSNumber)?.intValue,
+            height: (video?["Height"] as? NSNumber)?.intValue,
+            container: (src["Container"] as? String) ?? (o["Container"] as? String),
+            duration: seconds(src["RunTimeTicks"] ?? o["RunTimeTicks"]))
     }
 
     // MARK: Playing

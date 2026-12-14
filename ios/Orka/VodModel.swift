@@ -11,6 +11,8 @@ final class VodModel {
     @ObservationIgnored private let client = XtreamClient()
     /// Jellyfin servers: Movies and Shows come straight from the server (no catalog download).
     @ObservationIgnored let jellyfin = JellyfinClient(device: JellyfinDevice.current)
+    /// Offline copies of Jellyfin titles (nothing is read until something asks).
+    let downloads = DownloadManager()
     @ObservationIgnored private var store: VodStore?
     @ObservationIgnored private var storeFor: String?
     @ObservationIgnored private var tasks: [ContentKind: Task<Void, Never>] = [:]
@@ -151,6 +153,7 @@ final class VodModel {
         if storeFor == id { reset() }
         VodStore.remove(playlistId: id)
         UserDefaults.standard.removeObject(forKey: "vod_resume_\(id)")
+        downloads.deleteAll(playlistId: id)
     }
 
     // MARK: Browsing (only once Movies or Shows is opened)
@@ -509,10 +512,12 @@ final class VodModel {
             let container = episode?.ext ?? (episode == nil ? item.ext : nil)
             let mode = JellyfinClient.streamMode(container: container, ffmpegAvailable: VodFormat.ffmpegAvailable)
             let session = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-            address = JellyfinClient.streamURL(p, itemId: itemId, container: container, mode: mode,
-                                               playSessionId: session, deviceId: JellyfinDevice.current.id)
+            // A downloaded copy plays from the device (works offline); progress still goes to the server.
+            let local = downloads.localURL(playlistId: p.id, itemId: itemId)
+            address = local ?? JellyfinClient.streamURL(p, itemId: itemId, container: container, mode: mode,
+                                                        playSessionId: session, deviceId: JellyfinDevice.current.id)
             serverSessions[Self.streamId(item, episode)] = ServerSession(playlist: p, itemId: itemId, sessionId: session,
-                                                                        transcoding: mode == .hls)
+                                                                        transcoding: local == nil && mode == .hls)
         } else if let episode {
             address = XtreamClient.episodeURL(p, episode)
         } else {
@@ -542,6 +547,11 @@ final class VodModel {
     /// The player stopped or moved on from this movie or episode.
     func playbackEnded(_ channel: Channel, position: Double) {
         reportToServer(channel.streamId, position: position, ended: true)
+        // Settings > Downloads: a watched episode's download deletes itself.
+        if downloads.deleteWatched, let r = resumes[channel.streamId], r.finished, let ep = r.episode,
+           let rec = downloads.record(playlistId: channel.playlistId, itemId: ep.id), rec.state == .done {
+            downloads.delete(rec.id)
+        }
     }
 
     private func reportToServer(_ streamId: String, position: Double, ended: Bool) {
@@ -564,9 +574,17 @@ final class VodModel {
         }
         let client = jellyfin
         let snap = s
+        // If the server can't be reached (watching a download offline), the update waits and is sent later.
+        let played = resumes[streamId]?.finished ?? false
+        let later = PendingWatchUpdate(playlistId: s.playlist.id, itemId: s.itemId, position: position, played: played)
+        let dl = downloads
         Task.detached(priority: .utility) {
-            await client.report(snap.playlist, event: event, itemId: snap.itemId, playSessionId: snap.sessionId,
-                                position: position, transcoding: snap.transcoding)
+            do {
+                try await client.sendReport(snap.playlist, event: event, itemId: snap.itemId, playSessionId: snap.sessionId,
+                                            position: position, transcoding: snap.transcoding)
+            } catch {
+                if DownloadManager.isOffline(error) { await dl.queue(later) }
+            }
         }
     }
 
@@ -678,6 +696,8 @@ final class VodModel {
         homeResumesAt = Date()
         let client = jellyfin
         Task { [weak self] in
+            // What was watched offline goes up first, so the server's list includes it.
+            await self?.downloads.flush(p, client: client)
             guard let entries = try? await client.resumeEntries(p) else { return }
             self?.applyServerResumes(p, entries)
         }
