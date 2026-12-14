@@ -509,7 +509,7 @@ struct AddPlaylistForm: View {
         _guideLink = State(initialValue: p?.epgURL ?? "")
     }
 
-    private enum Kind: String, CaseIterable { case xtream = "Xtream", m3u = "M3U link", jellyfin = "Jellyfin" }
+    private enum Kind: String, CaseIterable { case m3u = "M3U link", xtream = "Xtream", jellyfin = "Jellyfin" }
 
     /// Free, legal playlists for trying Kroma out.
     private static let freeSources: [(name: String, link: String)] = [
