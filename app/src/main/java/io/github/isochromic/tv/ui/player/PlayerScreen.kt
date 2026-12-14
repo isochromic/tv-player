@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -127,6 +128,11 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     var ended by remember { mutableStateOf(false) }
     // Movies and episodes on the TV: the button the remote is on in the control row (null = row not in use).
     var rowFocus by remember { mutableStateOf<VodControl?>(null) }
+    // Subtitles: the tracks in the file, and the list above the Subtitles button (open = row in it).
+    var tracks by remember { mutableStateOf(Tracks.EMPTY) }
+    var subsFocus by remember { mutableStateOf<Int?>(null) }
+    val subChoices = remember(tracks) { subtitleChoices(tracks) }
+    val hasSubs = subChoices.size > 1
 
     fun showOverlay() {
         showInfo = true
@@ -186,6 +192,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     else -> Unit
                 }
             }
+
+            override fun onTracksChanged(t: Tracks) { tracks = t }
 
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -275,7 +283,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         delay(5_000)
         if (!failed && !paused) showInfo = false
     }
-    LaunchedEffect(showInfo) { if (!showInfo) rowFocus = null }
+    LaunchedEffect(showInfo) { if (!showInfo) { rowFocus = null; subsFocus = null } }
     // The Download picker opened from the control row hands the remote back when it closes.
     LaunchedEffect(vm.downloadTarget == null) {
         if (vm.downloadTarget == null && !mini) runCatching { focus.requestFocus() }
@@ -290,6 +298,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     }
 
     BackHandler(enabled = !mini) { vm.minimizePlayer() }
+    BackHandler(enabled = !mini && subsFocus != null) { subsFocus = null }
 
     val upDelta = if (vm.invertKeys) 1 else -1
     val touch = LocalTouchMode.current
@@ -309,6 +318,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
             VodControl.BACK -> seekBy(-10_000)
             VodControl.AHEAD -> seekBy(10_000)
             VodControl.PLAY -> playPause()
+            VodControl.SUBTITLES -> subsFocus = selectedSubtitle(subChoices)
             VodControl.FAVORITE -> vm.toggleVodFavorite(channel)
             VodControl.DOWNLOAD -> {
                 val (item, episode) = vm.vodPlaying(channel) ?: return
@@ -332,6 +342,22 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 if (mini) return@onPreviewKeyEvent false
                 // The Download picker is open over the player: let it have the keys.
                 if (vm.downloadTarget != null) return@onPreviewKeyEvent false
+                // The subtitle list is open: ▲▼ move, OK picks, anything else closes it.
+                subsFocus?.let { at ->
+                    if (!isDown) return@onPreviewKeyEvent true
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_UP -> subsFocus = (at - 1).coerceAtLeast(0)
+                        KeyEvent.KEYCODE_DPAD_DOWN -> subsFocus = (at + 1).coerceAtMost(subChoices.size - 1)
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            subChoices.getOrNull(at)?.let { applySubtitle(player, it) }
+                            subsFocus = null
+                        }
+                        KeyEvent.KEYCODE_BACK -> return@onPreviewKeyEvent false
+                        else -> subsFocus = null
+                    }
+                    showOverlay()
+                    return@onPreviewKeyEvent true
+                }
                 val code = e.nativeKeyEvent.keyCode
                 val isDown = e.type == KeyEventType.KeyDown
                 if (channel.isVod) {
@@ -343,7 +369,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                                 val left = code == KeyEvent.KEYCODE_DPAD_LEFT
                                 if (!touch && rf != null && showInfo) {
                                     // In the control row: move along it.
-                                    val list = vodControls(vm, channel)
+                                    val list = vodControls(vm, channel, hasSubs)
                                     val at = list.indexOf(rf).coerceAtLeast(0)
                                     rowFocus = list[(at + if (left) -1 else 1).coerceIn(0, list.size - 1)]
                                     showOverlay()
@@ -524,7 +550,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             if (!touch) {
                                 Spacer(Modifier.height(18.dp))
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    VodControlRow(vm, channel, vodControls(vm, channel), rowFocus, playing = !paused && !failed && !ended)
+                                    VodControlRow(vm, channel, vodControls(vm, channel, hasSubs), rowFocus, playing = !paused && !failed && !ended)
                                 }
                             }
                         } else {
@@ -559,6 +585,15 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+
+        // Subtitle list, above the control row on the right.
+        val subsAt = subsFocus
+        if (!mini && subsAt != null && showInfo) {
+            SubtitleList(
+                subChoices, selectedSubtitle(subChoices), subsAt,
+                Modifier.align(Alignment.BottomEnd).padding(end = 160.dp, bottom = 150.dp),
+            )
         }
 
         // Download picker opened from the control row (Jellyfin).

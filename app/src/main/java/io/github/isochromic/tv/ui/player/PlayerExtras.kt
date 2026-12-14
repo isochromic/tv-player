@@ -18,6 +18,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.tv.material3.Icon
 import io.github.isochromic.tv.data.DownloadState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -111,15 +116,16 @@ fun SkipButton(vm: AppViewModel, state: SkipState, modifier: Modifier, onSkip: (
 
 enum class VodControl(val label: String) {
     PREV("Previous"), BACK("Back 10s"), PLAY("Pause"), AHEAD("Ahead 10s"), NEXT("Next episode"),
-    FAVORITE("Favorite"), DOWNLOAD("Download"),
+    SUBTITLES("Subtitles"), FAVORITE("Favorite"), DOWNLOAD("Download"),
 }
 
 /** The buttons for this title: Previous/Next only with a season queue, Favorite/Download only for Jellyfin. */
-fun vodControls(vm: AppViewModel, channel: Channel): List<VodControl> = buildList {
+fun vodControls(vm: AppViewModel, channel: Channel, hasSubtitles: Boolean): List<VodControl> = buildList {
     val episodes = vm.playQueue.size > 1
     if (episodes) add(VodControl.PREV)
     add(VodControl.BACK); add(VodControl.PLAY); add(VodControl.AHEAD)
     if (episodes) add(VodControl.NEXT)
+    if (hasSubtitles) add(VodControl.SUBTITLES)
     if (vm.jellyfinItemId(channel) != null) {
         add(VodControl.FAVORITE)
         if (vm.vodPlaying(channel) != null) add(VodControl.DOWNLOAD)
@@ -146,6 +152,10 @@ private object PlayerIcons {
     val Heart = playerIcon("Heart", listOf("M12,20 C12,20 3,14.5 3,8.5 A4.5,4.5 0 0 1 12,7 A4.5,4.5 0 0 1 21,8.5 C21,14.5 12,20 12,20 Z"))
     val HeartFilled = playerIcon("HeartFilled", emptyList(), listOf("M12,20 C12,20 3,14.5 3,8.5 A4.5,4.5 0 0 1 12,7 A4.5,4.5 0 0 1 21,8.5 C21,14.5 12,20 12,20 Z"))
     val Download = playerIcon("Download", listOf("M12,4 V15", "M7,10.5 L12,15.5 L17,10.5", "M5,20 H19"))
+    val Subtitles = playerIcon("Subtitles", listOf(
+        "M4,6 H20 A1.5,1.5 0 0 1 21.5,7.5 V16.5 A1.5,1.5 0 0 1 20,18 H4 A1.5,1.5 0 0 1 2.5,16.5 V7.5 A1.5,1.5 0 0 1 4,6 Z",
+        "M10.5,10.2 A2.2,2.2 0 1 0 10.5,13.8", "M17,10.2 A2.2,2.2 0 1 0 17,13.8",
+    ))
     val Done = playerIcon("Done", listOf("M5,12.5 L10,17.5 L19,7"))
 }
 
@@ -154,7 +164,7 @@ private object PlayerIcons {
 fun VodControlRow(vm: AppViewModel, channel: Channel, controls: List<VodControl>, focused: VodControl?, playing: Boolean) {
     Row(verticalAlignment = Alignment.Top) {
         controls.forEachIndexed { i, c ->
-            if (c == VodControl.FAVORITE) {
+            if (c >= VodControl.SUBTITLES && (i == 0 || controls[i - 1] < VodControl.SUBTITLES)) {
                 Box(Modifier.padding(top = 8.dp).width(1.dp).height(40.dp).background(Color(0x40FFFFFF)))
                 Spacer(Modifier.width(18.dp))
             } else if (i > 0) Spacer(Modifier.width(18.dp))
@@ -175,6 +185,7 @@ fun VodControlRow(vm: AppViewModel, channel: Channel, controls: List<VodControl>
                 VodControl.BACK -> PlayerIcons.Back
                 VodControl.AHEAD -> PlayerIcons.Ahead
                 VodControl.PLAY -> if (playing) PlayerIcons.Pause else PlayerIcons.Play
+                VodControl.SUBTITLES -> PlayerIcons.Subtitles
                 VodControl.FAVORITE -> if (vm.isVodFavorite(channel)) PlayerIcons.HeartFilled else PlayerIcons.Heart
                 VodControl.DOWNLOAD -> if (record?.state == DownloadState.DONE) PlayerIcons.Done else PlayerIcons.Download
             }
@@ -197,6 +208,78 @@ fun VodControlRow(vm: AppViewModel, channel: Channel, controls: List<VodControl>
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(label, fontSize = 12.sp, color = if (on) Color.White else AppColors.TextDim)
+            }
+        }
+    }
+}
+
+// ---- Subtitles (text tracks in the file; ExoPlayer draws them in PlayerView's subtitle view) ----
+
+/** One subtitle choice; [group] null = Off. */
+class SubTrack(val label: String, val group: Tracks.Group?, val index: Int, val language: String?)
+
+/** Off, then every subtitle track the player can show, named by language ("English (forced)"). */
+fun subtitleChoices(tracks: Tracks): List<SubTrack> {
+    val out = mutableListOf(SubTrack("Off", null, -1, null))
+    var n = 0
+    for (g in tracks.groups) {
+        if (g.type != C.TRACK_TYPE_TEXT) continue
+        for (i in 0 until g.length) {
+            if (!g.isTrackSupported(i)) continue
+            n++
+            val f = g.getTrackFormat(i)
+            val lang = f.language?.takeIf { it.isNotBlank() && it != C.LANGUAGE_UNDETERMINED }
+            val langName = lang?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank { null } }
+            var name = f.label?.takeIf { it.isNotBlank() } ?: langName ?: "Subtitles $n"
+            if (f.selectionFlags and C.SELECTION_FLAG_FORCED != 0 && !name.contains("forced", true)) name += " (forced)"
+            out += SubTrack(name, g, i, lang)
+        }
+    }
+    return out
+}
+
+/** Index in [choices] of what's showing (0 = Off). */
+fun selectedSubtitle(choices: List<SubTrack>): Int =
+    choices.indexOfFirst { it.group != null && it.group.isTrackSelected(it.index) }.coerceAtLeast(0)
+
+/** Shows [choice] (or none). The language is kept as the preference, so the next episode starts with it. */
+fun applySubtitle(player: Player, choice: SubTrack) {
+    val b = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+    val g = choice.group
+    if (g == null) {
+        b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+    } else {
+        b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, choice.index))
+            .setPreferredTextLanguage(choice.language)
+    }
+    player.trackSelectionParameters = b.build()
+}
+
+/** The small list above the Subtitles button. */
+@Composable
+fun SubtitleList(choices: List<SubTrack>, selected: Int, focused: Int, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .width(220.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xEE121218))
+            .border(1.dp, Color(0xFF2A2A34), RoundedCornerShape(12.dp))
+            .padding(6.dp),
+    ) {
+        choices.forEachIndexed { i, c ->
+            val on = i == focused
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) AppColors.Accent.copy(alpha = 0.16f) else Color.Transparent)
+                    .border(2.dp, if (on) AppColors.Accent else Color.Transparent, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(c.label, fontSize = 14.sp, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                if (i == selected) Text("✓", fontSize = 14.sp, color = AppColors.Accent)
             }
         }
     }
