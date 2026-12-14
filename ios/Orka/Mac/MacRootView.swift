@@ -27,6 +27,9 @@ struct MacMainView: View {
                 sidebarRow("Shows", "tv", .shows)
                 sidebarRow("Favorites", "star", .favorites)
                 sidebarRow("Search", "magnifyingglass", .search)
+                if model.playlists.contains(where: \.isJellyfin) {
+                    sidebarRow("Downloads", "arrow.down.circle", .downloads)
+                }
 
                 if let p = model.active {
                     Section("Playlist") {
@@ -49,6 +52,7 @@ struct MacMainView: View {
                 case .library: VodBrowseView(kind: .movies, library: true)
                 case .favorites: FavoritesView()
                 case .search: SearchView()
+                case .downloads: NavigationStack { DownloadsView() }
                 }
             }
             .frame(minWidth: 640, minHeight: 480)

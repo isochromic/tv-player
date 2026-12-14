@@ -26,6 +26,7 @@ struct SettingsView: View {
                 playerSection
                 appearanceSection
                 historySection
+                if model.playlists.contains(where: \.isJellyfin) { DownloadsSettingsSection() }
                 aboutSection
             }
             .scrollContentBackground(.hidden)

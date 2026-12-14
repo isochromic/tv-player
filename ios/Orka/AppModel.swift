@@ -4,7 +4,7 @@ import SwiftUI
 import OrkaCore
 
 enum AppTab: Hashable {
-    case home, guide, sports, movies, shows, library, favorites, search
+    case home, guide, sports, movies, shows, library, favorites, search, downloads
 }
 
 /// iPhone tab bar (Settings > Home > Tabs). iOS fits five items, and a search tab counts as one.
@@ -240,6 +240,7 @@ final class AppModel {
         if let id = vodSource?.id { loadHiddenVod(id) }
 
         vod.activePlaylist = { [weak self] in self?.vodSource }
+        vod.downloads.playlist = { [weak self] id in self?.playlists.first { $0.id == id } }
         player.urlProvider = { [weak self] channel in self?.streamURL(for: channel) }
         player.headersProvider = { [weak self] channel in self?.streamHeaders(for: channel) ?? [:] }
         player.onTuned = { [weak self] channel in self?.noteWatched(channel) }
@@ -282,6 +283,9 @@ final class AppModel {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             CloudSync.shared.start()
+            // Downloads still running when Kroma closed carry on (a small saved list, no network).
+            try? await Task.sleep(for: .seconds(2))
+            self.vod.downloads.loadIfNeeded()
         }
         await loadActive()
     }

@@ -295,9 +295,23 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
 - Send to TV skips Jellyfin servers (`AppModel.tvPlaylists`, `TVTransfer.payload`). iCloud: the login syncs with the
   playlist (Keychain); `CloudMerge.sameSource` tells Jellyfin from Xtream.
 - Device id: UserDefaults `jellyfin_device_id` (per device, not synced). Removing the server signs out (`/Sessions/Logout`).
-- Mockups (Dec 2026, awaiting Alex): artifact "Kroma Jellyfin mockups" — source switcher pill on Home/Movies/Shows,
-  switch sheet, Jellyfin sign-in, download sheet (Original / 1080p / 720p / 480p), Downloads screen. Not built yet:
-  the pill switcher, Quick Connect, downloads/offline, Next up, Jellyfin Live TV.
+- Mockups approved (Alex, Dec 2026): artifact "Kroma Jellyfin mockups". Add playlist type order: M3U link, Xtream, Jellyfin.
+- **Downloads (offline)**: rules in `OrkaCore/Downloads.swift` (unit-tested in `DownloadsTests`; port these to Kotlin for the
+  Android tablets): `DownloadQuality` original / high 1080p 8 Mbps / medium 720p 4 Mbps / small 480p 1.5 Mbps (+ AAC 192/128k
+  stereo); `DownloadRules.url` = original `/Videos/{id}/stream.<ext>?static=true`, else `/Videos/{id}/stream.mp4?static=false`
+  with H.264/AAC/MaxWidth/MaxHeight/VideoBitRate (server converts while sending, size unknown ahead); `offered` hides
+  converted sizes that wouldn't be smaller than the file; file name `<itemId>-<quality>.<ext>` under
+  `<playlistId>/`; `DownloadRecord` (JSON list); `PendingWatchUpdate` = offline watch updates, newest per title, sent later
+  through `/UserItems/{id}/UserData` (+ played mark), skipped if the server's LastPlayedDate is newer.
+  App: `Orka/DownloadManager.swift` (`vod.downloads`; background URLSession `io.github.isochromic.tv.downloads`, files in
+  Library/KromaDownloads (no spaces in the path, so FFmpeg opens it; excluded from backup), `downloads.json`/`pending.json`,
+  loaded 4s after launch to reconnect running downloads; pause keeps resume data). `VodModel.channel(for:)` plays the local
+  file when there is one; a report that fails offline is queued; `loadForHome` and the Downloads screen flush the queue first.
+  Views in `Views/DownloadsViews.swift`: `DownloadButton` (movie page; compact on episode rows), `DownloadSheet` (sizes from
+  `JellyfinClient.mediaInfo`, free space, Wi-Fi only), `DownloadsView` (Home ⌄ menu > Downloads on iPhone, sidebar on Mac;
+  Downloading / Movies / Shows, pending-updates banner, storage), Settings > Downloads (Wi-Fi only default on, delete watched
+  episodes default off, delete all). Removing a server deletes its downloads.
+- Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
 
 ## Send to TV / Import from phone (both apps)
 
