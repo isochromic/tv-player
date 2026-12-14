@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -212,6 +213,8 @@ private fun Sidebar(
     val slide by animateDpAsState(if (hidden && !open) -(SIDEBAR_COLLAPSED + 12.dp) else 0.dp, tween(220), label = "slide")
     // Room between the highlight and the menu's edges (a bit more once the menu opens).
     val inset by animateDpAsState(if (open) 18.dp else 13.dp, label = "inset")
+    // Collapsed, the menu is just its icons over the screen (no panel), so backgrounds run to the edge.
+    val panel by animateFloatAsState(if (open) 1f else 0f, label = "panel")
     Column(
         Modifier
             .graphicsLayer { translationX = slide.toPx() }
@@ -224,7 +227,7 @@ private fun Sidebar(
             }
             .width(width)
             .fillMaxHeight()
-            .background(AppColors.Panel)
+            .drawBehind { drawRect(AppColors.Panel.copy(alpha = panel)) }
             .padding(horizontal = inset, vertical = 28.dp)
     ) {
         Row(Modifier.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
