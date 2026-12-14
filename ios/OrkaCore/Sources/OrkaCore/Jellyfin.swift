@@ -603,6 +603,21 @@ public struct JellyfinClient: Sendable {
         return comps.url
     }
 
+    /// For a Chromecast: server HLS in what every Chromecast plays (H.264 + AAC stereo, TS segments).
+    public static func castURL(_ p: Playlist, itemId: String, deviceId: String) -> URL? {
+        guard let login = p.jellyfin else { return nil }
+        let q: [String: String] = [
+            "MediaSourceId": itemId, "api_key": login.token, "DeviceId": deviceId,
+            "PlaySessionId": UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
+            "VideoCodec": "h264", "AudioCodec": "aac", "TranscodingMaxAudioChannels": "2",
+            "SegmentContainer": "ts", "MaxStreamingBitrate": "20000000",
+            "AllowVideoStreamCopy": "true", "AllowAudioStreamCopy": "true",
+        ]
+        guard var comps = URLComponents(string: p.server + "/Videos/\(itemId)/master.m3u8") else { return nil }
+        comps.queryItems = q.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return comps.url
+    }
+
     public enum ImageKind: String, Sendable { case primary = "Primary", backdrop = "Backdrop", thumb = "Thumb" }
 
     public static func imageURL(_ server: String, itemId: String, kind: ImageKind, tag: String?, maxWidth: Int) -> String {

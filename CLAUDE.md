@@ -319,7 +319,13 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   `vod.toggleFavorite`) and `DownloadButton`. Skip intro/recap/credits (`SkipSegmentButton`, `Views/PlayerExtras.swift`)
   from `/MediaSegments/{id}` (Jellyfin 10.10+, Intro Skipper fills it), else Intro Skipper's `/Episode/{id}/IntroSkipperSegments`
   or `/IntroTimestamps/v1`; in an episode's credits with a next one queued it says "Next episode". Nav titles: Krona 24 (was 28).
-- Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once, Chromecast.
+- Chromecast (iPhone only, Alex OK'd Google's kit, Dec 2026): SPM `GoogleCast` (SRG SSR mirror of Google's dynamic
+  xcframework, exactVersion in project.yml, Orka target only) + NSBonjourServices `_googlecast._tcp`/`_CC1AD845._googlecast._tcp`.
+  `Orka/CastController.swift` (`#if canImport(GoogleCast)`): Cast kit set up only when a player shows `CastButton`, discovery
+  after the first tap; on session start it loads the current channel (default media receiver) and pauses the phone; channel
+  changes re-cast (`PlayerView` task). Media from `AppModel.castMedia`: Jellyfin = `JellyfinClient.castURL` (HLS H.264/AAC TS),
+  else the stream URL (IPTV servers without CORS may not play on a Chromecast). Ending a session seeks the phone to the TV's spot.
+- Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
 
 ## Send to TV / Import from phone (both apps)
 

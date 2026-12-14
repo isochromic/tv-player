@@ -252,6 +252,11 @@ final class AppModel {
             self?.vod.playbackEnded(channel, position: position)
         }
         player.onPictureInPictureStarted = { [weak self] in self?.showPlayer = false }
+        #if os(iOS) && canImport(GoogleCast)
+        // Only hands over references; the Cast kit itself starts when a player shows its Cast button.
+        CastController.shared.player = player
+        CastController.shared.mediaProvider = { [weak self] channel in self?.castMedia(for: channel) }
+        #endif
         player.onRestoreFromPictureInPicture = { [weak self] in self?.showPlayer = true }
     }
 
@@ -261,6 +266,26 @@ final class AppModel {
         guard let p = playlists.first(where: { $0.id == channel.playlistId }) else { return nil }
         return XtreamClient.streamURL(p, channel)
     }
+
+    #if os(iOS) && canImport(GoogleCast)
+    /// What a Chromecast plays for a channel or title (it fetches the stream itself, so no local files).
+    func castMedia(for channel: Channel) -> CastMedia? {
+        if channel.isVod, let p = jellyfinServer(for: channel), let entry = vod.playing(channel) {
+            let itemId = entry.episode?.id ?? entry.item.itemId
+            guard let url = JellyfinClient.castURL(p, itemId: itemId, deviceId: JellyfinDevice.current.id) else { return nil }
+            return CastMedia(url: url, contentType: "application/x-mpegURL", live: false)
+        }
+        guard let url = streamURL(for: channel), !url.isFileURL else { return nil }
+        let type: String
+        switch url.pathExtension.lowercased() {
+        case "mp4", "m4v", "mov": type = "video/mp4"
+        case "mkv": type = "video/x-matroska"
+        case "ts": type = "video/mp2t"
+        default: type = "application/x-mpegURL"
+        }
+        return CastMedia(url: url, contentType: type, live: !channel.isVod)
+    }
+    #endif
 
     /// Extra connection details some M3U channels need (iptv-org lists name them per channel).
     private func streamHeaders(for channel: Channel) -> [String: String] {

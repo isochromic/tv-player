@@ -155,7 +155,12 @@ struct PlayerView: View {
         .hidesStatusBar(!showControls && !showInfo)
         .preferredColorScheme(.dark)
         .task { poke() }
-        .task(id: player.current?.id) { model.loadPlayerExtras() }
+        .task(id: player.current?.id) {
+            model.loadPlayerExtras()
+            #if canImport(GoogleCast)
+            CastController.shared.castCurrent()
+            #endif
+        }
         .onChange(of: player.current?.id) {
             if player.current == nil { model.showPlayer = false } else { poke() }
         }
@@ -205,6 +210,12 @@ struct PlayerView: View {
                     .frame(width: 44, height: 44)
                     .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityLabel("AirPlay")
+                #if canImport(GoogleCast)
+                CastButton()
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("Cast to a Chromecast")
+                #endif
                 if AVPictureInPictureController.isPictureInPictureSupported() {
                     roundButton("pip.enter", label: "Picture in picture") { goToPictureInPicture() }
                 }
