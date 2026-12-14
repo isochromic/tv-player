@@ -35,6 +35,7 @@ final class PlayerModel {
     /// A movie or episode stopped playing (closed, finished, or another one started). Position in seconds.
     @ObservationIgnored var onVodEnded: (@MainActor (Channel, Double) -> Void)?
     @ObservationIgnored private var pendingSeek: Double?
+    @ObservationIgnored private var seekCheck: Task<Void, Never>?
     @ObservationIgnored private var timeObserver: Any?
 
     @ObservationIgnored let avPlayer = AVPlayer()
@@ -651,9 +652,26 @@ final class PlayerModel {
         vodPosition = seconds
         if activeEngine == .ffmpeg {
             ffmpeg.seek(to: seconds)
-            return
+        } else {
+            avPlayer.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         }
-        avPlayer.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+        checkSeekLanded(seconds)
+    }
+
+    /// Some streams quietly ignore a jump (playback carries on where it was). If the player isn't near the
+    /// spot a few seconds later, the stream starts again from there.
+    private func checkSeekLanded(_ target: Double) {
+        seekCheck?.cancel()
+        let id = current?.id
+        seekCheck = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard let self, !Task.isCancelled, self.current?.id == id, !self.failed else { return }
+            let now = self.activeEngine == .ffmpeg ? self.ffmpeg.currentTime : self.avPlayer.currentTime().seconds
+            guard now.isFinite, abs(now - target) > 20 else { return }
+            self.vodPosition = target
+            self.pendingSeek = target
+            self.reload()
+        }
     }
 
     private func connectionDropped() {

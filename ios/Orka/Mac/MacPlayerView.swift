@@ -33,6 +33,11 @@ struct MacPlayerView: View {
                     .transition(.opacity)
             }
 
+            SkipSegmentButton(player: player)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, ui.showChannels ? 364 : 24)
+                .padding(.bottom, showControls ? 190 : 32)
+
             if ui.showChannels {
                 MacChannelList()
                     .frame(width: 316)
@@ -54,6 +59,7 @@ struct MacPlayerView: View {
             }
         }
         .frame(minWidth: 720, minHeight: 420)
+        .task(id: player.current?.id) { model.loadPlayerExtras() }
         .preferredColorScheme(.dark)
         .tint(model.accent)
         .animation(.snappy, value: ui.showChannels)
@@ -146,18 +152,28 @@ struct MacPlayerView: View {
                     .onChange(of: volume) { _, v in player.avPlayer.volume = Float(v) }
                     .accessibilityLabel("Volume")
                 Spacer(minLength: 12)
-                round("backward.end.fill", "Previous channel (↑)") { player.zap(-1) }
+                if !player.isVod { round("backward.end.fill", "Previous channel (↑)") { player.zap(-1) } }
                 round("gobackward.15", "Back 15 seconds (←)") { player.seek(by: -15) }
                 round(player.isPaused || player.failed ? "play.fill" : "pause.fill",
                       player.isPaused ? "Play (Space)" : "Pause (Space)", size: 54) { player.togglePlay() }
                 round("goforward.15", "Ahead 15 seconds (→)") { player.seek(by: 15) }
-                round("forward.end.fill", "Next channel (↓)") { player.zap(1) }
+                if !player.isVod { round("forward.end.fill", "Next channel (↓)") { player.zap(1) } }
                 Spacer(minLength: 12)
                 plain("info.circle", "Stream info (⌘I)") { ui.showInfo.toggle() }
                 plain("list.bullet", "Channel list (⌘L)") { ui.showChannels.toggle() }
                 if let channel = player.current, !channel.isVod {
                     plain(model.isFavorite(channel) ? "star.fill" : "star", "Favorite (⌘D)") { model.toggleFavorite(channel) }
+                } else if let channel = player.current, let p = model.jellyfinServer(for: channel),
+                          let entry = model.vod.playing(channel) {
+                    let fav = model.vod.isFavorite(entry.item, playlistId: p.id)
+                    plain(fav ? "heart.fill" : "heart", fav ? "Remove from favorites" : "Add to favorites") {
+                        model.vod.toggleFavorite(entry.item, playlist: p)
+                    }
+                    DownloadButton(item: entry.item, episode: entry.episode, compact: true, playlist: p)
                 }
+                AirPlayButton(player: player.avPlayer)
+                    .frame(width: 30, height: 30)
+                    .help("AirPlay")
                 plain("pip.enter", "Picture in picture (⌥⌘P)") { player.togglePictureInPicture() }
                 plain("arrow.up.left.and.arrow.down.right", "Full screen (⌃⌘F)") { toggleFullScreen() }
             }

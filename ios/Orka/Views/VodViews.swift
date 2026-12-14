@@ -751,6 +751,8 @@ struct VodDetailView: View {
 
 struct VodSeekBar: View {
     let player: PlayerModel
+    /// True while the thumb is held (the full screen player keeps its controls up meanwhile).
+    var onScrub: (Bool) -> Void = { _ in }
     @Environment(AppModel.self) private var model
     @State private var dragging: Double?
 
@@ -759,6 +761,7 @@ struct VodSeekBar: View {
         let pos = min(dragging ?? player.vodPosition, total)
         VStack(spacing: 4) {
             Slider(value: Binding(get: { pos }, set: { dragging = $0 }), in: 0...total, onEditingChanged: { editing in
+                onScrub(editing)
                 if !editing, let d = dragging {
                     player.seek(to: d)
                     dragging = nil

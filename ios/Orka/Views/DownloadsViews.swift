@@ -270,10 +270,12 @@ struct DownloadButton: View {
     let item: VodItem
     let episode: Episode?
     var compact = false
+    /// The server the title is from (the Movies and Shows source when not given).
+    var playlist: Playlist? = nil
     @State private var choosing = false
 
     var body: some View {
-        if let p = model.vodSource, p.isJellyfin {
+        if let p = playlist ?? model.vodSource, p.isJellyfin {
             let dl = model.vod.downloads
             let r = dl.record(playlistId: p.id, itemId: episode?.id ?? item.itemId)
             Group {

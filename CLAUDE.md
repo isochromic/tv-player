@@ -311,7 +311,15 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   `JellyfinClient.mediaInfo`, free space, Wi-Fi only), `DownloadsView` (Home ⌄ menu > Downloads on iPhone, sidebar on Mac;
   Downloading / Movies / Shows, pending-updates banner, storage), Settings > Downloads (Wi-Fi only default on, delete watched
   episodes default off, delete all). Removing a server deletes its downloads.
-- Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
+- Player extras (Alex, Dec 2026): Jellyfin MKV/AVI stream as the server's HLS (AVPlayer) unless Video engine is
+  "AetherEngine first" (`streamMode(preferEngine:)`): streaming the MKV file to AetherEngine couldn't scrub. Any seek that
+  doesn't land within 20s after 6s reloads the stream at the target (`PlayerModel.checkSeekLanded`). The seek bar keeps the
+  controls up while dragging (`VodSeekBar.onScrub`). Movies/episodes show no channel up/down buttons. Player top bar:
+  AirPlay (`AirPlayButton`, all streams), and for Jellyfin titles a heart (server favorite of the movie/show,
+  `vod.toggleFavorite`) and `DownloadButton`. Skip intro/recap/credits (`SkipSegmentButton`, `Views/PlayerExtras.swift`)
+  from `/MediaSegments/{id}` (Jellyfin 10.10+, Intro Skipper fills it), else Intro Skipper's `/Episode/{id}/IntroSkipperSegments`
+  or `/IntroTimestamps/v1`; in an episode's credits with a next one queued it says "Next episode". Nav titles: Krona 24 (was 28).
+- Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once, Chromecast.
 
 ## Send to TV / Import from phone (both apps)
 

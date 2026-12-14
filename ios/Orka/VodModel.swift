@@ -510,7 +510,8 @@ final class VodModel {
         if p.isJellyfin {
             let itemId = episode?.id ?? item.itemId
             let container = episode?.ext ?? (episode == nil ? item.ext : nil)
-            let mode = JellyfinClient.streamMode(container: container, ffmpegAvailable: VodFormat.ffmpegAvailable)
+            let preferEngine = VodFormat.ffmpegAvailable && UserDefaults.standard.string(forKey: "engine_mode") == EngineMode.ffmpegFirst.rawValue
+            let mode = JellyfinClient.streamMode(container: container, preferEngine: preferEngine)
             let session = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
             // A downloaded copy plays from the device (works offline); progress still goes to the server.
             let local = downloads.localURL(playlistId: p.id, itemId: itemId)
@@ -529,6 +530,53 @@ final class VodModel {
         let name = episode.map { "\(item.name) · S\($0.season) E\($0.number)" } ?? item.name
         return Channel(playlistId: p.id, streamId: sid, num: 0, name: name, logo: item.poster,
                        categoryId: "", epgId: nil, url: url.absoluteString)
+    }
+
+    /// The movie (or show and episode) behind a VOD channel that was built here.
+    func playing(_ channel: Channel) -> (item: VodItem, episode: Episode?)? {
+        nowPlaying[channel.streamId].map { (item: $0.0, episode: $0.1) }
+    }
+
+    // MARK: In the player (Jellyfin): favorite mark and skippable parts
+
+    /// The server's favorite mark per movie or show, "<playlistId>:<itemId>".
+    private(set) var favoriteMarks: [String: Bool] = [:]
+    /// Intro / recap / credits per stream id.
+    private(set) var segments: [String: [MediaSegment]] = [:]
+
+    func isFavorite(_ item: VodItem, playlistId: String) -> Bool {
+        favoriteMarks["\(playlistId):\(item.itemId)"] ?? false
+    }
+
+    /// Asks the server once whether the playing title is a favorite, and for its intro and credits times.
+    func loadPlayerExtras(_ channel: Channel, playlist p: Playlist) {
+        guard p.isJellyfin, let entry = nowPlaying[channel.streamId] else { return }
+        let client = jellyfin
+        let key = "\(p.id):\(entry.0.itemId)"
+        let itemId = entry.1?.id ?? entry.0.itemId
+        let showId = entry.0.itemId
+        let sid = channel.streamId
+        Task { [weak self] in
+            if self?.favoriteMarks[key] == nil, let state = try? await client.userState(p, itemId: showId) {
+                self?.favoriteMarks[key] = state.favorite
+            }
+            if self?.segments[sid] == nil {
+                let list = await client.segments(p, itemId: itemId)
+                self?.segments[sid] = list
+            }
+        }
+    }
+
+    func toggleFavorite(_ item: VodItem, playlist p: Playlist) {
+        guard p.isJellyfin else { return }
+        let key = "\(p.id):\(item.itemId)"
+        let on = !(favoriteMarks[key] ?? false)
+        favoriteMarks[key] = on
+        var list = serverFavorites[item.kind] ?? []
+        if on { if !list.contains(where: { $0.id == item.id }) { list.insert(item, at: 0) } } else { list.removeAll { $0.id == item.id } }
+        serverFavorites[item.kind] = list
+        let client = jellyfin
+        Task.detached(priority: .utility) { try? await client.setFavorite(p, itemId: item.itemId, favorite: on) }
     }
 
     func resumePosition(for channel: Channel) -> Double? {

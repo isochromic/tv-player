@@ -167,7 +167,7 @@ struct HomeView: View {
         } label: {
             HStack(spacing: 8) {
                 Text("Home")
-                    .font(Brand.font(28, relativeTo: .largeTitle))
+                    .font(Brand.font(24, relativeTo: .largeTitle))
                 Image(systemName: "chevron.down")
                     .font(.body.weight(.bold))
             }

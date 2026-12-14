@@ -52,7 +52,7 @@ enum Brand {
     static func styleNavigationTitles() {
         #if os(iOS)
         let bar = UINavigationBar.appearance()
-        if let large = UIFont(name: fontName, size: 28) {
+        if let large = UIFont(name: fontName, size: 24) {
             bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
         }
         if let small = UIFont(name: fontName, size: 16) {

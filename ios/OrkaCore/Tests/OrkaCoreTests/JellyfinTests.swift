@@ -132,12 +132,12 @@ final class JellyfinTests: XCTestCase {
     }
 
     func testStreamChoice() {
-        XCTAssertEqual(JellyfinClient.streamMode(container: "mov,mp4,m4a,3gp,3g2,mj2", ffmpegAvailable: false), .direct)
-        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", ffmpegAvailable: false), .hls)
-        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:mkv", ffmpegAvailable: false), .hls)
-        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:", ffmpegAvailable: false), .direct)
-        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", ffmpegAvailable: true), .direct)
-        XCTAssertEqual(JellyfinClient.streamMode(container: nil, ffmpegAvailable: false), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mov,mp4,m4a,3gp,3g2,mj2", preferEngine: false), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", preferEngine: false), .hls)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:mkv", preferEngine: false), .hls)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:", preferEngine: false), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", preferEngine: true), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: nil, preferEngine: false), .direct)
 
         let p = playlist()
         let direct = JellyfinClient.streamURL(p, itemId: "m1", container: "jellyfin:mkv", mode: .direct, playSessionId: "ps", deviceId: "d")
