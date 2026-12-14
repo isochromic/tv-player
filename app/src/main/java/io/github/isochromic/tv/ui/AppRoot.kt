@@ -172,6 +172,7 @@ private fun MainScreen(vm: AppViewModel) {
                 Section.SPORTS -> SportsScreen(vm)
                 Section.MOVIES -> VodScreen(vm, VodKind.MOVIES)
                 Section.SHOWS -> VodScreen(vm, VodKind.SERIES)
+                Section.DOWNLOADS -> DownloadsScreen(vm)
                 Section.FAVORITES -> FavoritesScreen(vm)
                 Section.SEARCH -> SearchScreen(vm)
                 Section.SETTINGS -> SettingsScreen(vm)
@@ -252,7 +253,7 @@ private fun Sidebar(
             }
         }
         Spacer(Modifier.height(24.dp))
-        Section.entries.forEach { s ->
+        Section.entries.filter { it != Section.DOWNLOADS || vm.showDownloadsMenu }.forEach { s ->
             val mod = if (s == vm.section) Modifier.focusRequester(firstFocus) else Modifier
             SidebarItem(
                 onClick = toContent,

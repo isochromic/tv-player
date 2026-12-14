@@ -39,6 +39,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.BuildConfig
+import io.github.isochromic.tv.data.Playlist
 import io.github.isochromic.tv.data.VodKind
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -92,7 +93,7 @@ fun SearchScreen(vm: AppViewModel) {
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     // Movies/Shows: read the saved counts only now (never at launch).
-    LaunchedEffect(vm.active?.id) {
+    LaunchedEffect(vm.active?.id, vm.vodSource?.id) {
         vm.loadVodSummaries()
         vm.loadResumesForSettings()
     }
@@ -107,16 +108,22 @@ fun SettingsScreen(vm: AppViewModel) {
         vm.playlists.forEach { p ->
             item(key = "pl_${p.id}") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val inUse = p.id == vm.active?.id
+                    val forVod = p.id == vm.vodSource?.id && vm.vodSources().size > 1
                     TvRow(
-                        onClick = { if (p.id != vm.active?.id) vm.setActive(p.id) },
-                        selected = p.id == vm.active?.id,
+                        onClick = { if (!inUse && !(p.isJellyfin && forVod)) vm.setActive(p.id) },
+                        selected = inUse || (p.isJellyfin && p.id == vm.vodSource?.id),
                         modifier = Modifier.weight(1f),
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(p.name, fontSize = 17.sp)
-                            DimText(p.server, size = 13)
+                            DimText(if (p.isJellyfin) "Jellyfin · ${p.server}" else p.server, size = 13)
                         }
-                        if (p.id == vm.active?.id) DimText("In use", size = 13)
+                        when {
+                            inUse && forVod -> DimText("In use · Movies and Shows", size = 13)
+                            inUse -> DimText("In use", size = 13)
+                            forVod -> DimText("Movies and Shows", size = 13)
+                        }
                     }
                     Spacer(Modifier.width(12.dp))
                     TvButton("Edit", onClick = { vm.startEditing(p) })
@@ -158,9 +165,9 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
-        if (vm.active?.isM3u == false) {
+        if (vm.vodSource != null) {
             VodKind.values().forEach { kind ->
-                item(key = "vod_${kind.key}") {
+                if (vm.vodSource?.isXtream == true) item(key = "vod_${kind.key}") {
                     val syncing = vm.vodStatus[kind]?.syncing == true
                     SettingToggle(
                         title = kind.label,
@@ -263,6 +270,8 @@ fun SettingsScreen(vm: AppViewModel) {
             )
         }
 
+        if (vm.showDownloadsMenu) downloadSettings(vm)
+
         item { SettingHeader("History") }
         item(key = "clear_recents") {
             ClearRow(
@@ -273,9 +282,9 @@ fun SettingsScreen(vm: AppViewModel) {
                 onClear = { vm.clearRecents() },
             )
         }
-        if (vm.active?.isM3u == false) {
+        if (vm.vodSource != null) {
             item(key = "clear_continue") {
-                val count = remember(vm.vodResumes, vm.active?.id) { vm.continueWatchingCount() }
+                val count = remember(vm.vodResumes, vm.vodSource?.id) { vm.continueWatchingCount() }
                 ClearRow(
                     title = "Continue watching",
                     count = count,
@@ -320,7 +329,7 @@ internal fun SettingHeader(text: String) {
 
 /** A Settings row that clears something: the first OK asks, a second OK within 4 seconds clears. */
 @Composable
-private fun ClearRow(title: String, count: Int, noun: String, hint: String, onClear: () -> Unit) {
+internal fun ClearRow(title: String, count: Int, noun: String, hint: String, onClear: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) {
         if (armed) {
@@ -363,7 +372,10 @@ internal fun SettingToggle(title: String, value: String, hint: String, onClick: 
 fun AddPlaylistScreen(vm: AppViewModel) {
     // Editing an existing playlist reuses this screen, filled in with its details.
     val editing = vm.editingPlaylist
-    var m3u by rememberSaveable { mutableStateOf(editing?.isM3u ?: false) }
+    // "m3u", "xtream" or "jellyfin" (Alex's order: M3U link, Xtream, Jellyfin).
+    var type by rememberSaveable { mutableStateOf(editing?.kind ?: Playlist.KIND_XTREAM) }
+    val m3u = type == Playlist.KIND_M3U
+    val jelly = type == Playlist.KIND_JELLYFIN
     var name by rememberSaveable { mutableStateOf(editing?.name ?: "") }
     var server by rememberSaveable { mutableStateOf(if (editing?.isM3u == false) editing.server else "") }
     var user by rememberSaveable { mutableStateOf(editing?.username ?: "") }
@@ -389,7 +401,9 @@ fun AddPlaylistScreen(vm: AppViewModel) {
             error = err
         }
         when {
+            editing != null && jelly -> vm.updateJellyfin(editing, name, server, user, pass, done)
             editing != null -> vm.updatePlaylist(editing, name, server, user, pass, link, guide, done)
+            jelly -> vm.addJellyfin(name, server, user, pass, done)
             m3u -> vm.addM3uPlaylist(name, link, guide, done)
             else -> vm.addPlaylist(name, server, user, pass, done)
         }
@@ -400,8 +414,10 @@ fun AddPlaylistScreen(vm: AppViewModel) {
             ScreenTitle(
                 if (editing != null) "Edit playlist" else "Add a playlist",
                 when {
+                    editing != null && jelly -> "Leave the password empty to keep the current sign-in."
                     editing != null -> "Change the details, then save. Kroma checks they work first."
                     m3u -> "Paste or type an M3U playlist link from a legal source."
+                    jelly -> "Sign in to your Jellyfin server for its movies and shows."
                     else -> "Enter the Xtream login from your provider."
                 },
             )
@@ -409,17 +425,18 @@ fun AddPlaylistScreen(vm: AppViewModel) {
                 // The type can't change while editing; add a new playlist for that.
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TvButton(
-                        (if (!m3u) "✓ " else "") + "Xtream login",
-                        onClick = { m3u = false; error = null },
+                        (if (m3u) "✓ " else "") + "M3U link",
+                        onClick = { type = Playlist.KIND_M3U; error = null },
                         modifier = Modifier.focusRequester(first),
                     )
-                    TvButton((if (m3u) "✓ " else "") + "M3U link", onClick = { m3u = true; error = null })
+                    TvButton((if (type == Playlist.KIND_XTREAM) "✓ " else "") + "Xtream login", onClick = { type = Playlist.KIND_XTREAM; error = null })
+                    TvButton((if (jelly) "✓ " else "") + "Jellyfin", onClick = { type = Playlist.KIND_JELLYFIN; error = null })
                 }
                 Spacer(Modifier.height(18.dp))
             }
             TvTextField(name, { name = it }, if (editing != null) "Name" else "Name (optional)",
                 if (editing != null) Modifier.fillMaxWidth().focusRequester(first) else Modifier.fillMaxWidth(),
-                placeholder = if (m3u) "Free TV" else "My provider")
+                placeholder = when { m3u -> "Free TV"; jelly -> "The server's own name"; else -> "My provider" })
             Spacer(Modifier.height(14.dp))
             if (m3u) {
                 TvTextField(link, { link = it }, "Playlist link", Modifier.fillMaxWidth(),
@@ -440,8 +457,9 @@ fun AddPlaylistScreen(vm: AppViewModel) {
                     }
                 }
             } else {
-                TvTextField(server, { server = it }, "Server URL", Modifier.fillMaxWidth(),
-                    placeholder = "http://example.com:8080", keyboardType = KeyboardType.Uri)
+                TvTextField(server, { server = it }, if (jelly) "Server address" else "Server URL", Modifier.fillMaxWidth(),
+                    placeholder = if (jelly) "192.168.0.20 or jellyfin.example.com" else "http://example.com:8080",
+                    keyboardType = KeyboardType.Uri)
                 Spacer(Modifier.height(14.dp))
                 TvTextField(user, { user = it }, "Username", Modifier.fillMaxWidth())
                 Spacer(Modifier.height(14.dp))
@@ -452,8 +470,9 @@ fun AddPlaylistScreen(vm: AppViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TvButton(
                     when {
-                        busy -> if (m3u) "Loading playlist…" else "Connecting…"
+                        busy -> when { m3u -> "Loading playlist…"; jelly -> "Signing in…"; else -> "Connecting…" }
                         editing != null -> "Save changes"
+                        jelly -> "Sign in"
                         else -> "Save and connect"
                     },
                     onClick = { submit() },
@@ -467,6 +486,8 @@ fun AddPlaylistScreen(vm: AppViewModel) {
             Spacer(Modifier.height(22.dp))
             DimText(
                 if (m3u) "M3U links come from legal sources like Free-TV, iptv-org, an HDHomeRun or a Plex/Jellyfin server."
+                else if (jelly) "Type the address you use in a browser; on your home network Kroma tries port 8096 for you. " +
+                    "The password isn't kept: the server gives Kroma a sign-in key instead. Live TV and Sports stay on your IPTV playlist."
                 else "Tip: already set up Kroma on your iPhone? Use Import from phone in Settings instead of typing."
             )
         }

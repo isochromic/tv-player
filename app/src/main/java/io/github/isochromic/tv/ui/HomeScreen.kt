@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -198,6 +199,14 @@ fun HomeScreen(vm: AppViewModel) {
                 }
             }
         } else {
+            if (vm.vodSource != null) item(key = "continue") {
+                LaunchedEffect(vm.vodSource?.id) {
+                    delay(2_000)
+                    vm.loadContinueForHome()
+                }
+                val list = remember(vm.vodResumes, vm.jfResume) { vm.homeContinue() }
+                if (list.isNotEmpty()) ContinueSection(vm, list, vm.vodSource?.isJellyfin == true, startPad, endPad)
+            }
             item(key = "recents") {
                 ChannelSection(vm, "Recently watched", recents, "Channels you watch show up here so you can jump back in.", startPad, endPad)
             }
@@ -895,6 +904,75 @@ private fun SliderDots(count: Int, index: Int, modifier: Modifier = Modifier, ce
                     .clip(RoundedCornerShape(50))
                     .background(if (on) AppColors.Accent else Color.White.copy(alpha = 0.4f))
             )
+        }
+    }
+}
+
+// ---- Continue watching (movies and episodes) ----
+
+@Composable
+private fun ContinueSection(vm: AppViewModel, list: List<AppViewModel.VodResume>, jellyfin: Boolean, startPad: Dp, endPad: Dp) {
+    Column(Modifier.padding(start = startPad, end = endPad)) {
+        SectionBlock("Continue watching") {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(vertical = 10.dp, horizontal = 12.dp),
+            ) {
+                items(list, key = { it.streamId }) { r -> ContinueCard(vm, r, jellyfin) }
+            }
+        }
+    }
+}
+
+/** A started movie or episode: picture, progress, and a small Jellyfin badge when it's from the server. */
+@Composable
+private fun ContinueCard(vm: AppViewModel, r: AppViewModel.VodResume, jellyfin: Boolean) {
+    val shape = RoundedCornerShape(14.dp)
+    var focused by remember { mutableStateOf(false) }
+    Column(Modifier.width(250.dp)) {
+        Surface(
+            onClick = { vm.vodChannel(r.item, r.episode)?.let { vm.playVod(listOf(it), 0) } },
+            onLongClick = { vm.vodDetail = r.item },
+            modifier = Modifier.width(250.dp).height(140.dp).onFocusChanged { focused = it.isFocused },
+            shape = ClickableSurfaceDefaults.shape(shape),
+            colors = glassColors(AppColors.Card),
+            border = glassBorder(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                val url = r.episode?.image ?: r.item.poster
+                if (url != null) {
+                    AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000)))))
+                if (jellyfin) JellyfinBadge(Modifier.align(Alignment.TopEnd).padding(8.dp))
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp).height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(Color(0x44FFFFFF)),
+                ) {
+                    Box(Modifier.fillMaxWidth(r.fraction).fillMaxHeight().background(AppColors.Highlight))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(r.item.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val left = ((r.durationMs - r.positionMs) / 60_000).coerceAtLeast(1)
+        Text((r.episode?.let { "S${it.season} E${it.number} · " } ?: "") + "$left min left", fontSize = 12.sp, color = AppColors.TextDim, maxLines = 1)
+    }
+}
+
+/** Jellyfin's mark (a small purple triangle on a dark disc), so server titles stand out on Home. */
+@Composable
+fun JellyfinBadge(modifier: Modifier = Modifier) {
+    Box(modifier.size(24.dp).clip(CircleShape).background(Color(0xCC0B0B10)), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width / 2, 0f)
+                lineTo(size.width, size.height * 0.85f)
+                lineTo(0f, size.height * 0.85f)
+                close()
+            }
+            drawPath(path, Color(0xFFB57BE0), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f * density))
         }
     }
 }

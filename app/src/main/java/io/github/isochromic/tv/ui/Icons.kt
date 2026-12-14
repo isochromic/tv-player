@@ -64,6 +64,12 @@ object OrkaIcons {
         "M3.5,9 H7.5", "M3.5,15 H7.5",
         "M16.5,9 H20.5", "M16.5,15 H20.5",
     )
+    val Downloads = lineIcon(
+        "Downloads",
+        "M12,3.5 V15",
+        "M7,10.5 L12,15.5 L17,10.5",
+        "M4,20 H20",
+    )
     val Shows = lineIcon(
         "Shows",
         "M4,5 H20 A2,2 0 0 1 22,7 V16 A2,2 0 0 1 20,18 H4 A2,2 0 0 1 2,16 V7 A2,2 0 0 1 4,5 Z",
@@ -96,6 +102,7 @@ object OrkaIcons {
         Section.SPORTS -> Sports
         Section.MOVIES -> Movies
         Section.SHOWS -> Shows
+        Section.DOWNLOADS -> Downloads
         Section.FAVORITES -> Favorites
         Section.SEARCH -> Search
         Section.SETTINGS -> Settings

@@ -88,6 +88,7 @@ enum class Section(val label: String) {
     SPORTS("Sports"),
     MOVIES("Movies"),
     SHOWS("Shows"),
+    DOWNLOADS("Downloads"),
     FAVORITES("Favorites"),
     SEARCH("Search"),
     SETTINGS("Settings"),
@@ -1442,7 +1443,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Downloads ------------------------------------------------------------------
     // Rules in data/Downloads.kt (same as the iPhone's); files and the queue in data/DownloadCenter.kt.
 
-    var showDownloads by mutableStateOf(false)
+    /** The Movies/Shows source list under the title (the pill was pressed). */
+    var vodPickerOpen by mutableStateOf<VodKind?>(null)
+
+    /** The Download picker on a movie or show page: the title and, for a show, the episode. */
+    var downloadTarget by mutableStateOf<Pair<VodItem, Episode?>?>(null)
+
+    /** The menu shows Downloads once there's a Jellyfin server or something downloaded. */
+    val showDownloadsMenu: Boolean get() = playlists.any { it.isJellyfin } || DownloadCenter.records.isNotEmpty()
 
     data class DownloadChoice(
         val info: JellyfinMediaInfo,
@@ -1547,6 +1555,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Bumped when the storage choice changes, so Settings reads it again. */
     var downloadStorageVersion by mutableStateOf(0)
         private set
+
+    /** Home's Continue watching row: from the Movies and Shows source (Jellyfin cards carry a badge). */
+    fun homeContinue(): List<VodResume> =
+        (continueWatching(VodKind.MOVIES) + continueWatching(VodKind.SERIES)).sortedByDescending { it.updatedMs }.take(20)
+
+    /** Home asks for it 2 s after opening, so games and channels come first. */
+    fun loadContinueForHome() {
+        val p = vodSource ?: return
+        loadVodResumes(p.id)
+        if (p.isJellyfin) loadJellyfinResume(p)
+    }
 
     /** Downloads screen opened: retry what's waiting and send offline watch updates. */
     fun openDownloads() {

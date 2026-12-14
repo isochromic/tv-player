@@ -54,6 +54,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.data.Category
+import io.github.isochromic.tv.data.DownloadCenter
+import io.github.isochromic.tv.data.DownloadState
 import io.github.isochromic.tv.data.MovieInfo
 import io.github.isochromic.tv.data.SeriesInfo
 import io.github.isochromic.tv.data.VodItem
@@ -71,12 +73,12 @@ private val POSTER_H = 225.dp
 
 @Composable
 fun VodScreen(vm: AppViewModel, kind: VodKind) {
-    val p = vm.active
-    if (p == null || p.isM3u) {
+    val p = vm.vodSource
+    if (p == null) {
         Column {
             ScreenTitle(kind.label)
-            if (p == null) CenterMessage("No playlist yet", "Add an Xtream login in Settings to see ${kind.noun} here.")
-            else CenterMessage("Xtream logins only", "${kind.label} come from Xtream logins. M3U playlists only have live channels.")
+            if (vm.playlists.isEmpty()) CenterMessage("No playlist yet", "Add an Xtream login or a Jellyfin server in Settings to see ${kind.noun} here.")
+            else CenterMessage("Xtream logins and Jellyfin only", "${kind.label} come from Xtream logins and Jellyfin servers. M3U playlists only have live channels.")
         }
         return
     }
@@ -91,7 +93,8 @@ fun VodScreen(vm: AppViewModel, kind: VodKind) {
     val cats = vm.visibleVodCategories(kind)
     val error = vm.vodCategoriesError[kind]
     val recent = vm.visibleVodItems(vm.vodRecent[kind].orEmpty())
-    val resumes = remember(vm.vodResumes, kind) { vm.continueWatching(kind) }
+    val resumes = remember(vm.vodResumes, vm.jfResume, kind) { vm.continueWatching(kind) }
+    val serverFavs = if (p.isJellyfin) vm.jfFavorites[kind].orEmpty() else emptyList()
     val listState = vm.vodListStates.getOrPut(kind) { LazyListState() }
 
     LazyColumn(
@@ -100,6 +103,7 @@ fun VodScreen(vm: AppViewModel, kind: VodKind) {
         contentPadding = PaddingValues(bottom = 48.dp),
     ) {
         item(key = "title") { VodTitleRow(vm, kind) }
+        if (vm.vodPickerOpen == kind) item(key = "sources") { SourcePicker(vm, kind) }
         when {
             cats == null && error != null -> item(key = "error") {
                 CenterMessage("Couldn't load ${kind.noun}", error) { TvButton("Try again", onClick = { vm.retryVod(kind) }) }
@@ -118,6 +122,10 @@ fun VodScreen(vm: AppViewModel, kind: VodKind) {
                         PosterCard(vm, r.item, rowKey, subtitle = sub, progress = r.fraction)
                     }
                 }
+                if (serverFavs.isNotEmpty()) item(key = "favs") {
+                    val rowKey = "favs:${kind.key}"
+                    PosterRow(vm, "Favorites", rowKey, serverFavs, { it.key }) { PosterCard(vm, it, rowKey) }
+                }
                 if (recent.isNotEmpty()) item(key = "recent") {
                     val rowKey = "recent:${kind.key}"
                     PosterRow(vm, "Recently added", rowKey, recent, { it.key }) { PosterCard(vm, it, rowKey) }
@@ -133,8 +141,55 @@ fun VodScreen(vm: AppViewModel, kind: VodKind) {
 private fun VodTitleRow(vm: AppViewModel, kind: VodKind) {
     Row(Modifier.padding(bottom = 16.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(kind.label, fontSize = 24.sp, fontFamily = KronaOne, color = AppColors.Text, maxLines = 1)
-        Spacer(Modifier.width(32.dp))
+        // The source pill (UHF-style): only when there's more than one place Movies and Shows can come from.
+        if (vm.vodSources().size > 1) {
+            Spacer(Modifier.width(20.dp))
+            TvButton(
+                "${vm.vodSource?.name ?: ""}  ⌄",
+                onClick = { vm.vodPickerOpen = if (vm.vodPickerOpen == kind) null else kind },
+            )
+        }
+        Spacer(Modifier.width(24.dp))
         VodStrip(vm, kind)
+    }
+}
+
+/** "Movies from": every Xtream login and Jellyfin server; picking one fills Movies and Shows from it. */
+@Composable
+private fun SourcePicker(vm: AppViewModel, kind: VodKind) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { first.requestFocus() }
+    }
+    BackHandler { vm.vodPickerOpen = null }
+    Column(
+        Modifier
+            .padding(bottom = 18.dp)
+            .width(440.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(AppColors.Panel)
+            .padding(8.dp),
+    ) {
+        DimText("${kind.label} from", Modifier.padding(start = 12.dp, top = 4.dp, bottom = 6.dp), size = 13)
+        vm.vodSources().forEachIndexed { i, src ->
+            val chosen = src.id == vm.vodSource?.id
+            TvRow(
+                onClick = {
+                    vm.vodPickerOpen = null
+                    if (!chosen) vm.setVodSource(src.id)
+                },
+                selected = chosen,
+                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+            ) {
+                Text(src.name, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (src.isJellyfin) "Jellyfin" else "Xtream", fontSize = 13.sp, color = AppColors.TextDim)
+                if (chosen) {
+                    Spacer(Modifier.width(10.dp))
+                    Text("✓", fontSize = 16.sp, color = AppColors.Highlight)
+                }
+            }
+        }
     }
 }
 
@@ -231,7 +286,7 @@ private fun <T> PosterRow(
 @Composable
 fun VodSearchRow(vm: AppViewModel, query: String) {
     var found by remember { mutableStateOf<List<VodItem>>(emptyList()) }
-    LaunchedEffect(query, vm.active?.id) {
+    LaunchedEffect(query, vm.vodSource?.id) {
         delay(300)
         found = if (query.isBlank()) emptyList()
         else vm.visibleVodItems(vm.searchVod(VodKind.MOVIES, query).take(20) + vm.searchVod(VodKind.SERIES, query).take(20))
@@ -415,6 +470,7 @@ fun VodDetailScreen(vm: AppViewModel) {
                 }
             }
         }
+        vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
     }
 }
 
@@ -466,6 +522,16 @@ private fun MovieBody(vm: AppViewModel, item: VodItem, onBackdrop: (String) -> U
             modifier = Modifier.focusRequester(first),
         )
         if (canResume) TvButton("Start over", onClick = { ch?.let { vm.playVod(listOf(it), 0, fromStart = true) } })
+    }
+    if (vm.vodSource?.isJellyfin == true) {
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            DownloadButton(vm, item, null)
+            val fav = vm.isJellyfinFavorite(item.itemId)
+            TvButton(if (fav) "♥  Favorite" else "♡  Favorite", onClick = { vm.setJellyfinFavorite(item, !fav) })
+            val watched = vm.isJellyfinPlayed(item.itemId)
+            TvButton(if (watched) "✓  Watched" else "Mark watched", onClick = { vm.setJellyfinPlayed(item.itemId, !watched) })
+        }
     }
     if (canResume && resume != null) {
         Spacer(Modifier.height(12.dp))
@@ -542,6 +608,10 @@ private fun ColumnScope.ShowBody(vm: AppViewModel, item: VodItem, onBackdrop: (S
                 modifier = Modifier.focusRequester(firstFocus),
             )
         }
+        if (vm.vodSource?.isJellyfin == true) {
+            val fav = vm.isJellyfinFavorite(item.itemId)
+            TvButton(if (fav) "♥" else "♡", onClick = { vm.setJellyfinFavorite(item, !fav) })
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
             itemsIndexed(i.seasons) { idx, s ->
                 val mod = if (resumeEp == null && idx == 0) Modifier.focusRequester(firstFocus) else Modifier
@@ -552,10 +622,19 @@ private fun ColumnScope.ShowBody(vm: AppViewModel, item: VodItem, onBackdrop: (S
     Spacer(Modifier.height(14.dp))
     val eps = remember(i, season) { i.episodes[season].orEmpty().distinctBy { it.id } }
     val queue = remember(eps) { eps.mapNotNull { vm.vodChannel(item, it) } }
+    val jelly = vm.vodSource?.isJellyfin == true
+    var menuFor by remember(item.key) { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(vertical = 4.dp)) {
         itemsIndexed(eps, key = { _, e -> e.id }) { idx, e ->
             val r = vm.vodResumes["vod.e.${e.id}"]
-            TvRow(onClick = { vm.playVod(queue, idx) }) {
+            val dl = if (jelly) DownloadCenter.records.firstOrNull { it.playlistId == vm.vodSource?.id && it.itemId == e.id } else null
+            val watched = jelly && vm.isJellyfinPlayed(e.id)
+            Column {
+            TvRow(
+                onClick = { menuFor = null; vm.playVod(queue, idx) },
+                // Hold OK: Download / Mark watched (Jellyfin).
+                onLongClick = if (jelly) ({ menuFor = if (menuFor == e.id) null else e.id }) else null,
+            ) {
                 Text("E${e.number}", fontSize = 16.sp, color = AppColors.TextDim, modifier = Modifier.width(56.dp))
                 Column(Modifier.weight(1f)) {
                     Text(e.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -565,10 +644,26 @@ private fun ColumnScope.ShowBody(vm: AppViewModel, item: VodItem, onBackdrop: (S
                         ProgressLine(r.fraction, Modifier.width(220.dp), 3.dp)
                     }
                 }
-                minutes(e.durationSec)?.let { Text(it, fontSize = 14.sp, color = AppColors.TextDim) }
+                when {
+                    dl != null -> Text(
+                        if (dl.state == DownloadState.DONE) "↓ Downloaded · ${dl.quality.shortTitle}" else "↓ ${downloadStatus(dl)}",
+                        fontSize = 13.sp, color = AppColors.Accent, maxLines = 1,
+                    )
+                    watched -> Text("✓ Watched", fontSize = 13.sp, color = AppColors.Highlight)
+                    else -> minutes(e.durationSec)?.let { Text(it, fontSize = 14.sp, color = AppColors.TextDim) }
+                }
+            }
+            if (menuFor == e.id) {
+                Row(Modifier.padding(start = 72.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (dl == null) TvButton("↓  Download", onClick = { menuFor = null; vm.downloadTarget = item to e })
+                    else if (dl.state == DownloadState.DONE) TvButton("Delete download", onClick = { menuFor = null; DownloadCenter.remove(dl.id) }, danger = true)
+                    TvButton(if (watched) "Mark unwatched" else "Mark watched", onClick = { menuFor = null; vm.setJellyfinPlayed(e.id, !watched) })
+                }
+            }
             }
         }
     }
+    if (jelly) DimText("Hold OK on an episode to download it or mark it watched.", Modifier.padding(top = 6.dp), size = 13)
 }
 
 @Composable
