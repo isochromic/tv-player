@@ -5,6 +5,7 @@ import OrkaCore
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var path = NavigationPath()
+    @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
 
     /// iPhone: Favorites moved off the tab bar (Movies and Shows took its place), so push it here.
     private func showFavorites() {
@@ -39,6 +40,12 @@ struct HomeView: View {
             .navigationDestination(for: FavoritesRoute.self) { _ in FavoritesList() }
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
             .searchButton(vodPages: false)
+            .task(id: model.vodSource?.id) {
+                // A few seconds after Home appears, so live channels and scores come first.
+                try? await Task.sleep(for: .seconds(2))
+                if Task.isCancelled { return }
+                model.vod.loadForHome(playlist: model.vodSource)
+            }
             .task(id: featuredVodKey) {
                 // Movies/Shows slides read the saved catalog, a few seconds after launch so the
                 // live channels and scores come first. Never a sync; the only network call is TMDB's
@@ -47,7 +54,7 @@ struct HomeView: View {
                 try? await Task.sleep(for: .seconds(3))
                 if Task.isCancelled { return }
                 for k in model.featuredKindsInUse.compactMap(\.contentKind) {
-                    model.vod.loadTopForHome(k, playlist: model.active)
+                    model.vod.loadTopForHome(k, playlist: model.vodSource)
                 }
             }
         }
@@ -57,7 +64,7 @@ struct HomeView: View {
     private var featuredVodKey: String {
         guard model.featured.enabled else { return "" }
         let kinds = model.featuredKindsInUse.compactMap(\.contentKind).map(\.rawValue)
-        return kinds.isEmpty ? "" : (model.active?.id ?? "") + ":" + kinds.joined(separator: ",")
+        return kinds.isEmpty ? "" : (model.vodSource?.id ?? "") + ":" + kinds.joined(separator: ",")
     }
 
     private var actions: FeaturedActions {
@@ -113,11 +120,7 @@ struct HomeView: View {
     private func titleRow(top: CGFloat) -> some View {
         // "Home" sits level with the buttons, where the other screens now put their titles too.
         HStack(alignment: .center) {
-            Text("Home")
-                .font(Brand.font(28, relativeTo: .largeTitle))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-                .accessibilityAddTraits(.isHeader)
+            homeMenu
             Spacer()
             NavigationLink(value: SearchRoute()) {
                 Image(systemName: "magnifyingglass")
@@ -138,6 +141,56 @@ struct HomeView: View {
     }
     #endif
 
+    /// "Home ⌄" (like UHF): a menu that jumps to the other tabs.
+    private var homeMenu: some View {
+        Menu {
+            Section("Go to") {
+                Button { model.tab = .guide } label: { Label("Live TV", systemImage: "dot.radiowaves.left.and.right") }
+                Button { model.tab = .sports } label: { Label("Sports", systemImage: "sportscourt") }
+                Button { model.tab = tabLayout == .library ? .library : .movies } label: { Label("Movies", systemImage: "film") }
+                Button { model.tab = tabLayout == .library ? .library : .shows } label: { Label("Shows", systemImage: "tv") }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text("Home")
+                    .font(Brand.font(28, relativeTo: .largeTitle))
+                Image(systemName: "chevron.down")
+                    .font(.body.weight(.bold))
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .glassEffect(.regular.interactive(), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Home. Go to another tab")
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Movies and episodes left part-way, from the Movies and Shows source (a Jellyfin server's have a badge).
+    @ViewBuilder
+    private var continueSection: some View {
+        if let src = model.vodSource {
+            let resumes = (model.vod.continueWatching(.movies) + model.vod.continueWatching(.series))
+                .sorted { $0.updated > $1.updated }
+            if !resumes.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: "Continue watching")
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: 10) {
+                            ForEach(Array(resumes.prefix(20)), id: \.self) { r in
+                                VodResumeCard(resume: r, badge: src.isJellyfin)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
+                }
+            }
+        }
+    }
+
     private var settingsButton: some View {
         Button {
             model.showSettings = true
@@ -150,6 +203,7 @@ struct HomeView: View {
     private var sections: some View {
         VStack(alignment: .leading, spacing: 28) {
             sportsSection
+            continueSection
             channelSection(
                 title: "Recently watched",
                 channels: model.recents,

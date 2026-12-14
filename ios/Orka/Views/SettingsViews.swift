@@ -79,7 +79,11 @@ struct SettingsView: View {
             ForEach(model.playlists) { p in
                 HStack(spacing: 12) {
                     Button {
-                        if p.id != model.active?.id { model.setActive(p.id) }
+                        if p.isJellyfin {
+                            model.setVodSource(p.id)
+                        } else if p.id != model.active?.id {
+                            model.setActive(p.id)
+                        }
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -88,8 +92,10 @@ struct SettingsView: View {
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
-                            if p.id == model.active?.id {
-                                Text("In use").font(.caption).foregroundStyle(model.accent)
+                            let uses = [p.id == model.active?.id && p.hasLiveTV ? "Live TV" : nil,
+                                        p.id == model.vodSource?.id ? "Movies and Shows" : nil].compactMap { $0 }
+                            if !uses.isEmpty {
+                                Text(uses.joined(separator: " · ")).font(.caption).foregroundStyle(model.accent)
                             }
                         }
                         .contentShape(Rectangle())
@@ -195,9 +201,9 @@ struct SettingsView: View {
                 Button("Update guide now") { model.loadGuide(force: true) }
                     .disabled(model.guideState == .syncing)
             }
-            if model.active?.isJellyfin == true {
-                LabeledContent("Movies and Shows") { Text("From your Jellyfin server").foregroundStyle(.secondary) }
-            } else if model.active?.isM3U == false {
+            if let v = model.vodSource, v.isJellyfin {
+                LabeledContent("Movies and Shows") { Text("From \(v.name) (Jellyfin)").foregroundStyle(.secondary) }
+            } else if model.vodSource != nil {
                 ForEach(VodModel.kinds, id: \.self) { kind in
                     vodRow(kind)
                 }
@@ -209,7 +215,7 @@ struct SettingsView: View {
         } footer: {
             Text("Kroma only loads Live TV when it opens, so you get to your games fast. Movies and Shows download only when you ask, in the background, and pause while a stream starts.")
         }
-        .onAppear { model.vod.loadSummaries(for: model.active) }
+        .onAppear { model.vod.loadSummaries(for: model.vodSource) }
     }
 
     @ViewBuilder
@@ -240,7 +246,7 @@ struct SettingsView: View {
         if vod.isSyncing(kind) {
             Button("Cancel \(name) update", role: .destructive) { vod.cancel(kind) }
         } else {
-            Button("Update \(name) now") { vod.sync(kind, playlist: model.active) }
+            Button("Update \(name) now") { vod.sync(kind, playlist: model.vodSource) }
         }
     }
 
@@ -302,7 +308,7 @@ struct SettingsView: View {
 
     /// Clear Recently watched (Home) and Continue watching (Movies and Shows).
     private var historySection: some View {
-        let hasVod = model.active.map { !$0.isM3U } ?? false
+        let hasVod = model.vodSource != nil
         let resumeCount = model.vod.continueWatchingCount
         return Section {
             Button(role: .destructive) {
@@ -326,8 +332,8 @@ struct SettingsView: View {
         } footer: {
             Text("You can also remove one channel or title: touch and hold it on Home, Movies or Shows.")
         }
-        .task(id: model.active?.id) {
-            if let id = model.active?.id { model.vod.loadResumes(id) }
+        .task(id: model.vodSource?.id) {
+            if let id = model.vodSource?.id { model.vod.loadResumes(id) }
         }
         .confirmationDialog(
             confirmClear == .recents ? "Clear Recently watched?" : "Clear Continue watching?",
@@ -339,7 +345,7 @@ struct SettingsView: View {
                 switch which {
                 case .recents: model.clearRecents()
                 case .continueWatching:
-                    if let id = model.active?.id { model.vod.clearContinueWatching(id) }
+                    if let id = model.vodSource?.id { model.vod.clearContinueWatching(id) }
                 }
             }
         } message: { which in
@@ -836,7 +842,7 @@ struct VodCategoriesView: View {
                 }
             }
         }
-        .task { await model.vod.loadCategoriesForSettings(kind, playlist: model.active) }
+        .task { await model.vod.loadCategoriesForSettings(kind, playlist: model.vodSource) }
     }
 
     private func tags(_ cats: [ChannelCategory]) -> [(tag: String, ids: [String])] {

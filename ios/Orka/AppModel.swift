@@ -129,7 +129,35 @@ final class AppModel {
     private(set) var playlists: [Playlist] = []
     private(set) var activeID: String?
     private(set) var account: AccountInfo?
-    var active: Playlist? { playlists.first { $0.id == activeID } ?? playlists.first }
+    /// The playlist for Live TV, Sports channels and the guide (an IPTV playlist when there is one).
+    var active: Playlist? { playlists.first { $0.id == activeID } ?? playlists.first { $0.hasLiveTV } ?? playlists.first }
+
+    /// Movies and Shows come from this source: an Xtream login or a Jellyfin server, picked with the pill on
+    /// Movies and Shows (per device, UserDefaults `vod_source`). Home shows its rows next to the IPTV ones;
+    /// the libraries themselves are never merged.
+    private(set) var vodSourceID: String? = UserDefaults.standard.string(forKey: "vod_source")
+    var vodSource: Playlist? {
+        if let id = vodSourceID, let p = playlists.first(where: { $0.id == id && !$0.isM3U }) { return p }
+        if let a = active, !a.isM3U { return a }
+        return playlists.first { !$0.isM3U }
+    }
+    /// Everything that can fill Movies and Shows.
+    var vodSources: [Playlist] { playlists.filter { !$0.isM3U } }
+
+    func setVodSource(_ id: String) {
+        let old = vodSource?.id
+        vodSourceID = id
+        UserDefaults.standard.set(id, forKey: "vod_source")
+        vodSourceMaybeChanged(from: old)
+    }
+
+    /// Movies and Shows start over when their source changes (another playlist, or one removed).
+    private func vodSourceMaybeChanged(from old: String?) {
+        let now = vodSource?.id
+        guard now != old else { return }
+        vod.reset()
+        if let now { loadHiddenVod(now) } else { hiddenVodCategories = [:] }
+    }
     /// Playlists the TV app can use (Send to TV). Jellyfin servers aren't supported on the TV yet.
     var tvPlaylists: [Playlist] { playlists.filter { !$0.isJellyfin } }
 
@@ -208,10 +236,10 @@ final class AppModel {
         if let id = active?.id {
             hiddenGroups = Set(store.load("hidden_groups_\(id)", as: [String].self) ?? [])
             featuredGroupIDs = store.load("featured_groups_\(id)", as: [String].self) ?? []
-            loadHiddenVod(id)
         }
+        if let id = vodSource?.id { loadHiddenVod(id) }
 
-        vod.activePlaylist = { [weak self] in self?.active }
+        vod.activePlaylist = { [weak self] in self?.vodSource }
         player.urlProvider = { [weak self] channel in self?.streamURL(for: channel) }
         player.headersProvider = { [weak self] channel in self?.streamHeaders(for: channel) ?? [:] }
         player.onTuned = { [weak self] channel in self?.noteWatched(channel) }
@@ -504,13 +532,15 @@ final class AppModel {
                 refreshed.jellyfin = login
                 if let i = playlists.firstIndex(where: { $0.id == same.id }) { playlists[i] = refreshed }
                 savePlaylists()
-                setActive(same.id)
+                vod.reset()
+                setVodSource(same.id)
                 return nil
             }
             playlists.append(playlist)
             savePlaylists()
-            account = nil
-            setActive(playlist.id)
+            // Live TV keeps using the IPTV playlist; Movies and Shows switch to the new server.
+            if !playlists.contains(where: { $0.hasLiveTV }) { setActive(playlist.id) }
+            setVodSource(playlist.id)
             return nil
         } catch let e as JellyfinError {
             return e.localizedDescription
@@ -603,8 +633,10 @@ final class AppModel {
         }
         let hidden = Set(store.load("hidden_groups_\(now.id)", as: [String].self) ?? [])
         featuredGroupIDs = store.load("featured_groups_\(now.id)", as: [String].self) ?? []
-        loadHiddenVod(now.id)
-        vod.reloadResumes(now.id)
+        if let v = vodSource?.id {
+            loadHiddenVod(v)
+            vod.reloadResumes(v)
+        }
         if hidden != hiddenGroups {
             hiddenGroups = hidden
             rebuildVisible()
@@ -612,7 +644,7 @@ final class AppModel {
     }
 
     func setActive(_ id: String) {
-        if id != activeID { vod.reset() }
+        let oldVod = vodSource?.id
         activeID = id
         store.activeID = id
         library = Library()
@@ -620,7 +652,7 @@ final class AppModel {
         visibleIndex = []
         hiddenGroups = Set(store.load("hidden_groups_\(id)", as: [String].self) ?? [])
         featuredGroupIDs = store.load("featured_groups_\(id)", as: [String].self) ?? []
-        loadHiddenVod(id)
+        vodSourceMaybeChanged(from: oldVod)
         liveSyncedAt = nil
         account = nil
         epg.removeAll()
@@ -643,8 +675,14 @@ final class AppModel {
             let client = vod.jellyfin
             Task.detached(priority: .utility) { await client.signOut(p) }
         }
+        let oldVod = vodSource?.id
         playlists.removeAll { $0.id == id }
         savePlaylists()
+        if vodSourceID == id {
+            vodSourceID = nil
+            UserDefaults.standard.removeObject(forKey: "vod_source")
+        }
+        vodSourceMaybeChanged(from: oldVod)
         cache.remove(playlistId: id)
         guideCache.remove(playlistId: id)
         vod.removePlaylist(id)
@@ -750,7 +788,7 @@ final class AppModel {
         var set = hiddenVodCategories[kind] ?? []
         if visible { set.subtract(ids) } else { set.formUnion(ids) }
         hiddenVodCategories[kind] = set
-        if let id = active?.id { store.save(Array(set), key: "hidden_vod_\(kind.rawValue)_\(id)") }
+        if let id = vodSource?.id { store.save(Array(set), key: "hidden_vod_\(kind.rawValue)_\(id)") }
     }
 
     /// Categories shown in Movies/Shows: not hidden by hand, and not in a country hidden in Channel groups.

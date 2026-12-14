@@ -106,8 +106,8 @@ struct SearchResults: View {
                 var m: [VodItem] = []
                 var sh: [VodItem] = []
                 if q.count >= 2 {
-                    m = await model.vod.search(.movies, q, playlist: model.active)
-                    sh = await model.vod.search(.series, q, playlist: model.active)
+                    m = await model.vod.search(.movies, q, playlist: model.vodSource)
+                    sh = await model.vod.search(.series, q, playlist: model.vodSource)
                 }
                 if !Task.isCancelled { movies = model.visibleVodItems(m); shows = model.visibleVodItems(sh) }
             }

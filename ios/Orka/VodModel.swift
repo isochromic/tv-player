@@ -142,6 +142,7 @@ final class VodModel {
         resumesFor = nil
         serverFavorites.removeAll()
         jellyfinFor = nil
+        homeResumesAt = nil
         store = nil
         storeFor = nil
     }
@@ -659,6 +660,23 @@ final class VodModel {
             guard let self, self.current == id else { return }
             self.serverFavorites[kind] = items
         }
+        Task { [weak self] in
+            guard let entries = try? await client.resumeEntries(p) else { return }
+            self?.applyServerResumes(p, entries)
+        }
+    }
+
+    /// Home's Continue watching row: this device's saved spots at once, and for a Jellyfin server its own list
+    /// (at most once a minute). Never a catalog sync.
+    @ObservationIgnored private var homeResumesAt: Date?
+    func loadForHome(playlist p: Playlist?) {
+        guard let p, !p.isM3U else { return }
+        loadResumes(p.id)
+        guard p.isJellyfin else { return }
+        jellyfinFor = p.id
+        if let last = homeResumesAt, Date().timeIntervalSince(last) < 60 { return }
+        homeResumesAt = Date()
+        let client = jellyfin
         Task { [weak self] in
             guard let entries = try? await client.resumeEntries(p) else { return }
             self?.applyServerResumes(p, entries)

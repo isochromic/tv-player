@@ -74,7 +74,7 @@ struct FeaturedActions {
             model.play(c, in: channelQueue.isEmpty ? [c] : channelQueue)
         case .vod(let v):
             // Movies the iPhone can play start right away (from where you stopped); shows open their page.
-            if v.kind == .movies, v.playsOnApple, let p = model.active,
+            if v.kind == .movies, v.playsOnApple, let p = model.vodSource,
                let ch = model.vod.channel(for: v, episode: nil, playlist: p) {
                 model.playVod([ch], index: 0)
             } else {
@@ -445,7 +445,7 @@ private struct SpotlightArt: View {
             }
         }
         .clipped()
-        .task(id: v.id) { model.vod.loadBackdrop(v, playlist: model.active) }
+        .task(id: v.id) { model.vod.loadBackdrop(v, playlist: model.vodSource) }
     }
 
     private func gameArt(_ g: Game) -> some View {

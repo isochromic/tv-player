@@ -42,7 +42,7 @@ struct VodBrowseView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let p = model.active, !p.isM3U {
+                if let p = model.vodSource, !p.isM3U {
                     browse
                 } else {
                     unavailable
@@ -58,7 +58,7 @@ struct VodBrowseView: View {
             .searchButton(vodPages: false)
             .sheet(isPresented: $showPanel) { VodSyncPanel(kind: kind) }
         }
-        .task(id: "\(model.active?.id ?? "")|\(kind.rawValue)") { model.vod.open(kind, playlist: model.active) }
+        .task(id: "\(model.vodSource?.id ?? "")|\(kind.rawValue)") { model.vod.open(kind, playlist: model.vodSource) }
         .onChange(of: kind) { _, _ in category = nil }
     }
 
@@ -81,6 +81,7 @@ struct VodBrowseView: View {
         let cats = model.visibleVodCategories(kind)
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                VodSourcePill().padding(.horizontal, 16)
                 if library {
                     Picker("Show", selection: $kind) {
                         Text("Movies").tag(ContentKind.movies)
@@ -96,7 +97,7 @@ struct VodBrowseView: View {
                         Text("Couldn't update: \(vod.statusLine(kind))")
                             .font(.footnote).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Try again") { vod.sync(kind, playlist: model.active) }.font(.footnote.weight(.semibold))
+                        Button("Try again") { vod.sync(kind, playlist: model.vodSource) }.font(.footnote.weight(.semibold))
                     }
                     .padding(.horizontal, 16)
                 } else if vod.hasCatalog(kind) {
@@ -114,7 +115,7 @@ struct VodBrowseView: View {
                     if let error = vod.categoriesError[kind] {
                         VStack(spacing: 10) {
                             Text(error).foregroundStyle(.secondary)
-                            Button("Try again") { vod.open(kind, playlist: model.active) }.buttonStyle(.glassProminent)
+                            Button("Try again") { vod.open(kind, playlist: model.vodSource) }.buttonStyle(.glassProminent)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.top, 40)
@@ -225,7 +226,7 @@ private struct VodCategoryShelf: View {
                 }
             }
         }
-        .onAppear { model.vod.loadShelf(kind, category: category.id, playlist: model.active) }
+        .onAppear { model.vod.loadShelf(kind, category: category.id, playlist: model.vodSource) }
     }
 }
 
@@ -277,7 +278,7 @@ private struct VodGrid: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
             }
         }
-        .onAppear { model.vod.loadShelf(kind, category: category, playlist: model.active) }
+        .onAppear { model.vod.loadShelf(kind, category: category, playlist: model.vodSource) }
     }
 }
 
@@ -325,13 +326,15 @@ private struct UnplayableBadge: View {
     }
 }
 
-private struct VodResumeCard: View {
+struct VodResumeCard: View {
     let resume: VodModel.Resume
+    /// Home marks Jellyfin titles with a small server badge (like UHF), so they stand apart from IPTV rows.
+    var badge = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Button {
-            guard let p = model.active, let ch = model.vod.channel(for: resume.item, episode: resume.episode, playlist: p) else { return }
+            guard let p = model.vodSource, let ch = model.vod.channel(for: resume.item, episode: resume.episode, playlist: p) else { return }
             model.playVod([ch], index: 0)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
@@ -341,6 +344,9 @@ private struct VodResumeCard: View {
                     }
                     .frame(width: 200, height: 112)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if badge { JellyfinBadge().padding(6) }
+                    }
                     ProgressBar(value: resume.fraction).padding(.horizontal, 8).padding(.bottom, 8)
                 }
                 Text(resume.item.name).font(.caption.weight(.semibold)).lineLimit(1)
@@ -549,7 +555,7 @@ struct VodDetailView: View {
     }
 
     private func load() async {
-        guard let p = model.active else { return }
+        guard let p = model.vodSource else { return }
         do {
             if item.kind == .movies {
                 movie = try await model.vod.movieInfo(item, playlist: p)
@@ -624,7 +630,7 @@ struct VodDetailView: View {
     }
 
     private func play(_ item: VodItem, episode: Episode?, queue: [Episode]?, fromStart: Bool) {
-        guard let p = model.active else { return }
+        guard let p = model.vodSource else { return }
         if let episode, let queue {
             let playable = queue.filter(\.playsOnApple)
             let channels = playable.compactMap { model.vod.channel(for: item, episode: $0, playlist: p) }
@@ -759,6 +765,59 @@ struct VodSeekBar: View {
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Marks titles from a Jellyfin server (Home rows, the source pill).
+struct JellyfinBadge: View {
+    var size: CGFloat = 22
+
+    var body: some View {
+        Image(systemName: "server.rack")
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Color(red: 0.67, green: 0.36, blue: 0.76), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .accessibilityLabel("From Jellyfin")
+    }
+}
+
+/// The source pill on Movies and Shows ("Den ⌄"): picks the Xtream login or Jellyfin server they come from.
+/// Shown only when there is more than one to pick from.
+struct VodSourcePill: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let sources = model.vodSources
+        if sources.count > 1, let current = model.vodSource {
+            Menu {
+                Section("Movies and Shows from") {
+                    ForEach(sources) { p in
+                        Button {
+                            model.setVodSource(p.id)
+                        } label: {
+                            if p.id == current.id {
+                                Label(p.name, systemImage: "checkmark")
+                            } else {
+                                Text(p.isJellyfin ? "\(p.name) · Jellyfin" : p.name)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if current.isJellyfin { JellyfinBadge(size: 24) }
+                    Text(current.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
+                }
+                .padding(.leading, current.isJellyfin ? 5 : 14)
+                .padding(.trailing, 14)
+                .padding(.vertical, 5)
+                .glassEffect(.regular.interactive(), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Source: \(current.name). Change source")
         }
     }
 }
