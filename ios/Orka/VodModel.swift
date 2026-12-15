@@ -617,6 +617,7 @@ final class VodModel {
         let key = "\(p.id):\(episode.id)"
         let on = !(favoriteMarks[key] ?? false)
         favoriteMarks[key] = on
+        if !on { favoriteEpisodes.removeAll { $0.episode?.id == episode.id } }
         let client = jellyfin
         Task.detached(priority: .utility) { try? await client.setFavorite(p, itemId: episode.id, favorite: on) }
     }
@@ -859,6 +860,26 @@ final class VodModel {
     private var current: String? { storeFor ?? jellyfinFor }
     /// The server's Favorites, per kind (Jellyfin only).
     private(set) var serverFavorites: [ContentKind: [VodItem]] = [:]
+
+    /// Favorite episodes on the server (the Favorites page); each entry carries its show.
+    private(set) var favoriteEpisodes: [JellyfinEntry] = []
+
+    /// The Favorites page (Home ⌄ > Favorites): the server's favorite movies, shows and episodes.
+    func loadFavorites(playlist p: Playlist) {
+        guard p.isJellyfin else { return }
+        let client = jellyfin
+        for kind in [ContentKind.movies, .series] {
+            Task { [weak self] in
+                guard let items = try? await client.favorites(p, kind: kind) else { return }
+                self?.serverFavorites[kind] = items
+            }
+        }
+        Task { [weak self] in
+            guard let entries = try? await client.favoriteEpisodes(p) else { return }
+            self?.favoriteEpisodes = entries
+            for e in entries { if let ep = e.episode { self?.favoriteMarks["\(p.id):\(ep.id)"] = true } }
+        }
+    }
 
     /// Movies or Shows opened on a Jellyfin server: genres become the categories; Recently added,
     /// Favorites and Continue watching come from the server. Nothing is downloaded in bulk.

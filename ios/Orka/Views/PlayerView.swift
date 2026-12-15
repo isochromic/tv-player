@@ -180,16 +180,12 @@ struct PlayerView: View {
     @ViewBuilder
     private func controls(_ player: PlayerModel) -> some View {
         VStack {
-            HStack(spacing: 12) {
+            // Buttons on one row, the title on its own row under them: with Favorite, Download, AirPlay, Cast and
+            // PiP all on one row, the title got squeezed to a sliver and showed one letter per line (Alex, Dec 2026).
+            HStack(spacing: 10) {
                 roundButton("chevron.down", label: "Close") { model.showPlayer = false }
+                Spacer(minLength: 0)
                 if let channel = player.current {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(channel.name).font(.headline).lineLimit(1)
-                        Text("\(player.queue.isEmpty ? 0 : player.index + 1) of \(player.queue.count)")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .shadow(radius: 6)
-                    Spacer(minLength: 0)
                     if !channel.isVod {
                         roundButton(model.isFavorite(channel) ? "star.fill" : "star", label: "Favorite") {
                             model.toggleFavorite(channel)
@@ -228,6 +224,20 @@ struct PlayerView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
+            if let channel = player.current {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(channel.name).font(.headline).lineLimit(2)
+                    if player.queue.count > 1 {
+                        Text("\(player.index + 1) of \(player.queue.count)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .shadow(radius: 6)
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+            }
 
             Spacer()
 

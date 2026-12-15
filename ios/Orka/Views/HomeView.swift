@@ -159,8 +159,9 @@ struct HomeView: View {
                 Button { model.tab = tabLayout == .library ? .library : .movies } label: { Label("Movies", systemImage: "film") }
                 Button { model.tab = tabLayout == .library ? .library : .shows } label: { Label("Shows", systemImage: "tv") }
             }
-            if model.playlists.contains(where: \.isJellyfin) {
-                Section {
+            Section {
+                Button(action: showFavorites) { Label("Favorites", systemImage: "heart") }
+                if model.playlists.contains(where: \.isJellyfin) {
                     Button(action: showDownloads) { Label("Downloads", systemImage: "arrow.down.circle") }
                 }
             }

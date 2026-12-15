@@ -348,6 +348,13 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   Info panel (swipe up) for movies/episodes = `VodModel.fileDetails`: file name, server path (Jellyfin `MediaSources[0].Path`),
   server host, video/audio/size (`JellyfinMediaInfo`); Xtream shows only the numbered file and host (never the login URL).
   Screen titles: Krona 22, Dynamic Type capped (large titles ≤26pt, Home title ≤ `.large`).
+- Round 2 (Alex, Dec 2026): Home ⌄ menu has Favorites above Downloads; the Favorites page = Jellyfin favorite Movies/Shows
+  shelves + favorite Episodes (`vod.loadFavorites`, `favoriteEpisodes`) + channels. Toolbars: Search is always the right-most
+  button and a screen's own button is a separate glass circle — use `.searchButton { accessory }` (one toolbar, `ToolbarSpacer`)
+  instead of a separate `.toolbar`. Rows and grid pills share `FilterChip`. `RemoteImage` remembers which URL its picture is
+  for (re-sorted grids reused views and kept old posters). Seek bar is custom (tap anywhere or drag; seeks on release);
+  `PlayerModel.seek(to:)` uses ±1.5s tolerance, ignores clock ticks until the seek completes (`seekingTo`), reloads only if
+  AVPlayer reports the seek unfinished (or after 15s). Player title sits on its own row under the buttons.
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of

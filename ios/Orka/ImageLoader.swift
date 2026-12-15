@@ -55,10 +55,13 @@ struct RemoteImage<Placeholder: View>: View {
     /// Fill the frame (posters) instead of fitting inside it (logos).
     var fill = false
     @ViewBuilder var placeholder: () -> Placeholder
-    @State private var loaded: PlatformImage?
+    /// The picture and the address it came from: when a reused view gets a new address (a list re-sorted under it),
+    /// the old picture must not stay (Alex, Dec 2026: sorting changed the titles but not the posters).
+    @State private var loaded: (url: URL, image: PlatformImage)?
 
     var body: some View {
-        let image = loaded ?? url.flatMap { ImageLoader.shared.cached($0) }
+        let mine = loaded.flatMap { $0.url == url ? $0.image : nil }
+        let image = mine ?? url.flatMap { ImageLoader.shared.cached($0) }
         Group {
             if let image {
                 Image(platformImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
@@ -67,8 +70,9 @@ struct RemoteImage<Placeholder: View>: View {
             }
         }
         .task(id: url) {
-            guard let url, loaded == nil else { return }
-            loaded = await ImageLoader.shared.load(url)
+            guard let url else { loaded = nil; return }
+            if loaded?.url == url { return }
+            if let image = await ImageLoader.shared.load(url), !Task.isCancelled { loaded = (url, image) }
         }
     }
 }

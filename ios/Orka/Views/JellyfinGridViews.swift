@@ -128,7 +128,7 @@ struct JellyfinGridView: View {
                         Image(systemName: "xmark")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(Color.black)
-                            .frame(width: 34, height: 34)
+                            .frame(minWidth: 34, minHeight: 34)
                             .background(model.accent, in: Circle())
                     }
                     .buttonStyle(.plain)
@@ -156,19 +156,7 @@ struct JellyfinGridView: View {
     }
 
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text(title).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-            }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .foregroundStyle(on ? Color.black : Color.primary)
-            .background(on ? model.accent : Color.white.opacity(0.08), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(on ? 0 : 0.12), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
+        FilterChip(title: title, selected: on, menu: true, action: action)
     }
 
     private func countLine(_ query: JellyfinLibraryQuery, _ state: VodModel.GridState?) -> some View {

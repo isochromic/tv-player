@@ -41,18 +41,15 @@ struct SportsView: View {
             .navigationTitle("Sports")
             .largeNavigationTitle()
             .refreshable { await model.refreshSports() }
-            .toolbar {
-                ToolbarItem(placement: .trailingBar) {
-                    Button {
-                        model.setShowScores(!model.showScores)
-                    } label: {
-                        Image(systemName: model.showScores ? "eye" : "eye.slash")
-                    }
-                    .accessibilityLabel(model.showScores ? "Hide scores" : "Show scores")
-                }
-            }
             .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
-            .searchButton()
+            .searchButton {
+                Button {
+                    model.setShowScores(!model.showScores)
+                } label: {
+                    Image(systemName: model.showScores ? "eye" : "eye.slash")
+                }
+                .accessibilityLabel(model.showScores ? "Hide scores" : "Show scores")
+            }
         }
     }
 

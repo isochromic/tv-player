@@ -36,6 +36,10 @@ final class PlayerModel {
     @ObservationIgnored var onVodEnded: (@MainActor (Channel, Double) -> Void)?
     @ObservationIgnored private var pendingSeek: Double?
     @ObservationIgnored private var seekCheck: Task<Void, Never>?
+    /// The spot a seek bar jump is heading for, until AVPlayer says it got there. Meanwhile the clock ticks
+    /// (still from the old spot) don't move the bar back, which made scrubbing look like it hadn't worked.
+    @ObservationIgnored private var seekingTo: Double?
+    @ObservationIgnored private var seekGeneration = 0
     @ObservationIgnored private var timeObserver: Any?
 
     @ObservationIgnored let avPlayer = AVPlayer()
@@ -221,6 +225,8 @@ final class PlayerModel {
         vodPosition = 0
         vodDuration = 0
         pendingSeek = nil
+        seekingTo = nil
+        seekCheck?.cancel()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         // Hand the audio back so music or podcasts can resume. (The Mac has no audio session.)
         #if os(iOS)
@@ -338,7 +344,9 @@ final class PlayerModel {
         }
         if isVod {
             let end = vodDuration > 0 ? vodDuration - 1 : .greatestFiniteMagnitude
-            seek(to: min(max(0, avPlayer.currentTime().seconds + seconds), end))
+            // Several taps in a row add up (from where the last jump is heading, not where the picture still is).
+            let from = seekingTo ?? avPlayer.currentTime().seconds
+            seek(to: min(max(0, from + seconds), end))
             return
         }
         guard let item = avPlayer.currentItem,
@@ -474,6 +482,8 @@ final class PlayerModel {
         vodPosition = 0
         vodDuration = 0
         pendingSeek = current.flatMap { c in c.isVod ? resumePosition?(c) : nil }
+        seekingTo = nil
+        seekCheck?.cancel()
         cancelRetry()
         failed = false
         retries = 0
@@ -511,6 +521,9 @@ final class PlayerModel {
         let headers = headersProvider?(channel) ?? [:]
         // A movie that dropped picks up where it was.
         if channel.isVod, pendingSeek == nil, vodPosition > 5 { pendingSeek = vodPosition }
+        // A jump still on its way belongs to the old item (its "not finished" answer must not reload again).
+        seekingTo = nil
+        seekGeneration += 1
         hasPlayed = false
         if activeEngine == .ffmpeg {
             itemCancellable = nil
@@ -631,7 +644,7 @@ final class PlayerModel {
     }
 
     private func tick(_ seconds: Double, duration: Double? = nil) {
-        guard isVod, seconds.isFinite, pendingSeek == nil else { return }
+        guard isVod, seconds.isFinite, pendingSeek == nil, seekingTo == nil else { return }
         if duration == nil, activeEngine != .apple { return }
         vodPosition = seconds
         let d = duration ?? avPlayer.currentItem?.duration.seconds ?? 0
@@ -647,25 +660,48 @@ final class PlayerModel {
     }
 
     /// Movies and episodes: jump to a spot (the seek bar).
+    /// A small tolerance lets AVPlayer land on the nearest keyframe instead of decoding up to the exact frame,
+    /// which is much quicker on the server's HLS. A newer jump replaces one still on its way.
     func seek(to seconds: Double) {
         guard isVod else { return }
-        vodPosition = seconds
+        let target = max(0, vodDuration > 0 ? min(seconds, vodDuration - 1) : seconds)
+        vodPosition = target
+        seekGeneration += 1
+        let generation = seekGeneration
         if activeEngine == .ffmpeg {
-            ffmpeg.seek(to: seconds)
-        } else {
-            avPlayer.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+            ffmpeg.seek(to: target)
+            checkSeekLanded(target)
+            return
         }
-        checkSeekLanded(seconds)
+        seekingTo = target
+        let tolerance = CMTime(seconds: 1.5, preferredTimescale: 600)
+        avPlayer.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                      toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
+            Task { @MainActor in
+                guard let self, generation == self.seekGeneration, self.seekingTo != nil else { return }
+                self.seekingTo = nil
+                if finished {
+                    self.seekCheck?.cancel()
+                } else {
+                    // Not replaced by a newer jump, yet it didn't get there: start the stream again from the spot.
+                    self.vodPosition = target
+                    self.pendingSeek = target
+                    self.reload()
+                }
+            }
+        }
+        checkSeekLanded(target, wait: 15)
     }
 
     /// Some streams quietly ignore a jump (playback carries on where it was). If the player isn't near the
     /// spot a few seconds later, the stream starts again from there.
-    private func checkSeekLanded(_ target: Double) {
+    private func checkSeekLanded(_ target: Double, wait: Double = 6) {
         seekCheck?.cancel()
         let id = current?.id
         seekCheck = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(wait))
             guard let self, !Task.isCancelled, self.current?.id == id, !self.failed else { return }
+            self.seekingTo = nil
             let now = self.activeEngine == .ffmpeg ? self.ffmpeg.currentTime : self.avPlayer.currentTime().seconds
             guard now.isFinite, abs(now - target) > 20 else { return }
             self.vodPosition = target

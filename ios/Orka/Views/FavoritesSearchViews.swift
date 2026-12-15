@@ -3,40 +3,116 @@ import OrkaCore
 
 struct FavoritesView: View {
     var body: some View {
-        NavigationStack { FavoritesList() }
+        NavigationStack {
+            FavoritesList().navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+        }
     }
 }
 
-/// The favorites list itself (Home's "See all" pushes it on iPhone, where Favorites has no tab).
+/// The favorites list itself (Home's "See all" and Home ⌄ > Favorites push it on iPhone, where Favorites has no tab):
+/// favorite channels, plus the Jellyfin server's favorite movies, shows and episodes.
 struct FavoritesList: View {
     @Environment(AppModel.self) private var model
 
+    private var server: Playlist? {
+        if let p = model.vodSource, p.isJellyfin { return p }
+        return model.playlists.first(where: \.isJellyfin)
+    }
+
     var body: some View {
-            ScrollView {
-                if model.favorites.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "star").font(.largeTitle).foregroundStyle(.secondary)
-                        Text("No favorites yet").font(.headline)
-                        Text("Touch and hold any channel, then choose Add to Favorites.")
-                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    .padding(.top, 80)
-                    .padding(.horizontal, 32)
-                    .frame(maxWidth: .infinity)
-                } else {
-                    LazyVStack(spacing: 8) {
-                        ForEach(model.favorites) { channel in
-                            ChannelRow(channel: channel, queue: model.favorites)
+        let movies = server == nil ? [] : (model.vod.serverFavorites[.movies] ?? [])
+        let shows = server == nil ? [] : (model.vod.serverFavorites[.series] ?? [])
+        let episodes = server == nil ? [] : model.vod.favoriteEpisodes
+        let nothing = model.favorites.isEmpty && movies.isEmpty && shows.isEmpty && episodes.isEmpty
+        ScrollView {
+            if nothing {
+                VStack(spacing: 10) {
+                    Image(systemName: "star").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("No favorites yet").font(.headline)
+                    Text(server == nil
+                         ? "Touch and hold any channel, then choose Add to Favorites."
+                         : "Touch and hold any channel or episode, or tap the heart on a movie or show.")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .padding(.top, 80)
+                .padding(.horizontal, 32)
+                .frame(maxWidth: .infinity)
+            } else {
+                VStack(alignment: .leading, spacing: 22) {
+                    if !movies.isEmpty { VodShelf(title: "Movies", items: movies, seeAll: nil) }
+                    if !shows.isEmpty { VodShelf(title: "Shows", items: shows, seeAll: nil) }
+                    if let p = server, !episodes.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            SectionHeader(title: "Episodes", actionTitle: nil, action: nil).padding(.horizontal, 16)
+                            ForEach(episodes.indices, id: \.self) { i in
+                                if let ep = episodes[i].episode { FavoriteEpisodeRow(entry: episodes[i], episode: ep, playlist: p) }
+                            }
+                            .padding(.horizontal, 16)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
+                    if !model.favorites.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if !(movies.isEmpty && shows.isEmpty && episodes.isEmpty) {
+                                SectionHeader(title: "Channels", actionTitle: nil, action: nil)
+                            }
+                            LazyVStack(spacing: 8) {
+                                ForEach(model.favorites) { channel in
+                                    ChannelRow(channel: channel, queue: model.favorites)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
                 }
+                .padding(.bottom, 24)
             }
-            .miniPlayerInset()
-            .background(OrkaBackground())
-            .navigationTitle("Favorites")
-            .largeNavigationTitle()
+        }
+        .miniPlayerInset()
+        .background(OrkaBackground())
+        .navigationTitle("Favorites")
+        .largeNavigationTitle()
+        .task(id: server?.id) { if let server { model.vod.loadFavorites(playlist: server) } }
+    }
+}
+
+/// One favorite episode: plays it; touch and hold to open its show or remove the heart.
+private struct FavoriteEpisodeRow: View {
+    @Environment(AppModel.self) private var model
+    let entry: JellyfinEntry
+    let episode: Episode
+    let playlist: Playlist
+
+    var body: some View {
+        Button {
+            if let ch = model.vod.channel(for: entry.item, episode: episode, playlist: playlist) {
+                model.playVod([ch], index: 0)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                RemoteImage(url: (episode.image ?? entry.item.poster).flatMap(URL.init(string:)), fill: true) {
+                    Color.white.opacity(0.06)
+                }
+                .frame(width: 112, height: 63)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(entry.item.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text("S\(episode.season) · E\(episode.number) · \(episode.title)")
+                        .font(.subheadline.weight(.semibold)).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "heart.fill").font(.caption).foregroundStyle(Brand.live)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            NavigationLink(value: entry.item) { Label("Go to show", systemImage: "tv") }
+            Button(role: .destructive) {
+                model.vod.toggleFavorite(episode, playlist: playlist)
+            } label: {
+                Label("Remove from favorites", systemImage: "heart.slash")
+            }
+        }
     }
 }
 
@@ -120,11 +196,20 @@ struct SearchRoute: Hashable {}
 extension View {
     /// iPhone: a magnifying glass at the top right that opens Search. `vodPages` registers the movie/show
     /// pages search results open (skip it where the screen already does).
-    func searchButton(vodPages: Bool = true) -> some View { modifier(SearchButtonModifier(vodPages: vodPages)) }
+    func searchButton(vodPages: Bool = true) -> some View {
+        modifier(SearchButtonModifier(vodPages: vodPages, accessory: nil))
+    }
+
+    /// Same, with the screen's own top-right button. Search always stays the right-most button, and the two
+    /// are separate glass circles (like Search and Settings on Home), not one shared capsule (Alex, Dec 2026).
+    func searchButton<A: View>(vodPages: Bool = true, @ViewBuilder accessory: () -> A) -> some View {
+        modifier(SearchButtonModifier(vodPages: vodPages, accessory: AnyView(accessory())))
+    }
 }
 
 struct SearchButtonModifier: ViewModifier {
     let vodPages: Bool
+    let accessory: AnyView?
     /// With the Library layout Search is the round tab-bar button, so no extra button here.
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
 
@@ -132,7 +217,13 @@ struct SearchButtonModifier: ViewModifier {
         #if os(iOS)
         let base = content
             .toolbar {
+                if let accessory {
+                    ToolbarItem(placement: .trailingBar) { accessory }
+                }
                 if tabLayout == .separate {
+                    if accessory != nil {
+                        ToolbarSpacer(.fixed, placement: .trailingBar)
+                    }
                     ToolbarItem(placement: .trailingBar) {
                         NavigationLink(value: SearchRoute()) {
                             Image(systemName: "magnifyingglass")
@@ -149,6 +240,11 @@ struct SearchButtonModifier: ViewModifier {
         }
         #else
         content
+            .toolbar {
+                if let accessory {
+                    ToolbarItem(placement: .trailingBar) { accessory }
+                }
+            }
         #endif
     }
 }

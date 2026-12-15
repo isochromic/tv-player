@@ -166,17 +166,7 @@ struct VodBrowseView: View {
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .foregroundStyle(selected ? Color.black : Color.primary)
-                .background(selected ? model.accent : Color.white.opacity(0.08), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(selected ? 0 : 0.12), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
+        FilterChip(title: title, selected: selected, action: action)
     }
 
     @ViewBuilder
@@ -837,24 +827,54 @@ struct VodDetailView: View {
 
 struct VodSeekBar: View {
     let player: PlayerModel
-    /// True while the thumb is held (the full screen player keeps its controls up meanwhile).
+    /// True while the bar is held (the full screen player keeps its controls up meanwhile).
     var onScrub: (Bool) -> Void = { _ in }
     @Environment(AppModel.self) private var model
     @State private var dragging: Double?
 
+    /// Tap anywhere on the bar to jump there, or hold and slide (Alex, Dec 2026). The jump happens on release,
+    /// so sliding doesn't fire a seek per finger move (each one makes the server restart its stream).
     var body: some View {
         let total = max(1, player.vodDuration)
-        let pos = min(dragging ?? player.vodPosition, total)
+        let pos = min(max(0, dragging ?? player.vodPosition), total)
         VStack(spacing: 4) {
-            Slider(value: Binding(get: { pos }, set: { dragging = $0 }), in: 0...total, onEditingChanged: { editing in
-                onScrub(editing)
-                if !editing, let d = dragging {
-                    player.seek(to: d)
-                    dragging = nil
+            GeometryReader { geo in
+                let width = max(1, geo.size.width)
+                let x = CGFloat(pos / total) * width
+                let held = dragging != nil
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.22)).frame(height: held ? 8 : 5)
+                    Capsule().fill(model.accent).frame(width: max(0, x), height: held ? 8 : 5)
+                    Circle()
+                        .fill(.white)
+                        .frame(width: held ? 26 : 18, height: held ? 26 : 18)
+                        .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+                        .offset(x: min(max(0, x - (held ? 13 : 9)), width - (held ? 26 : 18)))
                 }
-            })
-            .tint(model.accent)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { g in
+                            if dragging == nil { onScrub(true) }
+                            dragging = Double(min(max(0, g.location.x / width), 1)) * total
+                        }
+                        .onEnded { g in
+                            let target = Double(min(max(0, g.location.x / width), 1)) * total
+                            player.seek(to: target)
+                            dragging = nil
+                            onScrub(false)
+                        }
+                )
+                .animation(.snappy(duration: 0.15), value: held)
+            }
+            .frame(height: 30)
+            .accessibilityElement()
             .accessibilityLabel("Position")
+            .accessibilityValue(clockText(pos))
+            .accessibilityAdjustableAction { direction in
+                player.seek(by: direction == .increment ? 15 : -15)
+            }
             HStack {
                 Text(clockText(pos))
                 Spacer()

@@ -47,17 +47,14 @@ struct GuideView: View {
             .navigationTitle(model.groupName(model.guideGroup))
             .largeNavigationTitle()
             .searchable(text: $filter, prompt: isAll ? "Filter channels" : "Filter this group")
-            .toolbar {
-                ToolbarItem(placement: .trailingBar) {
-                    Button {
-                        showGroups = true
-                    } label: {
-                        Label("Groups", systemImage: "line.3.horizontal.decrease.circle")
-                    }
+            .sheet(isPresented: $showGroups) { GroupPicker() }
+            .searchButton {
+                Button {
+                    showGroups = true
+                } label: {
+                    Label("Groups", systemImage: "line.3.horizontal.decrease.circle")
                 }
             }
-            .sheet(isPresented: $showGroups) { GroupPicker() }
-            .searchButton()
             .task(id: RowsKey(group: model.guideGroup, filter: filter, version: model.channelsVersion, favorites: model.favorites.count)) {
                 await rebuild()
             }

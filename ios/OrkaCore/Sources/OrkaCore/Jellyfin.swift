@@ -373,6 +373,15 @@ public struct JellyfinClient: Sendable {
         ]).map(\.item)
     }
 
+    /// Episodes marked as favorites (each with its show), newest favorites' shows grouped by name.
+    public func favoriteEpisodes(_ p: Playlist, limit: Int = 100) async throws -> [JellyfinEntry] {
+        try await items(p, [
+            "IncludeItemTypes": "Episode", "Filters": "IsFavorite",
+            "SortBy": "SeriesSortName,ParentIndexNumber,IndexNumber", "Limit": String(limit),
+            "Fields": Self.listFields,
+        ])
+    }
+
     /// Top rated titles (the Featured slider's fallback).
     public func topRated(_ p: Playlist, kind: ContentKind, limit: Int = 40) async throws -> [VodItem] {
         try await items(p, [
