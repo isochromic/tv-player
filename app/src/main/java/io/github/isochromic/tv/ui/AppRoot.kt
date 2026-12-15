@@ -291,10 +291,12 @@ private fun Sidebar(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(24.dp))
         // The items scroll if they ever don't fit (small screens, big font settings); the
         // "Now playing" shortcut below stays put.
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        // It fills the space above "Now playing" (so that sits at the bottom), with padding inside the scrolling
+        // area so a focused item (which grows a little) isn't trimmed at the top or bottom.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
         Section.entries.filter { it != Section.DOWNLOADS || vm.showDownloadsMenu }.forEach { s ->
             val mod = if (s == vm.section) Modifier.focusRequester(firstFocus) else Modifier
             SidebarItem(
@@ -307,11 +309,11 @@ private fun Sidebar(
                     contentDescription = s.label,
                     // The current section's icon carries the accent so you can tell where you are when collapsed.
                     tint = if (vm.section == s && !focused) AppColors.Accent else LocalContentColor.current,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(18.dp),
                 )
                 if (open) {
                     Spacer(Modifier.width(14.dp))
-                    Text(s.label, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                    Text(s.label, fontSize = 14.sp, maxLines = 1, softWrap = false)
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -321,9 +323,8 @@ private fun Sidebar(
         // While something plays in the small window, a shortcut back to full screen.
         val playing = vm.currentChannel
         if (playing != null && vm.playerMini) {
-            Spacer(Modifier.weight(1f))
             SidebarItem(onClick = { vm.maximizePlayer() }, selected = false) {
-                Icon(OrkaIcons.NowPlaying, contentDescription = "Now playing", tint = AppColors.Highlight, modifier = Modifier.size(22.dp))
+                Icon(OrkaIcons.NowPlaying, contentDescription = "Now playing", tint = AppColors.Highlight, modifier = Modifier.size(18.dp))
                 if (open) {
                     Spacer(Modifier.width(14.dp))
                     Column {
@@ -377,7 +378,7 @@ private fun SidebarItem(
                         pill,
                     ) else Modifier
                 )
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { content(focused) }
     }
