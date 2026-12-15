@@ -267,8 +267,11 @@ class ChannelMatcher(private val channels: List<Channel>) {
     }
 
     companion object {
+        // Compiled once: this runs for every channel name (tens of thousands on big playlists).
+        private val NON_WORD = Regex("[^a-z0-9]+")
+
         fun tokenize(s: String): List<String> =
-            s.lowercase().replace("+", " plus ").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+            s.lowercase().replace("+", " plus ").split(NON_WORD).filter { it.isNotEmpty() }
 
         fun normalize(s: String) = s.lowercase().replace("+", "plus").filter { it.isLetterOrDigit() }
 

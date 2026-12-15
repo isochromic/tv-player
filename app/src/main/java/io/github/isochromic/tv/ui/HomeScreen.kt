@@ -132,8 +132,8 @@ fun HomeScreen(vm: AppViewModel) {
     // Rows stop short of the small player window on the right, like the other screens.
     val endPad = if (vm.miniPlayerShowing) (MINI_PLAYER_WIDTH + MINI_PLAYER_MARGIN + 20).dp else 40.dp
     val (gamesTitle, homeGames) = vm.homeGames()
-    val recents = remember(vm.recents, vm.allChannels) { vm.recentChannels() }
-    val favorites = remember(vm.favorites, vm.allChannels) { vm.favoriteChannels() }
+    val recents = remember(vm.recents, vm.channelIndex) { vm.recentChannels() }
+    val favorites = remember(vm.favorites, vm.channelIndex) { vm.favoriteChannels() }
 
     val listState = rememberLazyListState()
     // Coming back up to the slider scrolls Home to the very top, so the "Home" title shows again.

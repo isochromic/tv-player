@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -245,8 +246,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var gameDetail by mutableStateOf<Game?>(null)
     var showTeamPicker by mutableStateOf(false)
-    private var matcher: ChannelMatcher? = null
+    // Built in the background whenever the channel list changes (tokenizing every channel name took
+    // a noticeable moment on the main thread at launch). State, so screens fill in once it's ready.
+    private var matcher by mutableStateOf<ChannelMatcher?>(null)
     private var matcherFor: List<Channel>? = null
+    /** Changes when the game-to-channel matcher is (re)built; a key for remembered matches. */
+    var matcherVersion by mutableIntStateOf(0)
+        private set
     private val matchCache = HashMap<String, List<Channel>>()
 
     // TV guide
@@ -1708,6 +1714,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         guideChannelCount = programs.count { it.value.isNotEmpty() }
     }
 
+    /**
+     * Every channel by key, for favorites and recently watched, with the list it was built from.
+     * Built in the background once per channel list (it used to be rebuilt on the main thread each
+     * time Home, the guide or Favorites drew). Read it as a key: it changes when a new one is ready.
+     */
+    var channelIndex by mutableStateOf<Pair<List<Channel>, Map<String, Channel>>>(emptyList<Channel>() to emptyMap())
+        private set
+    private var indexing: List<Channel>? = null
+
+    private fun rebuildByKey() {
+        val all = allChannels
+        if (indexing === all || channelIndex.first === all) return
+        indexing = all
+        viewModelScope.launch(Dispatchers.Default) {
+            val map = all.associateBy { it.key }
+            withContext(Dispatchers.Main) { if (allChannels === all) channelIndex = all to map }
+        }
+    }
+
+    /** Empty for the moment after a new channel list arrives (a stale list would show the old playlist's channels). */
+    private fun byKey(): Map<String, Channel> {
+        val (src, map) = channelIndex
+        return if (src === allChannels) map else emptyMap()
+    }
+
     private fun rebuildVisible() {
         val hidden = hiddenGroups
         val visible = if (hidden.isEmpty()) allChannels else allChannels.filter { it.categoryId !in hidden }
@@ -1715,7 +1746,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (guideCategory != ALL_CATEGORIES && guideCategory != FAVORITES_CATEGORY && guideCategory in hidden) {
             guideCategory = ALL_CATEGORIES
         }
-        // Search words are prepared in the background so typing stays quick.
+        // Search words and the game-to-channel matcher are prepared in the background, so launch and
+        // typing stay quick.
         viewModelScope.launch(Dispatchers.Default) {
             val words = visible.map { ChannelSearch.words(it.name) }
             val squashed = visible.map { ChannelMatcher.normalize(it.name) }
@@ -1726,7 +1758,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     searchIndexFor = visible
                 }
             }
+            val m = ChannelMatcher(visible)
+            withContext(Dispatchers.Main) {
+                if (channels === visible) {
+                    matchCache.clear()
+                    matcherFor = visible
+                    matcher = m
+                    matcherVersion++
+                }
+            }
         }
+        rebuildByKey()
     }
 
     // ---- Channel groups --------------------------------------------------
@@ -1986,14 +2028,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun liveGames(): List<Game> = sortedGames(games.values.flatten().filter { it.state == GameState.LIVE })
 
+    /** False for a moment after the channel list changes, while the matcher is built in the background. */
+    val matcherReady: Boolean get() = matcher != null && matcherFor === channels
+
     fun matchesFor(game: Game): List<Channel> {
-        if (matcherFor !== channels) {
-            matcher = ChannelMatcher(channels)
-            matcherFor = channels
-            matchCache.clear()
-        }
+        val m = matcher // read first: screens redraw when it's ready
+        if (m == null || matcherFor !== channels) return emptyList()
         val key = game.id + "|" + game.networks.joinToString(",")
-        return matchCache.getOrPut(key) { matcher?.match(game).orEmpty() }
+        return matchCache.getOrPut(key) { m.match(game) }
     }
 
     fun loadTeams(league: League) {
@@ -2146,6 +2188,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         var list = all
         if (featured.onlyWithChannel && channels.isNotEmpty()) {
+            // Wait the moment it takes to build the matcher, so the slides don't change under you.
+            if (!matcherReady) return emptyList()
             // Nothing in your playlist carries any of them: show the games anyway rather than nothing.
             val withChannel = all.filter { matchesFor(it).isNotEmpty() }
             if (withChannel.isNotEmpty()) list = withChannel
@@ -2258,10 +2302,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.saveFavorites(favorites)
     }
 
-    fun favoriteChannels(): List<Channel> {
-        val byKey = allChannels.associateBy { it.key }
-        return favorites.mapNotNull { byKey[it] }
-    }
+    fun favoriteChannels(): List<Channel> = byKey().let { m -> favorites.mapNotNull { m[it] } }
 
     // ---- Search ----------------------------------------------------------
 
@@ -2331,10 +2372,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.saveRecents(recents)
     }
 
-    fun recentChannels(): List<Channel> {
-        val byKey = allChannels.associateBy { it.key }
-        return recents.mapNotNull { byKey[it] }
-    }
+    fun recentChannels(): List<Channel> = byKey().let { m -> recents.mapNotNull { m[it] } }
 
     /** Back to full screen from the small window. */
     fun maximizePlayer() {

@@ -22,11 +22,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Build debug APK
+      - name: Build debug and release APKs (release runs R8, as on main)
         run: |
           set -o pipefail
-          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+          gradle assembleDebug assembleRelease --no-daemon 2>&1 | tee build.log
       - name: Show compile errors
         if: failure()
         run: |
-          grep -E "^e: |error:" build.log | head -50 || true
+          grep -E "^e: |error:|ERROR|Missing class" build.log | head -50 || true
