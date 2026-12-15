@@ -26,6 +26,8 @@ import io.github.isochromic.tv.R
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
@@ -76,8 +78,13 @@ private const val MENU_SWITCH_DELAY_MS = 280L
 
 const val MINI_PLAYER_WIDTH = 320
 const val MINI_PLAYER_HEIGHT = 180
-/** Gap between the small player window and the screen's top and right edges. */
-const val MINI_PLAYER_MARGIN = 24
+/**
+ * Gap between the small player window and the screen's right edge. Kept inside the TV "safe area"
+ * (48dp sides, 27dp top/bottom): many TVs crop the picture's edges (overscan), which cut the window off.
+ */
+const val MINI_PLAYER_MARGIN = 48
+/** Gap between the small player window and the screen's top edge. */
+const val MINI_PLAYER_TOP = 32
 
 /** True while the small player window is on screen (something plays and Back shrank it). */
 val AppViewModel.miniPlayerShowing: Boolean get() = playerMini && currentChannel != null
@@ -107,7 +114,7 @@ fun AppRoot(vm: AppViewModel) {
             val mod = if (vm.playerMini) {
                 // On a game's page it sits on top of the "Watch on" column, which moves down to make room;
                 // everywhere else it's the top-right corner, and the screens keep their lists clear of it.
-                val (top, end) = if (vm.gameDetail != null) 40.dp to 56.dp else MINI_PLAYER_MARGIN.dp to MINI_PLAYER_MARGIN.dp
+                val (top, end) = if (vm.gameDetail != null) 40.dp to 56.dp else MINI_PLAYER_TOP.dp to MINI_PLAYER_MARGIN.dp
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = top, end = end)
@@ -264,7 +271,8 @@ private fun Sidebar(
             .width(width)
             .fillMaxHeight()
             .drawBehind { drawRect(AppColors.Panel.copy(alpha = panel)) }
-            .padding(horizontal = inset, vertical = 28.dp)
+            // Bottom kept inside the TV safe area, so TVs that crop the edges don't cut off the last item.
+            .padding(start = inset, end = inset, top = 24.dp, bottom = 32.dp)
     ) {
         Row(Modifier.height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             // A copy made at the exact size (68px xhdpi / 102px xxhdpi, smooth downscale of kroma_mark):
@@ -283,7 +291,10 @@ private fun Sidebar(
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
+        // The items scroll if they ever don't fit (small screens, big font settings); the
+        // "Now playing" shortcut below stays put.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         Section.entries.filter { it != Section.DOWNLOADS || vm.showDownloadsMenu }.forEach { s ->
             val mod = if (s == vm.section) Modifier.focusRequester(firstFocus) else Modifier
             SidebarItem(
@@ -303,7 +314,8 @@ private fun Sidebar(
                     Text(s.label, fontSize = 15.sp, maxLines = 1, softWrap = false)
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+        }
         }
 
         // While something plays in the small window, a shortcut back to full screen.
@@ -365,7 +377,7 @@ private fun SidebarItem(
                         pill,
                     ) else Modifier
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { content(focused) }
     }
