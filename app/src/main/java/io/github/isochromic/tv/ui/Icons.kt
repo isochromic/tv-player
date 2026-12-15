@@ -96,6 +96,13 @@ object OrkaIcons {
         "M12,9 A3,3 0 1 1 11.99,9 Z",
     )
 
+    /** Movies/Shows layout switch: rows (shelves) and grid. */
+    val Rows = lineIcon("Rows", "M4,6 H20", "M4,12 H20", "M4,18 H20")
+    val Grid = lineIcon(
+        "Grid",
+        "M4,4 H10 V10 H4 Z", "M14,4 H20 V10 H14 Z", "M4,14 H10 V20 H4 Z", "M14,14 H20 V20 H14 Z",
+    )
+
     val NowPlaying = lineIcon(
         "NowPlaying",
         "M8,5 L19,12 L8,19 Z",

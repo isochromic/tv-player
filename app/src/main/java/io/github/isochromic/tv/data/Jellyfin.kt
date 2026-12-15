@@ -52,6 +52,10 @@ data class JellyfinUserData(
     val played: Boolean,
     val favorite: Boolean,
     val lastPlayedMs: Long?,
+    /** Shows: episodes not watched yet. */
+    val unplayedCount: Int? = null,
+    /** 0...100 while partly watched. */
+    val playedPercentage: Double? = null,
 )
 
 /** One entry from the server, mapped onto Kroma's VOD types. */
@@ -202,6 +206,34 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
             return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
         }
 
+        fun parseTotal(raw: String): Int? = runCatching {
+            (JSONObject(raw).opt("TotalRecordCount") as? Number)?.toInt()
+        }.getOrNull()
+
+        fun parseFilters(raw: String): JellyfinFilterOptions {
+            val o = runCatching { JSONObject(raw) }.getOrNull() ?: return JellyfinFilterOptions()
+            fun names(key: String): List<String> {
+                val arr = o.optJSONArray(key) ?: return emptyList()
+                val list = (0 until arr.length()).mapNotNull { i ->
+                    when (val v = arr.opt(i)) {
+                        is String -> v.trim().takeIf { it.isNotEmpty() }
+                        is JSONObject -> v.str("Name")
+                        else -> null
+                    }
+                }
+                return list.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+            }
+            val yarr = o.optJSONArray("Years")
+            val years = if (yarr == null) emptyList() else (0 until yarr.length()).mapNotNull { i ->
+                when (val v = yarr.opt(i)) {
+                    is Number -> v.toInt()
+                    is String -> v.toIntOrNull()
+                    else -> null
+                }
+            }
+            return JellyfinFilterOptions(names("Genres"), years.distinct().sortedDescending(), names("Tags"))
+        }
+
         fun parseEntries(raw: String, server: String): List<JellyfinEntry> = parseList(raw).mapNotNull { entry(it, server) }
 
         fun dateMs(s: String?): Long? {
@@ -230,6 +262,8 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
                 played = u.optBoolean("Played", false),
                 favorite = u.optBoolean("IsFavorite", false),
                 lastPlayedMs = dateMs(u.str("LastPlayedDate")),
+                unplayedCount = (u.opt("UnplayedItemCount") as? Number)?.toInt(),
+                playedPercentage = (u.opt("PlayedPercentage") as? Number)?.toDouble(),
             )
         }
 
@@ -563,6 +597,33 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
         q.putAll(extra)
         val raw = get(p, listOf("/Items", "/Users/$uid/Items"), q)
         return withContext(Dispatchers.Default) { parseEntries(raw, p.server) }
+    }
+
+    /** One page of the grid view: the titles and how many there are in all. */
+    suspend fun libraryPage(
+        p: Playlist, kind: VodKind, query: JellyfinLibraryQuery, downloadedIds: List<String>, start: Int, limit: Int,
+    ): Pair<List<JellyfinEntry>, Int> {
+        if (query.downloaded && downloadedIds.isEmpty()) return emptyList<JellyfinEntry>() to 0
+        val uid = p.jellyfin?.userId ?: ""
+        val q = HashMap(mapOf("userId" to uid, "Recursive" to "true", "Fields" to LIST_FIELDS,
+            "EnableImageTypes" to "Primary,Backdrop,Thumb", "ImageTypeLimit" to "1"))
+        q.putAll(query.parameters(kind, downloadedIds))
+        q["StartIndex"] = "$start"
+        q["Limit"] = "$limit"
+        q["EnableTotalRecordCount"] = "true"
+        q["EnableUserData"] = "true"
+        val raw = get(p, listOf("/Items", "/Users/$uid/Items"), q)
+        return withContext(Dispatchers.Default) {
+            val entries = parseEntries(raw, p.server)
+            entries to (parseTotal(raw) ?: (start + entries.size))
+        }
+    }
+
+    /** The genres, years and tags that movies (or shows) on this server have, for the grid's filters. */
+    suspend fun filterOptions(p: Playlist, kind: VodKind): JellyfinFilterOptions {
+        val raw = get(p, listOf("/Items/Filters"), mapOf("userId" to (p.jellyfin?.userId ?: ""),
+            "IncludeItemTypes" to itemType(kind), "Recursive" to "true"))
+        return parseFilters(raw)
     }
 
     /** The genres that have movies (or shows): Kroma's categories for a Jellyfin server. */

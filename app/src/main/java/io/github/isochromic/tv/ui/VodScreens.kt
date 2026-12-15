@@ -97,6 +97,19 @@ fun VodScreen(vm: AppViewModel, kind: VodKind) {
     val serverFavs = if (p.isJellyfin) vm.jfFavorites[kind].orEmpty() else emptyList()
     val listState = vm.vodListStates.getOrPut(kind) { LazyListState() }
 
+    // Jellyfin's grid view (switch beside the title): a fixed title row over a poster grid.
+    if (vm.showsGrid(kind)) {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                VodTitleRow(vm, kind)
+                if (vm.vodPickerOpen == kind) SourcePicker(vm, kind)
+                VodGridBody(vm, kind)
+            }
+            vm.vodGridPanel?.takeIf { it.first == kind }?.let { GridSidePanel(vm, kind, it.second) }
+        }
+        return
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -139,7 +152,8 @@ fun VodScreen(vm: AppViewModel, kind: VodKind) {
 
 @Composable
 private fun VodTitleRow(vm: AppViewModel, kind: VodKind) {
-    Row(Modifier.padding(bottom = 16.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    val grid = vm.showsGrid(kind)
+    Row(Modifier.fillMaxWidth().padding(bottom = if (grid) 10.dp else 16.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(kind.label, fontSize = 24.sp, fontFamily = KronaOne, color = AppColors.Text, maxLines = 1)
         // The source pill (UHF-style): only when there's more than one place Movies and Shows can come from.
         if (vm.vodSources().size > 1) {
@@ -149,8 +163,17 @@ private fun VodTitleRow(vm: AppViewModel, kind: VodKind) {
                 onClick = { vm.vodPickerOpen = if (vm.vodPickerOpen == kind) null else kind },
             )
         }
+        // Jellyfin servers: rows or grid.
+        if (vm.vodSource?.isJellyfin == true) {
+            Spacer(Modifier.width(14.dp))
+            VodLayoutSwitch(vm, kind)
+        }
         Spacer(Modifier.width(24.dp))
         VodStrip(vm, kind)
+        if (grid) {
+            Spacer(Modifier.weight(1f))
+            gridCountLine(vm, kind)?.let { DimText(it, size = 12) }
+        }
     }
 }
 
