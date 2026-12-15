@@ -55,6 +55,12 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        # iPad: every orientation (Apple requires all four for Split View / Stage Manager).
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UIBackgroundModes:
           - audio
         # "Send to TV": scan the TV's QR code, then send playlists to it over the home network.
@@ -85,7 +91,8 @@ targets:
         DEVELOPMENT_TEAM: QWV5JCH6AS
         CODE_SIGN_STYLE: Automatic
         PRODUCT_NAME: Orka
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone and iPad (Dec 2026). The iPad gets a sidebar and the time-grid guide (RootView `padTabs`).
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
