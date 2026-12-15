@@ -176,7 +176,7 @@ internal fun PromptCard(title: String, body: String, onClick: () -> Unit) {
 
 @Composable
 internal fun GameCard(game: Game, vm: AppViewModel) {
-    val matches = remember(game, vm.channels) { vm.matchesFor(game) }
+    val matches = remember(game, vm.channels, vm.matcherVersion) { vm.matchesFor(game) }
     val showScore = vm.showScores && game.state != GameState.PRE
     var focused by remember { mutableStateOf(false) }
     Surface(
@@ -274,7 +274,7 @@ fun GameDetailScreen(vm: AppViewModel) {
     val selected = vm.gameDetail ?: return
     // Keep the score fresh while this screen is open.
     val game = vm.games[selected.league]?.firstOrNull { it.id == selected.id } ?: selected
-    val matches = remember(game, vm.channels) { vm.matchesFor(game) }
+    val matches = remember(game, vm.channels, vm.matcherVersion) { vm.matchesFor(game) }
     val showScore = vm.showScores && game.state != GameState.PRE
     val firstFocus = remember { FocusRequester() }
     BackHandler { vm.gameDetail = null }

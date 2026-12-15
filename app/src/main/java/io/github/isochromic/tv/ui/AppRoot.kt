@@ -66,7 +66,13 @@ import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.Section
 import io.github.isochromic.tv.data.VodKind
 import io.github.isochromic.tv.ui.player.PlayerScreen
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** How long the menu rests on an item before its screen opens behind it. */
+private const val MENU_SWITCH_DELAY_MS = 280L
 
 const val MINI_PLAYER_WIDTH = 320
 const val MINI_PLAYER_HEIGHT = 180
@@ -212,6 +218,31 @@ private fun Sidebar(
         // Coming back from a movie's or show's page, its poster takes focus instead.
         if (vm.vodFocusKey == null) runCatching { firstFocus.requestFocus() }
     }
+    // Moving through the menu doesn't build each screen you pass over (that made every press slow):
+    // the screen switches once you rest on an item for a moment, or at once on OK / ▶.
+    var pending by remember { mutableStateOf<Section?>(null) }
+    LaunchedEffect(pending) {
+        val s = pending ?: return@LaunchedEffect
+        delay(MENU_SWITCH_DELAY_MS)
+        vm.section = s
+        pending = null
+    }
+    val scope = rememberCoroutineScope()
+    val enterContent: () -> Unit = {
+        val s = pending
+        pending = null
+        if (s != null && s != vm.section) {
+            vm.section = s
+            // Let the new screen appear before handing it focus.
+            scope.launch {
+                withFrameNanos { }
+                withFrameNanos { }
+                toContent()
+            }
+        } else {
+            toContent()
+        }
+    }
     val width by animateDpAsState(if (open) SIDEBAR_EXPANDED else SIDEBAR_COLLAPSED, label = "sidebar")
     // Slides off to the left while you're inside the TV Guide's channels.
     val slide by animateDpAsState(if (hidden && !open) -(SIDEBAR_COLLAPSED + 12.dp) else 0.dp, tween(220), label = "slide")
@@ -228,7 +259,7 @@ private fun Sidebar(
             .focusProperties { enter = { firstFocus } }
             .focusGroup()
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { toContent(); true } else false
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { enterContent(); true } else false
             }
             .width(width)
             .fillMaxHeight()
@@ -256,9 +287,9 @@ private fun Sidebar(
         Section.entries.filter { it != Section.DOWNLOADS || vm.showDownloadsMenu }.forEach { s ->
             val mod = if (s == vm.section) Modifier.focusRequester(firstFocus) else Modifier
             SidebarItem(
-                onClick = toContent,
+                onClick = { pending = if (vm.section != s) s else null; enterContent() },
                 selected = vm.section == s,
-                modifier = mod.onFocusChanged { if (it.isFocused) vm.section = s },
+                modifier = mod.onFocusChanged { if (it.isFocused) pending = if (s == vm.section) null else s },
             ) { focused ->
                 Icon(
                     OrkaIcons.of(s),

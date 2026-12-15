@@ -129,11 +129,11 @@ fun GuideScreen(vm: AppViewModel) {
     val windowEnd = windowStart + WINDOW_MS
 
     val cat = vm.guideCategory
-    val list = remember(vm.channels, vm.favorites, cat) { vm.guideChannels(cat) }
+    val list = remember(vm.channels, vm.favorites, cat, vm.channelIndex) { vm.guideChannels(cat) }
     // Read only by the details header, so moving around the guide doesn't redraw every row.
     val focusState = remember { mutableStateOf<GuideFocus?>(null) }
     val listState = rememberLazyListState()
-    val groups = remember(vm.categories, vm.channels, vm.favorites.isEmpty()) { guideGroups(vm) }
+    val groups = remember(vm.categories, vm.channels, vm.favorites.isEmpty(), vm.channelIndex) { guideGroups(vm) }
 
     // Depth, TiviMate-style: in the group list (menu as icons, groups showing) or inside the
     // channels (menu and groups slide away and the guide fills the screen).

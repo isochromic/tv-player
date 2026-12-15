@@ -36,8 +36,20 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks and optimizes the code: Compose runs much faster this way (it was off, so the
+            // TV ran unoptimized code). Names are kept (-dontobfuscate) so crash logs stay readable.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    // The Screenshots workflow builds a debug app with R8 on (-PminifyDebug=true), so its emulator
+    // walk-through also tests the optimized code that ships.
+    if (project.findProperty("minifyDebug") == "true") {
+        buildTypes.getByName("debug") {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 

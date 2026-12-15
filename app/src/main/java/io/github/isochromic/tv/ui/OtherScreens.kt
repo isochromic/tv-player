@@ -48,7 +48,7 @@ import java.util.Locale
 
 @Composable
 fun FavoritesScreen(vm: AppViewModel) {
-    val list = remember(vm.channels, vm.favorites) { vm.favoriteChannels() }
+    val list = remember(vm.channels, vm.favorites, vm.channelIndex) { vm.favoriteChannels() }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Favorites", if (list.isEmpty()) null else "${list.size} channels  ·  Hold OK to remove")
         if (list.isEmpty()) {
