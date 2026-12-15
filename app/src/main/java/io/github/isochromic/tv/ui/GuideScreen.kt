@@ -195,7 +195,7 @@ fun GuideScreen(vm: AppViewModel) {
             .focusGroup()
       ) {
         // Leave room for the small player window in the top-right corner.
-        GuideHeader(focusState, now, if (vm.miniPlayerShowing) MINI_PLAYER_WIDTH.dp else 0.dp)
+        GuideHeader(focusState, now, if (vm.miniPlayerShowing) (MINI_PLAYER_WIDTH + MINI_PLAYER_MARGIN - 24).dp else 0.dp)
         val groupName = groups.firstOrNull { it.id == cat }?.name ?: "All channels"
         Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(groupName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text, maxLines = 1)
@@ -493,7 +493,7 @@ private fun GroupsColumn(
 @Composable
 private fun GuideHeader(focusState: State<GuideFocus?>, now: Long, reserveEnd: Dp) {
     // With the small player showing, the header grows so the grid starts below it.
-    val height = if (reserveEnd > 0.dp) 176.dp else 118.dp
+    val height = if (reserveEnd > 0.dp) (MINI_PLAYER_TOP + MINI_PLAYER_HEIGHT - 32 + 8).dp else 118.dp
     Column(Modifier.fillMaxWidth().height(height).padding(end = reserveEnd)) {
         val focus = focusState.value
         if (focus == null) {
