@@ -136,6 +136,14 @@ struct PlayerView: View {
 
             if showControls && !showInfo { controls(player) }
 
+            if !showInfo {
+                SkipSegmentButton(player: player)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 20)
+                    .padding(.bottom, showControls ? 250 : 48)
+                    .animation(.snappy, value: showControls)
+            }
+
             if showInfo, let channel = player.current {
                 StreamInfoPanel(channel: channel) {
                     withAnimation(.snappy) { showInfo = false }
@@ -147,6 +155,12 @@ struct PlayerView: View {
         .hidesStatusBar(!showControls && !showInfo)
         .preferredColorScheme(.dark)
         .task { poke() }
+        .task(id: player.current?.id) {
+            model.loadPlayerExtras()
+            #if canImport(GoogleCast)
+            CastController.shared.castCurrent()
+            #endif
+        }
         .onChange(of: player.current?.id) {
             if player.current == nil { model.showPlayer = false } else { poke() }
         }
@@ -181,8 +195,27 @@ struct PlayerView: View {
                             model.toggleFavorite(channel)
                             poke()
                         }
+                    } else if let p = model.jellyfinServer(for: channel), let entry = model.vod.playing(channel) {
+                        // Jellyfin: favorite the movie or show on the server, and download it.
+                        let fav = model.vod.isFavorite(entry.item, playlistId: p.id)
+                        roundButton(fav ? "heart.fill" : "heart", label: fav ? "Remove from favorites" : "Add to favorites") {
+                            model.vod.toggleFavorite(entry.item, playlist: p)
+                            poke()
+                        }
+                        DownloadButton(item: entry.item, episode: entry.episode, compact: true, playlist: p)
+                            .foregroundStyle(.white)
                     }
                 }
+                AirPlayButton(player: player.avPlayer)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("AirPlay")
+                #if canImport(GoogleCast)
+                CastButton()
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("Cast to a Chromecast")
+                #endif
                 if AVPictureInPictureController.isPictureInPictureSupported() {
                     roundButton("pip.enter", label: "Picture in picture") { goToPictureInPicture() }
                 }
@@ -202,9 +235,13 @@ struct PlayerView: View {
                     }
                     // Channel down · back 15s · play/pause · ahead 15s · channel up
                     if player.isVod && player.vodDuration > 0 {
-                        VodSeekBar(player: player)
+                        // Keep the controls up while dragging, or they'd vanish (and drop the drag) mid-scrub.
+                        VodSeekBar(player: player) { scrubbing in
+                            if scrubbing { hideTask?.cancel() } else { poke() }
+                        }
                     }
-                    let channelButtons = !(player.isVod && player.queue.count < 2)
+                    // Channel up/down only for live TV (movies and episodes have the seek bar instead).
+                    let channelButtons = !player.isVod
                     HStack(spacing: 14) {
                         if channelButtons { channelButton(up: false) { player.zap(-1); poke() } }
                         roundButton("gobackward.15", size: 50, label: "Back 15 seconds") { player.seek(by: -15); poke() }

@@ -317,6 +317,29 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   `JellyfinClient.mediaInfo`, free space, Wi-Fi only), `DownloadsView` (Home ⌄ menu > Downloads on iPhone, sidebar on Mac;
   Downloading / Movies / Shows, pending-updates banner, storage), Settings > Downloads (Wi-Fi only default on, delete watched
   episodes default off, delete all). Removing a server deletes its downloads.
+- Player extras (Alex, Dec 2026): Jellyfin MKV/AVI stream as the server's HLS (AVPlayer) unless Video engine is
+  "AetherEngine first" (`streamMode(preferEngine:)`): streaming the MKV file to AetherEngine couldn't scrub. Any seek that
+  doesn't land within 20s after 6s reloads the stream at the target (`PlayerModel.checkSeekLanded`). The seek bar keeps the
+  controls up while dragging (`VodSeekBar.onScrub`). Movies/episodes show no channel up/down buttons. Player top bar:
+  AirPlay (`AirPlayButton`, all streams), and for Jellyfin titles a heart (server favorite of the movie/show,
+  `vod.toggleFavorite`) and `DownloadButton`. Skip intro/recap/credits (`SkipSegmentButton`, `Views/PlayerExtras.swift`)
+  from `/MediaSegments/{id}` (Jellyfin 10.10+, Intro Skipper fills it), else Intro Skipper's `/Episode/{id}/IntroSkipperSegments`
+  or `/IntroTimestamps/v1`; in an episode's credits with a next one queued it says "Next episode". Nav titles: Krona 24 (was 28).
+- Chromecast (iPhone only, Alex OK'd Google's kit, Dec 2026): SPM `GoogleCast` (SRG SSR mirror of Google's dynamic
+  xcframework, exactVersion in project.yml, Orka target only) + NSBonjourServices `_googlecast._tcp`/`_CC1AD845._googlecast._tcp`.
+  `Orka/CastController.swift` (`#if canImport(GoogleCast)`): Cast kit set up only when a player shows `CastButton`, discovery
+  after the first tap; on session start it loads the current channel (default media receiver) and pauses the phone; channel
+  changes re-cast (`PlayerView` task). Media from `AppModel.castMedia`: Jellyfin = `JellyfinClient.castURL` (HLS H.264/AAC TS),
+  else the stream URL (IPTV servers without CORS may not play on a Chromecast). Ending a session seeks the phone to the TV's spot.
+- Grid view (Alex, Dec 2026; mockup boards 7–9 of "Kroma Jellyfin mockups"): Jellyfin Movies/Shows have a rows/grid switch
+  (`VodLayoutSwitch`, UserDefaults `vod_layout_<kind>`, per device) beside the source pill. Grid = `JellyfinGridView` in
+  `Views/JellyfinGridViews.swift`: 3 posters across (adaptive on Mac), title/year/progress over the art, corner mark
+  (`JellyfinPosterMark`: dot = unwatched movie, number = episodes left, check = show finished). Chips Genres / Years /
+  Sort by / Tags (+ ✕ to reset) open `JellyfinChoiceSheet` (multi-pick; any picked matches) and `JellyfinSortSheet`
+  (sort, order, Show only Unwatched/Favorites/Downloaded). Rules in `OrkaCore/JellyfinLibrary.swift` (`JellyfinLibraryQuery`
+  → /Items parameters; Downloaded = `Ids` of finished downloads). `VodModel` grid section: pages of 120
+  (`libraryPage`, `TotalRecordCount`), Random = one page of 300, first page reloads after a minute; choices from
+  `/Items/Filters`. Filters live in memory only.
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of

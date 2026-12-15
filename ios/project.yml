@@ -23,6 +23,10 @@ packages:
   AetherEngine:
     url: https://github.com/superuser404notfound/AetherEngine
     exactVersion: "7.82.0"
+  # Chromecast (iPhone only): Google's Cast SDK as a Swift package (SRG SSR's mirror of Google's dynamic xcframework).
+  GoogleCast:
+    url: https://github.com/SRGSSR/google-cast-sdk
+    exactVersion: "4.8.6"
 targets:
   Orka:
     type: application
@@ -32,6 +36,7 @@ targets:
     dependencies:
       - package: OrkaCore
       - package: AetherEngine
+      - package: GoogleCast
     info:
       path: Orka/Info.plist
       properties:
@@ -54,7 +59,11 @@ targets:
           - audio
         # "Send to TV": scan the TV's QR code, then send playlists to it over the home network.
         NSCameraUsageDescription: Kroma uses the camera to scan the QR code on your TV, so it can send your playlists to it.
-        NSLocalNetworkUsageDescription: Kroma connects to your Jellyfin server and sends your playlists to Kroma on your TV over your home Wi-Fi.
+        NSLocalNetworkUsageDescription: Kroma connects to your Jellyfin server, finds Chromecasts, and sends your playlists to Kroma on your TV over your home Wi-Fi.
+        # Chromecast discovery (Google's default media receiver, CC1AD845).
+        NSBonjourServices:
+          - _googlecast._tcp
+          - _CC1AD845._googlecast._tcp
         # The TV's QR code is a kroma://import link, so the Camera app can open it in Kroma.
         CFBundleURLTypes:
           - CFBundleURLName: io.github.isochromic.tv

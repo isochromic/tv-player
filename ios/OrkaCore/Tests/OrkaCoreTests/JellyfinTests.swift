@@ -132,12 +132,12 @@ final class JellyfinTests: XCTestCase {
     }
 
     func testStreamChoice() {
-        XCTAssertEqual(JellyfinClient.streamMode(container: "mov,mp4,m4a,3gp,3g2,mj2", ffmpegAvailable: false), .direct)
-        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", ffmpegAvailable: false), .hls)
-        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:mkv", ffmpegAvailable: false), .hls)
-        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:", ffmpegAvailable: false), .direct)
-        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", ffmpegAvailable: true), .direct)
-        XCTAssertEqual(JellyfinClient.streamMode(container: nil, ffmpegAvailable: false), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mov,mp4,m4a,3gp,3g2,mj2", preferEngine: false), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", preferEngine: false), .hls)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:mkv", preferEngine: false), .hls)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "jellyfin:", preferEngine: false), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", preferEngine: true), .direct)
+        XCTAssertEqual(JellyfinClient.streamMode(container: nil, preferEngine: false), .direct)
 
         let p = playlist()
         let direct = JellyfinClient.streamURL(p, itemId: "m1", container: "jellyfin:mkv", mode: .direct, playSessionId: "ps", deviceId: "d")
@@ -150,5 +150,68 @@ final class JellyfinTests: XCTestCase {
         XCTAssertEqual(hls?.pathExtension, "m3u8")
         // The engine planner sends MKV straight to AetherEngine.
         XCTAssertFalse(EnginePlanner.appleCanOpen(direct!))
+    }
+
+    func testGridQueryParameters() {
+        var q = JellyfinLibraryQuery()
+        XCTAssertTrue(q.isDefault)
+        XCTAssertFalse(q.hasFilters)
+        var p = q.parameters(kind: .movies, downloadedIds: [])
+        XCTAssertEqual(p["IncludeItemTypes"], "Movie")
+        XCTAssertEqual(p["SortBy"], "DateCreated,SortName")
+        XCTAssertEqual(p["SortOrder"], "Descending")
+        XCTAssertNil(p["Filters"])
+        XCTAssertNil(p["Genres"])
+
+        q.genres = ["Kids", "Animation"]
+        q.years = [2021, 2020]
+        q.tags = ["Disney"]
+        q.unwatched = true
+        q.favorites = true
+        q.sort = .name
+        q.descending = false
+        XCTAssertTrue(q.hasFilters)
+        p = q.parameters(kind: .series, downloadedIds: [])
+        XCTAssertEqual(p["IncludeItemTypes"], "Series")
+        XCTAssertEqual(p["Genres"], "Kids|Animation")
+        XCTAssertEqual(p["Years"], "2021,2020")
+        XCTAssertEqual(p["Tags"], "Disney")
+        XCTAssertEqual(p["Filters"], "IsUnplayed,IsFavorite")
+        XCTAssertEqual(p["SortBy"], "SortName")
+        XCTAssertEqual(p["SortOrder"], "Ascending")
+        XCTAssertNil(p["Ids"])
+
+        var d = JellyfinLibraryQuery()
+        d.downloaded = true
+        XCTAssertEqual(d.parameters(kind: .movies, downloadedIds: ["a", "b"])["Ids"], "a,b")
+        XCTAssertEqual(JellyfinSort.added.sortBy(.series), "DateLastContentAdded,SortName")
+        XCTAssertEqual(JellyfinSort.name.orderTitles.ascending, "A to Z")
+    }
+
+    func testFiltersAndPosterMarks() {
+        let filters = JellyfinClient.parseFilters(Data(#"{"Genres":["Kids","Action","Kids"],"Tags":["4K"],"Years":[2019,2024,"2021"],"OfficialRatings":["G"]}"#.utf8))
+        XCTAssertEqual(filters.genres, ["Action", "Kids"])
+        XCTAssertEqual(filters.years, [2024, 2021, 2019])
+        XCTAssertEqual(filters.tags, ["4K"])
+        XCTAssertEqual(JellyfinClient.parseTotal(Data(#"{"Items":[],"TotalRecordCount":312}"#.utf8)), 312)
+
+        let json = #"""
+        {"Items":[
+          {"Id":"m1","Name":"Started","Type":"Movie","RunTimeTicks":60000000000,
+           "UserData":{"PlaybackPositionTicks":30000000000,"Played":false,"PlayedPercentage":50}},
+          {"Id":"m2","Name":"Seen","Type":"Movie","UserData":{"Played":true}},
+          {"Id":"s1","Name":"Bluey","Type":"Series","UserData":{"Played":false,"UnplayedItemCount":3,"PlayedPercentage":40}},
+          {"Id":"s2","Name":"Done","Type":"Series","UserData":{"Played":true,"UnplayedItemCount":0}}
+        ]}
+        """#
+        let e = JellyfinClient.parseEntries(Data(json.utf8), server: server)
+        XCTAssertEqual(e.count, 4)
+        XCTAssertEqual(JellyfinPosterMark.of(e[0]), .unwatched)
+        XCTAssertEqual(JellyfinPosterMark.progress(e[0]) ?? 0, 0.5, accuracy: 0.001)
+        XCTAssertEqual(JellyfinPosterMark.of(e[1]), .none)
+        XCTAssertNil(JellyfinPosterMark.progress(e[1]))
+        XCTAssertEqual(JellyfinPosterMark.of(e[2]), .episodesLeft(3))
+        XCTAssertEqual(JellyfinPosterMark.progress(e[2]) ?? 0, 0.4, accuracy: 0.001)
+        XCTAssertEqual(JellyfinPosterMark.of(e[3]), .allWatched)
     }
 }

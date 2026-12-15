@@ -510,7 +510,8 @@ final class VodModel {
         if p.isJellyfin {
             let itemId = episode?.id ?? item.itemId
             let container = episode?.ext ?? (episode == nil ? item.ext : nil)
-            let mode = JellyfinClient.streamMode(container: container, ffmpegAvailable: VodFormat.ffmpegAvailable)
+            let preferEngine = VodFormat.ffmpegAvailable && UserDefaults.standard.string(forKey: "engine_mode") == EngineMode.ffmpegFirst.rawValue
+            let mode = JellyfinClient.streamMode(container: container, preferEngine: preferEngine)
             let session = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
             // A downloaded copy plays from the device (works offline); progress still goes to the server.
             let local = downloads.localURL(playlistId: p.id, itemId: itemId)
@@ -529,6 +530,53 @@ final class VodModel {
         let name = episode.map { "\(item.name) · S\($0.season) E\($0.number)" } ?? item.name
         return Channel(playlistId: p.id, streamId: sid, num: 0, name: name, logo: item.poster,
                        categoryId: "", epgId: nil, url: url.absoluteString)
+    }
+
+    /// The movie (or show and episode) behind a VOD channel that was built here.
+    func playing(_ channel: Channel) -> (item: VodItem, episode: Episode?)? {
+        nowPlaying[channel.streamId].map { (item: $0.0, episode: $0.1) }
+    }
+
+    // MARK: In the player (Jellyfin): favorite mark and skippable parts
+
+    /// The server's favorite mark per movie or show, "<playlistId>:<itemId>".
+    private(set) var favoriteMarks: [String: Bool] = [:]
+    /// Intro / recap / credits per stream id.
+    private(set) var segments: [String: [MediaSegment]] = [:]
+
+    func isFavorite(_ item: VodItem, playlistId: String) -> Bool {
+        favoriteMarks["\(playlistId):\(item.itemId)"] ?? false
+    }
+
+    /// Asks the server once whether the playing title is a favorite, and for its intro and credits times.
+    func loadPlayerExtras(_ channel: Channel, playlist p: Playlist) {
+        guard p.isJellyfin, let entry = nowPlaying[channel.streamId] else { return }
+        let client = jellyfin
+        let key = "\(p.id):\(entry.0.itemId)"
+        let itemId = entry.1?.id ?? entry.0.itemId
+        let showId = entry.0.itemId
+        let sid = channel.streamId
+        Task { [weak self] in
+            if self?.favoriteMarks[key] == nil, let state = try? await client.userState(p, itemId: showId) {
+                self?.favoriteMarks[key] = state.favorite
+            }
+            if self?.segments[sid] == nil {
+                let list = await client.segments(p, itemId: itemId)
+                self?.segments[sid] = list
+            }
+        }
+    }
+
+    func toggleFavorite(_ item: VodItem, playlist p: Playlist) {
+        guard p.isJellyfin else { return }
+        let key = "\(p.id):\(item.itemId)"
+        let on = !(favoriteMarks[key] ?? false)
+        favoriteMarks[key] = on
+        var list = serverFavorites[item.kind] ?? []
+        if on { if !list.contains(where: { $0.id == item.id }) { list.insert(item, at: 0) } } else { list.removeAll { $0.id == item.id } }
+        serverFavorites[item.kind] = list
+        let client = jellyfin
+        Task.detached(priority: .utility) { try? await client.setFavorite(p, itemId: item.itemId, favorite: on) }
     }
 
     func resumePosition(for channel: Channel) -> Double? {
@@ -638,6 +686,105 @@ final class VodModel {
     /// The latest episode watched of a show, if any.
     func lastEpisode(of item: VodItem) -> Resume? {
         resumes.values.filter { $0.item.id == item.id && $0.episode != nil }.max { $0.updated < $1.updated }
+    }
+
+    // MARK: Jellyfin grid view
+
+    enum Layout: String { case rows, grid }
+
+    /// Rows (shelves) or grid, per screen; saved on this device.
+    private(set) var layouts: [ContentKind: Layout] = [:]
+
+    func layout(_ kind: ContentKind) -> Layout {
+        if let l = layouts[kind] { return l }
+        return Layout(rawValue: UserDefaults.standard.string(forKey: "vod_layout_\(kind.rawValue)") ?? "") ?? .rows
+    }
+
+    func setLayout(_ layout: Layout, _ kind: ContentKind) {
+        layouts[kind] = layout
+        UserDefaults.standard.set(layout.rawValue, forKey: "vod_layout_\(kind.rawValue)")
+    }
+
+    struct GridState {
+        var playlistId: String
+        var entries: [JellyfinEntry] = []
+        var total: Int?
+        var loading = false
+        var error: String?
+        var loadedAt: Date?
+        var done: Bool { total.map { entries.count >= $0 } ?? false }
+    }
+
+    private(set) var grids: [ContentKind: GridState] = [:]
+    private(set) var gridQueries: [ContentKind: JellyfinLibraryQuery] = [:]
+    private(set) var filterChoices: [String: JellyfinFilterOptions] = [:]
+    @ObservationIgnored private var gridGeneration: [ContentKind: Int] = [:]
+    private static let gridPage = 120
+
+    func gridQuery(_ kind: ContentKind) -> JellyfinLibraryQuery { gridQueries[kind] ?? JellyfinLibraryQuery() }
+
+    func filterOptions(_ kind: ContentKind, playlist p: Playlist?) -> JellyfinFilterOptions? {
+        guard let p else { return nil }
+        return filterChoices["\(p.id)|\(kind.rawValue)"]
+    }
+
+    /// The grid on screen: loads the first page (again after a minute, so watched marks catch up)
+    /// and the filter choices.
+    func openGrid(_ kind: ContentKind, playlist p: Playlist?) {
+        guard let p, p.isJellyfin else { return }
+        let key = "\(p.id)|\(kind.rawValue)"
+        if filterChoices[key] == nil {
+            let client = jellyfin
+            Task { [weak self] in
+                if let o = try? await client.filterOptions(p, kind: kind) { self?.filterChoices[key] = o }
+            }
+        }
+        if let g = grids[kind], g.playlistId == p.id, let at = g.loadedAt, Date().timeIntervalSince(at) < 60 { return }
+        if let g = grids[kind], g.playlistId == p.id, g.loading { return }
+        loadGrid(kind, playlist: p, reset: true)
+    }
+
+    func setGridQuery(_ query: JellyfinLibraryQuery, _ kind: ContentKind, playlist p: Playlist?) {
+        gridQueries[kind] = query
+        guard let p, p.isJellyfin else { return }
+        loadGrid(kind, playlist: p, reset: true)
+    }
+
+    /// The next page, when the last posters scroll into view.
+    func loadMoreGrid(_ kind: ContentKind, playlist p: Playlist?) {
+        guard let p, let g = grids[kind], g.playlistId == p.id, !g.loading, !g.done, g.error == nil,
+              gridQuery(kind).sort != .random else { return }
+        loadGrid(kind, playlist: p, reset: false)
+    }
+
+    private func loadGrid(_ kind: ContentKind, playlist p: Playlist, reset: Bool) {
+        let gen = (gridGeneration[kind] ?? 0) + 1
+        gridGeneration[kind] = gen
+        var state = grids[kind].flatMap { $0.playlistId == p.id ? $0 : nil } ?? GridState(playlistId: p.id)
+        state.loading = true
+        state.error = nil
+        let start = reset ? 0 : state.entries.count
+        grids[kind] = state
+        let query = gridQuery(kind)
+        let ids = Array(Set(downloads.records.filter { $0.playlistId == p.id && $0.state == .done }.map(\.item.itemId)))
+        let limit = query.sort == .random ? 300 : Self.gridPage
+        let client = jellyfin
+        Task { [weak self] in
+            do {
+                let page = try await client.libraryPage(p, kind: kind, query: query, downloadedIds: ids, start: start, limit: limit)
+                guard let self, self.gridGeneration[kind] == gen else { return }
+                var g = self.grids[kind] ?? GridState(playlistId: p.id)
+                g.entries = reset ? page.entries : g.entries + page.entries
+                g.total = query.sort == .random ? g.entries.count : page.total
+                g.loading = false
+                if reset { g.loadedAt = Date() }
+                self.grids[kind] = g
+            } catch {
+                guard let self, self.gridGeneration[kind] == gen else { return }
+                self.grids[kind]?.loading = false
+                self.grids[kind]?.error = Self.friendly(error)
+            }
+        }
     }
 
     // MARK: Jellyfin

@@ -59,6 +59,10 @@ public struct JellyfinUserData: Hashable, Sendable {
     public var played: Bool
     public var favorite: Bool
     public var lastPlayed: Date?
+    /// Shows: episodes not watched yet.
+    public var unplayedCount: Int? = nil
+    /// 0...100 (movies: how far in; shows: share of episodes watched).
+    public var playedPercentage: Double? = nil
 }
 
 /// One entry from the server, mapped onto Kroma's VOD types.
@@ -73,6 +77,50 @@ public struct JellyfinEntry: Sendable {
 }
 
 /// A server's name and version, from /System/Info/Public (no sign-in needed).
+/// A part of a movie or episode that can be skipped (seconds).
+public struct MediaSegment: Sendable, Equatable, Hashable {
+    public enum Kind: String, Sendable {
+        case intro, recap, outro, preview, commercial
+
+        init?(server: String?) {
+            switch server?.lowercased() {
+            case "intro": self = .intro
+            case "recap": self = .recap
+            case "outro": self = .outro
+            case "preview": self = .preview
+            case "commercial": self = .commercial
+            default: return nil
+            }
+        }
+
+        /// The button's words.
+        public var skipTitle: String {
+            switch self {
+            case .intro: return "Skip intro"
+            case .recap: return "Skip recap"
+            case .outro: return "Skip credits"
+            case .preview: return "Skip preview"
+            case .commercial: return "Skip ad"
+            }
+        }
+    }
+
+    public var kind: Kind
+    public var start: Double
+    public var end: Double
+
+    public init(kind: Kind, start: Double, end: Double) {
+        self.kind = kind
+        self.start = start
+        self.end = end
+    }
+
+    /// The segment the player is in, if it's worth a Skip button (not in its last 2 seconds).
+    public static func current(_ list: [MediaSegment], at position: Double) -> MediaSegment? {
+        list.first { position >= $0.start - 0.5 && position < $0.end - 2 }
+    }
+}
+
 /// The file behind a movie or episode.
 public struct JellyfinMediaInfo: Sendable, Equatable {
     public var size: Int64?
@@ -327,6 +375,30 @@ public struct JellyfinClient: Sendable {
         ]).map(\.item)
     }
 
+    /// One page of the grid view: every movie (or show) that passes the filters, in the chosen order.
+    /// `downloadedIds` limits it to those titles when "Downloaded" is on (empty = nothing to show).
+    public func libraryPage(_ p: Playlist, kind: ContentKind, query: JellyfinLibraryQuery, downloadedIds: [String],
+                            start: Int, limit: Int) async throws -> (entries: [JellyfinEntry], total: Int) {
+        if query.downloaded && downloadedIds.isEmpty { return ([], 0) }
+        var q = query.parameters(kind: kind, downloadedIds: downloadedIds)
+        q["StartIndex"] = String(start)
+        q["Limit"] = String(limit)
+        q["EnableTotalRecordCount"] = "true"
+        q["EnableUserData"] = "true"
+        let uid = p.jellyfin?.userId ?? ""
+        let data = try await get(p, ["/Items", "/Users/\(uid)/Items"], query: itemsQuery(p, q))
+        let entries = Self.parseEntries(data, server: p.server)
+        return (entries, Self.parseTotal(data) ?? (start + entries.count))
+    }
+
+    /// The genres, years and tags that movies (or shows) on this server have, for the grid's filters.
+    public func filterOptions(_ p: Playlist, kind: ContentKind) async throws -> JellyfinFilterOptions {
+        let data = try await get(p, ["/Items/Filters"], query: [
+            "userId": p.jellyfin?.userId ?? "", "IncludeItemTypes": Self.itemType(kind), "Recursive": "true",
+        ])
+        return Self.parseFilters(data)
+    }
+
     /// Movies and episodes started but not finished, latest first (the server's Continue watching).
     public func resumeEntries(_ p: Playlist, limit: Int = 40) async throws -> [JellyfinEntry] {
         try await items(p, [
@@ -431,6 +503,63 @@ public struct JellyfinClient: Sendable {
         if u.played { try await setPlayed(p, itemId: u.itemId, played: true) }
     }
 
+    /// A movie's or show's watch state and favorite mark for this user.
+    public func userState(_ p: Playlist, itemId: String) async throws -> JellyfinUserData? {
+        Self.userData(try await fetchItem(p, id: itemId))
+    }
+
+    // MARK: Skipping intros
+
+    /// Intro, recap and credits times for a movie or episode. Jellyfin 10.10+ serves them at /MediaSegments
+    /// (the Intro Skipper plugin fills them in); older Intro Skipper versions have their own routes. Empty when
+    /// the server has none.
+    public func segments(_ p: Playlist, itemId: String) async -> [MediaSegment] {
+        if let d = try? await get(p, ["/MediaSegments/\(itemId)"]) {
+            let list = Self.parseMediaSegments(d)
+            if !list.isEmpty { return list }
+        }
+        if let d = try? await get(p, ["/Episode/\(itemId)/IntroSkipperSegments"]) {
+            let list = Self.parseIntroSkipper(d)
+            if !list.isEmpty { return list }
+        }
+        if let d = try? await get(p, ["/Episode/\(itemId)/IntroTimestamps/v1", "/Episode/\(itemId)/IntroTimestamps"]) {
+            return Self.parseIntroSkipper(d)
+        }
+        return []
+    }
+
+    static func parseMediaSegments(_ data: Data) -> [MediaSegment] {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = o["Items"] as? [[String: Any]] else { return [] }
+        return items.compactMap { i in
+            guard let kind = MediaSegment.Kind(server: i.str("Type")),
+                  let start = (i["StartTicks"] as? NSNumber)?.doubleValue,
+                  let end = (i["EndTicks"] as? NSNumber)?.doubleValue else { return nil }
+            return MediaSegment(kind: kind, start: start / ticksPerSecond, end: end / ticksPerSecond)
+        }
+        .filter { $0.end > $0.start + 1 }
+        .sorted { $0.start < $1.start }
+    }
+
+    /// Intro Skipper's own answers: {"Introduction": {...}, "Credits": {...}} or one {IntroStart, IntroEnd, Valid}.
+    static func parseIntroSkipper(_ data: Data) -> [MediaSegment] {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        func one(_ d: [String: Any], _ kind: MediaSegment.Kind) -> MediaSegment? {
+            if let valid = d["Valid"] as? Bool, !valid { return nil }
+            guard let s = (d["IntroStart"] as? NSNumber)?.doubleValue ?? (d["Start"] as? NSNumber)?.doubleValue,
+                  let e = (d["IntroEnd"] as? NSNumber)?.doubleValue ?? (d["End"] as? NSNumber)?.doubleValue,
+                  e > s + 1 else { return nil }
+            return MediaSegment(kind: kind, start: s, end: e)
+        }
+        if o["IntroStart"] != nil || o["Start"] != nil { return one(o, .intro).map { [$0] } ?? [] }
+        var out: [MediaSegment] = []
+        let names: [(String, MediaSegment.Kind)] = [("Introduction", .intro), ("Recap", .recap), ("Credits", .outro), ("Preview", .preview)]
+        for (key, kind) in names {
+            if let d = o[key] as? [String: Any], let seg = one(d, kind) { out.append(seg) }
+        }
+        return out.sorted { $0.start < $1.start }
+    }
+
     /// The file behind a movie or episode: size, bitrate and picture height (for the Download sheet).
     public func mediaInfo(_ p: Playlist, itemId: String) async throws -> JellyfinMediaInfo {
         Self.mediaInfo(try await fetchItem(p, id: itemId))
@@ -458,9 +587,13 @@ public struct JellyfinClient: Sendable {
         case hls
     }
 
-    /// Plays the original file directly when this device can, else asks the server for HLS.
-    public static func streamMode(container: String?, ffmpegAvailable: Bool) -> StreamMode {
-        if ffmpegAvailable { return .direct }
+    /// MP4/MOV play as they are (AVPlayer). Anything else (MKV, AVI…) comes as the server's HLS, which AVPlayer
+    /// seeks, AirPlays and puts in picture in picture reliably (the server only repackages h264/hevc, so the
+    /// picture is the same). Streaming the MKV file straight to AetherEngine couldn't scrub (Alex, Dec 2026),
+    /// so that's only used when Settings > Player > Video engine is "AetherEngine first" (`preferEngine`).
+    /// Downloaded originals still play from the file through AetherEngine.
+    public static func streamMode(container: String?, preferEngine: Bool) -> StreamMode {
+        if preferEngine { return .direct }
         guard let c = untag(container)?.lowercased(), !c.isEmpty else { return .direct }
         // Jellyfin names MP4 files "mov,mp4,m4a,3gp,3g2,mj2".
         let parts = Set(c.split(separator: ",").map(String.init))
@@ -498,6 +631,21 @@ public struct JellyfinClient: Sendable {
         return comps.url
     }
 
+    /// For a Chromecast: server HLS in what every Chromecast plays (H.264 + AAC stereo, TS segments).
+    public static func castURL(_ p: Playlist, itemId: String, deviceId: String) -> URL? {
+        guard let login = p.jellyfin else { return nil }
+        let q: [String: String] = [
+            "MediaSourceId": itemId, "api_key": login.token, "DeviceId": deviceId,
+            "PlaySessionId": UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
+            "VideoCodec": "h264", "AudioCodec": "aac", "TranscodingMaxAudioChannels": "2",
+            "SegmentContainer": "ts", "MaxStreamingBitrate": "20000000",
+            "AllowVideoStreamCopy": "true", "AllowAudioStreamCopy": "true",
+        ]
+        guard var comps = URLComponents(string: p.server + "/Videos/\(itemId)/master.m3u8") else { return nil }
+        comps.queryItems = q.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return comps.url
+    }
+
     public enum ImageKind: String, Sendable { case primary = "Primary", backdrop = "Backdrop", thumb = "Thumb" }
 
     public static func imageURL(_ server: String, itemId: String, kind: ImageKind, tag: String?, maxWidth: Int) -> String {
@@ -513,6 +661,25 @@ public struct JellyfinClient: Sendable {
         guard let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
         if let o = root as? [String: Any], let items = o["Items"] as? [[String: Any]] { return items }
         return root as? [[String: Any]] ?? []
+    }
+
+    static func parseTotal(_ data: Data) -> Int? {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return (o["TotalRecordCount"] as? NSNumber)?.intValue
+    }
+
+    static func parseFilters(_ data: Data) -> JellyfinFilterOptions {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return JellyfinFilterOptions() }
+        func names(_ key: String) -> [String] {
+            let raw = o[key] as? [Any] ?? []
+            let list = raw.compactMap { v -> String? in
+                if let s = v as? String { return s.trimmedOrNil }
+                return (v as? [String: Any])?.str("Name")
+            }
+            return Array(Set(list)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+        let years = (o["Years"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue ?? Int(($0 as? String) ?? "") }
+        return JellyfinFilterOptions(genres: names("Genres"), years: Array(Set(years)).sorted(by: >), tags: names("Tags"))
     }
 
     public static func parseEntries(_ data: Data, server: String) -> [JellyfinEntry] {
@@ -540,7 +707,9 @@ public struct JellyfinClient: Sendable {
             position: seconds(u["PlaybackPositionTicks"]) ?? 0,
             played: (u["Played"] as? Bool) ?? false,
             favorite: (u["IsFavorite"] as? Bool) ?? false,
-            lastPlayed: date(u.str("LastPlayedDate"))
+            lastPlayed: date(u.str("LastPlayedDate")),
+            unplayedCount: (u["UnplayedItemCount"] as? NSNumber)?.intValue,
+            playedPercentage: (u["PlayedPercentage"] as? NSNumber)?.doubleValue
         )
     }
 

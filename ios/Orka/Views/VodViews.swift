@@ -79,9 +79,16 @@ struct VodBrowseView: View {
         let allCats = vod.categories[kind] ?? []
         // Countries hidden in Channel groups are hidden here too (unless that's turned off).
         let cats = model.visibleVodCategories(kind)
+        let jellyfinGrid = model.vodSource?.isJellyfin == true && vod.layout(kind) == .grid
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                VodSourcePill().padding(.horizontal, 16)
+                HStack {
+                    VodSourcePill()
+                    Spacer(minLength: 8)
+                    // Jellyfin servers: rows (shelves) or one big poster grid with filters.
+                    if model.vodSource?.isJellyfin == true { VodLayoutSwitch(kind: kind) }
+                }
+                .padding(.horizontal, 16)
                 if library {
                     Picker("Show", selection: $kind) {
                         Text("Movies").tag(ContentKind.movies)
@@ -106,7 +113,9 @@ struct VodBrowseView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                 }
-                if cats.isEmpty && !allCats.isEmpty {
+                if jellyfinGrid {
+                    JellyfinGridView(kind: kind)
+                } else if cats.isEmpty && !allCats.isEmpty {
                     Text("Every \(VodModel.title(kind).lowercased()) category is in a country you've hidden in Settings > Library > Channel groups.")
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
@@ -751,6 +760,8 @@ struct VodDetailView: View {
 
 struct VodSeekBar: View {
     let player: PlayerModel
+    /// True while the thumb is held (the full screen player keeps its controls up meanwhile).
+    var onScrub: (Bool) -> Void = { _ in }
     @Environment(AppModel.self) private var model
     @State private var dragging: Double?
 
@@ -759,6 +770,7 @@ struct VodSeekBar: View {
         let pos = min(dragging ?? player.vodPosition, total)
         VStack(spacing: 4) {
             Slider(value: Binding(get: { pos }, set: { dragging = $0 }), in: 0...total, onEditingChanged: { editing in
+                onScrub(editing)
                 if !editing, let d = dragging {
                     player.seek(to: d)
                     dragging = nil
