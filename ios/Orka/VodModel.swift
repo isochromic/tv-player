@@ -532,6 +532,41 @@ final class VodModel {
                        categoryId: "", epgId: nil, url: url.absoluteString)
     }
 
+    /// Lines for the player's info panel (swipe up) about the movie or episode's file: name, where it is, codecs.
+    /// Never shows a login (Xtream addresses carry the password, so only the server's name is given).
+    func fileDetails(_ channel: Channel) -> [(label: String, value: String)] {
+        var out: [(label: String, value: String)] = []
+        let url = channel.url.flatMap(URL.init(string:))
+        let info = fileInfo[channel.streamId]
+        if let url, url.isFileURL {
+            out.append(("File", url.lastPathComponent))
+            out.append(("Playing from", "Downloaded copy on this device"))
+            if let path = info?.path { out.append(("On the server", path)) }
+        } else if let info {
+            if let name = info.fileName { out.append(("File", name)) }
+            if let path = info.path { out.append(("Path", path)) }
+        } else if let url, serverSessions[channel.streamId] == nil, !url.pathExtension.isEmpty {
+            // Xtream: the provider only gives a numbered file ("12345.mkv").
+            out.append(("File", url.lastPathComponent))
+        }
+        if let host = url?.host, !(url?.isFileURL ?? false) { out.append(("Server", host)) }
+        if let info {
+            var video: [String] = []
+            if let c = JellyfinClient.untag(info.container), !c.isEmpty {
+                video.append(c.split(separator: ",").first.map { String($0).uppercased() } ?? c.uppercased())
+            }
+            if let codec = info.videoCodec { video.append(codec) }
+            if let w = info.width, let h = info.height { video.append("\(w)×\(h)") }
+            if let b = info.bitrate, b > 0 { video.append(String(format: "%.1f Mbps", Double(b) / 1_000_000)) }
+            if !video.isEmpty { out.append(("Video", video.joined(separator: " · "))) }
+            if let a = info.audio { out.append(("Audio", a)) }
+            if let size = info.size, size > 0 {
+                out.append(("Size", ByteCountFormatter.string(fromByteCount: size, countStyle: .file)))
+            }
+        }
+        return out
+    }
+
     /// The movie (or show and episode) behind a VOD channel that was built here.
     func playing(_ channel: Channel) -> (item: VodItem, episode: Episode?)? {
         nowPlaying[channel.streamId].map { (item: $0.0, episode: $0.1) }
@@ -541,6 +576,8 @@ final class VodModel {
 
     /// The server's favorite mark per movie or show, "<playlistId>:<itemId>".
     private(set) var favoriteMarks: [String: Bool] = [:]
+    /// Jellyfin: the file behind what's playing (name, server path, codecs), per stream id, for the info panel.
+    private(set) var fileInfo: [String: JellyfinMediaInfo] = [:]
     /// Intro / recap / credits per stream id.
     private(set) var segments: [String: [MediaSegment]] = [:]
 
@@ -552,18 +589,46 @@ final class VodModel {
     func loadPlayerExtras(_ channel: Channel, playlist p: Playlist) {
         guard p.isJellyfin, let entry = nowPlaying[channel.streamId] else { return }
         let client = jellyfin
-        let key = "\(p.id):\(entry.0.itemId)"
+        // The heart in the player marks the movie, or the episode itself (not the whole show).
         let itemId = entry.1?.id ?? entry.0.itemId
-        let showId = entry.0.itemId
+        let key = "\(p.id):\(itemId)"
         let sid = channel.streamId
         Task { [weak self] in
-            if self?.favoriteMarks[key] == nil, let state = try? await client.userState(p, itemId: showId) {
+            if self?.favoriteMarks[key] == nil, let state = try? await client.userState(p, itemId: itemId) {
                 self?.favoriteMarks[key] = state.favorite
+            }
+            if self?.fileInfo[sid] == nil, let info = try? await client.mediaInfo(p, itemId: itemId) {
+                self?.fileInfo[sid] = info
             }
             if self?.segments[sid] == nil {
                 let list = await client.segments(p, itemId: itemId)
                 self?.segments[sid] = list
             }
+        }
+    }
+
+    /// Episodes have their own favorite mark on the server (keyed by the episode's id).
+    func isFavorite(_ episode: Episode, playlistId: String) -> Bool {
+        favoriteMarks["\(playlistId):\(episode.id)"] ?? false
+    }
+
+    func toggleFavorite(_ episode: Episode, playlist p: Playlist) {
+        guard p.isJellyfin else { return }
+        let key = "\(p.id):\(episode.id)"
+        let on = !(favoriteMarks[key] ?? false)
+        favoriteMarks[key] = on
+        let client = jellyfin
+        Task.detached(priority: .utility) { try? await client.setFavorite(p, itemId: episode.id, favorite: on) }
+    }
+
+    /// The show's (or movie's) own favorite mark, for its page. Asked once.
+    func loadFavorite(_ item: VodItem, playlist p: Playlist) {
+        guard p.isJellyfin else { return }
+        let key = "\(p.id):\(item.itemId)"
+        guard favoriteMarks[key] == nil else { return }
+        let client = jellyfin
+        Task { [weak self] in
+            if let state = try? await client.userState(p, itemId: item.itemId) { self?.favoriteMarks[key] = state.favorite }
         }
     }
 
@@ -870,6 +935,7 @@ final class VodModel {
 
     /// Watch state from a title's page (watched, or where it was left).
     private func applyServerState(_ p: Playlist, item: VodItem, episode: Episode?, state: JellyfinUserData, duration: Double?) {
+        favoriteMarks["\(p.id):\(episode?.id ?? item.itemId)"] = state.favorite
         loadResumes(p.id)
         let sid = Self.streamId(item, episode)
         let now = Date()

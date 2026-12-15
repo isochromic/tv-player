@@ -153,11 +153,17 @@ struct MacPlayerView: View {
                     .accessibilityLabel("Volume")
                 Spacer(minLength: 12)
                 if !player.isVod { round("backward.end.fill", "Previous channel (↑)") { player.zap(-1) } }
+                if player.isVod && player.queue.count > 1 && player.index > 0 {
+                    round("backward.end.fill", "Previous episode (↑)") { player.zap(-1) }
+                }
                 round("gobackward.15", "Back 15 seconds (←)") { player.seek(by: -15) }
                 round(player.isPaused || player.failed ? "play.fill" : "pause.fill",
                       player.isPaused ? "Play (Space)" : "Pause (Space)", size: 54) { player.togglePlay() }
                 round("goforward.15", "Ahead 15 seconds (→)") { player.seek(by: 15) }
                 if !player.isVod { round("forward.end.fill", "Next channel (↓)") { player.zap(1) } }
+                if player.isVod && player.queue.count > 1 && player.index < player.queue.count - 1 {
+                    round("forward.end.fill", "Next episode (↓)") { player.zap(1) }
+                }
                 Spacer(minLength: 12)
                 plain("info.circle", "Stream info (⌘I)") { ui.showInfo.toggle() }
                 plain("list.bullet", "Channel list (⌘L)") { ui.showChannels.toggle() }

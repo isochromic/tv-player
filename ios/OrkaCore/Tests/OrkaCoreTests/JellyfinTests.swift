@@ -131,6 +131,28 @@ final class JellyfinTests: XCTestCase {
         XCTAssertEqual(states["e1"]?.position, 30)
     }
 
+    func testFileDetailsForThePlayer() {
+        let o: [String: Any] = [
+            "MediaSources": [[
+                "Path": "/media/TV/Dora (2024)/Season 01/Dora S01E01.mkv",
+                "Container": "mkv", "Size": 734_003_200, "Bitrate": 8_000_000,
+                "MediaStreams": [
+                    ["Type": "Video", "Codec": "h264", "Width": 1920, "Height": 1080],
+                    ["Type": "Audio", "Codec": "ac3", "Channels": 6, "Language": "spa"],
+                    ["Type": "Audio", "Codec": "aac", "Channels": 2, "Language": "eng", "IsDefault": true],
+                ],
+            ]],
+        ]
+        let info = JellyfinClient.mediaInfo(o)
+        XCTAssertEqual(info.fileName, "Dora S01E01.mkv")
+        XCTAssertEqual(info.path, "/media/TV/Dora (2024)/Season 01/Dora S01E01.mkv")
+        XCTAssertEqual(info.videoCodec, "H264")
+        XCTAssertEqual(info.width, 1920)
+        XCTAssertEqual(info.audio, "AAC 2.0 · eng")
+        XCTAssertEqual(JellyfinMediaInfo(path: #"D:\Shows\Bluey\Bluey S01E02.mp4"#).fileName, "Bluey S01E02.mp4")
+        XCTAssertNil(JellyfinMediaInfo().fileName)
+    }
+
     func testStreamChoice() {
         XCTAssertEqual(JellyfinClient.streamMode(container: "mov,mp4,m4a,3gp,3g2,mj2", preferEngine: false), .direct)
         XCTAssertEqual(JellyfinClient.streamMode(container: "mkv", preferEngine: false), .hls)

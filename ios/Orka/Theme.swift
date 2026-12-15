@@ -52,11 +52,12 @@ enum Brand {
     static func styleNavigationTitles() {
         #if os(iOS)
         let bar = UINavigationBar.appearance()
-        if let large = UIFont(name: fontName, size: 24) {
-            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
+        // Krona One is very wide: keep titles modest and cap how far Dynamic Type grows them.
+        if let large = UIFont(name: fontName, size: 22) {
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large, maximumPointSize: 26)]
         }
         if let small = UIFont(name: fontName, size: 16) {
-            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small)]
+            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small, maximumPointSize: 19)]
         }
         #endif
     }

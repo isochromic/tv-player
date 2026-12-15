@@ -167,10 +167,12 @@ struct HomeView: View {
         } label: {
             HStack(spacing: 8) {
                 Text("Home")
-                    .font(Brand.font(24, relativeTo: .largeTitle))
+                    .font(Brand.font(22, relativeTo: .largeTitle))
                 Image(systemName: "chevron.down")
                     .font(.body.weight(.bold))
             }
+            // Same cap as the other screen titles (Brand.styleNavigationTitles): big text sizes stop growing it.
+            .dynamicTypeSize(...DynamicTypeSize.large)
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
             .padding(.horizontal, 14)

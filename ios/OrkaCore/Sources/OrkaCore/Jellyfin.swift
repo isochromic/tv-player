@@ -130,6 +130,18 @@ public struct JellyfinMediaInfo: Sendable, Equatable {
     public var container: String?
     /// Seconds.
     public var duration: Double?
+    /// Where the file sits on the server ("/media/TV/Show/Season 1/Show S01E01.mkv"), for the player's info panel.
+    public var path: String? = nil
+    public var width: Int? = nil
+    public var videoCodec: String? = nil
+    /// The default (or first) audio track: codec, channels and language, e.g. "AAC 2.0 · eng".
+    public var audio: String? = nil
+
+    /// The last part of `path`.
+    public var fileName: String? {
+        guard let path, !path.isEmpty else { return nil }
+        return path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init)
+    }
 }
 
 public struct JellyfinServerInfo: Sendable {
@@ -575,7 +587,26 @@ public struct JellyfinClient: Sendable {
             bitrate: (src["Bitrate"] as? NSNumber)?.intValue ?? (video?["BitRate"] as? NSNumber)?.intValue,
             height: (video?["Height"] as? NSNumber)?.intValue,
             container: (src["Container"] as? String) ?? (o["Container"] as? String),
-            duration: seconds(src["RunTimeTicks"] ?? o["RunTimeTicks"]))
+            duration: seconds(src["RunTimeTicks"] ?? o["RunTimeTicks"]),
+            path: (src["Path"] as? String) ?? (o["Path"] as? String),
+            width: (video?["Width"] as? NSNumber)?.intValue,
+            videoCodec: (video?["Codec"] as? String)?.uppercased(),
+            audio: audioLine(streams))
+    }
+
+    /// "AAC 2.0 · eng" for the default audio track (else the first one).
+    static func audioLine(_ streams: [[String: Any]]) -> String? {
+        let audio = streams.filter { ($0["Type"] as? String) == "Audio" }
+        guard let a = audio.first(where: { ($0["IsDefault"] as? Bool) == true }) ?? audio.first else { return nil }
+        var parts: [String] = []
+        var codec = (a["Codec"] as? String)?.uppercased() ?? ""
+        if let ch = (a["Channels"] as? NSNumber)?.intValue {
+            let layout = ch == 1 ? "1.0" : ch == 2 ? "2.0" : ch == 6 ? "5.1" : ch == 8 ? "7.1" : "\(ch)ch"
+            codec += codec.isEmpty ? layout : " " + layout
+        }
+        if !codec.isEmpty { parts.append(codec) }
+        if let lang = a["Language"] as? String, !lang.isEmpty { parts.append(lang) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     // MARK: Playing

@@ -340,6 +340,14 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   → /Items parameters; Downloaded = `Ids` of finished downloads). `VodModel` grid section: pages of 120
   (`libraryPage`, `TotalRecordCount`), Random = one page of 300, first page reloads after a minute; choices from
   `/Items/Filters`. Filters live in memory only.
+- Show pages and player (Alex, Dec 2026): Shuffle button (every playable episode of every season, random order, one queue,
+  each from the start); heart for the show/movie on its page; episodes are favorited on their own (server mark keyed by
+  episode id; touch and hold an episode row, or the player's heart while an episode plays; a small heart marks them in the
+  list). Episode thumbnails are a fixed 128×72 box with the progress bar as an overlay (it used to widen the row). The
+  iPhone player shows ⏮/⏭ (previous/next episode in the queue, dimmed at the ends) instead of CH buttons for VOD; Mac too.
+  Info panel (swipe up) for movies/episodes = `VodModel.fileDetails`: file name, server path (Jellyfin `MediaSources[0].Path`),
+  server host, video/audio/size (`JellyfinMediaInfo`); Xtream shows only the numbered file and host (never the login URL).
+  Screen titles: Krona 22, Dynamic Type capped (large titles ≤26pt, Home title ≤ `.large`).
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of

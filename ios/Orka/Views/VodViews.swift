@@ -525,7 +525,10 @@ struct VodDetailView: View {
         .background(OrkaBackground())
         .navigationTitle(item.name)
         .inlineNavigationTitle()
-        .task(id: item.id) { await load() }
+        .task(id: item.id) {
+            if let p = model.vodSource { model.vod.loadFavorite(item, playlist: p) }
+            await load()
+        }
     }
 
     private var backdrop: some View {
@@ -602,7 +605,10 @@ struct VodDetailView: View {
                     Button("Start over") { play(playItem, episode: nil, queue: nil, fromStart: true) }
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-                DownloadButton(item: playItem, episode: nil)
+                HStack(spacing: 10) {
+                    DownloadButton(item: playItem, episode: nil)
+                    favoriteButton
+                }
             }
         } else {
             unplayable(ext)
@@ -651,6 +657,37 @@ struct VodDetailView: View {
         }
     }
 
+    /// Every episode of every season, in random order, as one queue (Next in the player goes on to another
+    /// random episode). Each starts from the beginning.
+    private func shuffle(_ episodes: [Episode]) {
+        guard let p = model.vodSource else { return }
+        let channels = episodes.shuffled().compactMap { model.vod.channel(for: item, episode: $0, playlist: p) }
+        guard !channels.isEmpty else { return }
+        model.playVod(channels, index: 0, fromStart: true)
+    }
+
+    /// Jellyfin keeps favorites on the server (the Favorites shelf and Jellyfin's other apps show them).
+    private var jellyfinSource: Playlist? {
+        model.vodSource.flatMap { $0.isJellyfin ? $0 : nil }
+    }
+
+    @ViewBuilder
+    private var favoriteButton: some View {
+        if let p = jellyfinSource {
+            let fav = model.vod.isFavorite(item, playlistId: p.id)
+            Button {
+                model.vod.toggleFavorite(item, playlist: p)
+            } label: {
+                Image(systemName: fav ? "heart.fill" : "heart")
+                    .font(.headline)
+                    .foregroundStyle(fav ? Brand.live : .primary)
+                    .frame(width: 44, height: 36)
+            }
+            .buttonStyle(.glass)
+            .accessibilityLabel(fav ? "Remove from favorites" : "Add to favorites")
+        }
+    }
+
     // MARK: Show
 
     @ViewBuilder
@@ -675,6 +712,21 @@ struct VodDetailView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(model.accent)
+            }
+            let all = s.seasons.flatMap { s.episodes[$0] ?? [] }.filter(\.playsOnApple)
+            if all.count > 1 || jellyfinSource != nil {
+                HStack(spacing: 10) {
+                    if all.count > 1 {
+                        Button {
+                            shuffle(all)
+                        } label: {
+                            Label("Shuffle", systemImage: "shuffle")
+                                .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 4)
+                        }
+                        .buttonStyle(.glass)
+                    }
+                    favoriteButton
+                }
             }
             if let plot = s.plot {
                 Text(plot).font(.body).foregroundStyle(.primary.opacity(0.9))
@@ -713,6 +765,21 @@ struct VodDetailView: View {
     private func episodeRow(_ ep: Episode, list: [Episode]) -> some View {
         HStack(spacing: 8) {
             episodeButton(ep, list: list)
+                .contextMenu {
+                    if let p = jellyfinSource {
+                        let fav = model.vod.isFavorite(ep, playlistId: p.id)
+                        Button {
+                            model.vod.toggleFavorite(ep, playlist: p)
+                        } label: {
+                            Label(fav ? "Remove from favorites" : "Add to favorites", systemImage: fav ? "heart.slash" : "heart")
+                        }
+                    }
+                    if ep.playsOnApple {
+                        Button { play(item, episode: ep, queue: list, fromStart: true) } label: {
+                            Label("Play from the start", systemImage: "arrow.counterclockwise")
+                        }
+                    }
+                }
             if ep.playsOnApple { DownloadButton(item: item, episode: ep, compact: true) }
         }
     }
@@ -723,17 +790,27 @@ struct VodDetailView: View {
             if ep.playsOnApple { play(item, episode: ep, queue: list, fromStart: false) }
         } label: {
             HStack(spacing: 12) {
-                ZStack(alignment: .bottom) {
-                    RemoteImage(url: (ep.image ?? item.poster).flatMap(URL.init(string:)), fill: true) {
-                        Color.white.opacity(0.06)
-                    }
-                    .frame(width: 128, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                // Every thumbnail is the same 16:9 box; the progress bar sits inside it (as an overlay it
+                // can't widen the row, which is what made the pictures look uneven).
+                RemoteImage(url: (ep.image ?? item.poster).flatMap(URL.init(string:)), fill: true) {
+                    Color.white.opacity(0.06)
+                }
+                .frame(width: 128, height: 72)
+                .clipped()
+                .overlay(alignment: .bottom) {
                     if let r { ProgressBar(value: r.fraction).padding(.horizontal, 6).padding(.bottom, 6) }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(width: 128, height: 72)
                 .opacity(ep.playsOnApple ? 1 : 0.5)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("E\(ep.number) · \(ep.title)").font(.subheadline.weight(.semibold)).lineLimit(2)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("E\(ep.number) · \(ep.title)").font(.subheadline.weight(.semibold)).lineLimit(2)
+                        if let p = jellyfinSource, model.vod.isFavorite(ep, playlistId: p.id) {
+                            Image(systemName: "heart.fill").font(.caption2).foregroundStyle(Brand.live)
+                                .accessibilityLabel("Favorite")
+                        }
+                    }
                     Group {
                         if !ep.playsOnApple {
                             Text("Can't play on \(vodDeviceName) (\((ep.ext ?? "?").uppercased()))")

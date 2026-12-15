@@ -196,10 +196,16 @@ struct PlayerView: View {
                             poke()
                         }
                     } else if let p = model.jellyfinServer(for: channel), let entry = model.vod.playing(channel) {
-                        // Jellyfin: favorite the movie or show on the server, and download it.
-                        let fav = model.vod.isFavorite(entry.item, playlistId: p.id)
-                        roundButton(fav ? "heart.fill" : "heart", label: fav ? "Remove from favorites" : "Add to favorites") {
-                            model.vod.toggleFavorite(entry.item, playlist: p)
+                        // Jellyfin: favorite the movie (or this episode) on the server, and download it.
+                        let fav = entry.episode.map { model.vod.isFavorite($0, playlistId: p.id) }
+                            ?? model.vod.isFavorite(entry.item, playlistId: p.id)
+                        roundButton(fav ? "heart.fill" : "heart",
+                                    label: fav ? "Remove from favorites" : (entry.episode == nil ? "Add to favorites" : "Add episode to favorites")) {
+                            if let ep = entry.episode {
+                                model.vod.toggleFavorite(ep, playlist: p)
+                            } else {
+                                model.vod.toggleFavorite(entry.item, playlist: p)
+                            }
                             poke()
                         }
                         DownloadButton(item: entry.item, episode: entry.episode, compact: true, playlist: p)
@@ -233,17 +239,23 @@ struct PlayerView: View {
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(player.failed ? .red : .white)
                     }
-                    // Channel down · back 15s · play/pause · ahead 15s · channel up
+                    // Channel down (or previous episode) · back 15s · play/pause · ahead 15s · channel up (or next episode)
                     if player.isVod && player.vodDuration > 0 {
                         // Keep the controls up while dragging, or they'd vanish (and drop the drag) mid-scrub.
                         VodSeekBar(player: player) { scrubbing in
                             if scrubbing { hideTask?.cancel() } else { poke() }
                         }
                     }
-                    // Channel up/down only for live TV (movies and episodes have the seek bar instead).
+                    // Live TV: channel up/down. Episodes: previous/next episode in the season (or shuffle) queue.
                     let channelButtons = !player.isVod
+                    let episodeButtons = player.isVod && player.queue.count > 1
                     HStack(spacing: 14) {
                         if channelButtons { channelButton(up: false) { player.zap(-1); poke() } }
+                        if episodeButtons {
+                            roundButton("backward.end.fill", size: 44, label: "Previous episode") { player.zap(-1); poke() }
+                                .disabled(player.index == 0)
+                                .opacity(player.index == 0 ? 0.35 : 1)
+                        }
                         roundButton("gobackward.15", size: 50, label: "Back 15 seconds") { player.seek(by: -15); poke() }
                         roundButton(player.isPaused || player.failed ? "play.fill" : "pause.fill", size: 66,
                                     label: player.isPaused ? "Play" : "Pause") {
@@ -252,6 +264,12 @@ struct PlayerView: View {
                         }
                         roundButton("goforward.15", size: 50, label: "Ahead 15 seconds") { player.seek(by: 15); poke() }
                         if channelButtons { channelButton(up: true) { player.zap(1); poke() } }
+                        if episodeButtons {
+                            let last = player.index >= player.queue.count - 1
+                            roundButton("forward.end.fill", size: 44, label: "Next episode") { player.zap(1); poke() }
+                                .disabled(last)
+                                .opacity(last ? 0.35 : 1)
+                        }
                     }
                     if let now = nn.now {
                         VStack(alignment: .leading, spacing: 6) {
@@ -351,7 +369,7 @@ struct StreamInfoPanel: View {
                     ChannelLogo(channel: channel, width: 64, height: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(channel.name).font(.headline).lineLimit(2)
-                        Text(model.groupName(channel.categoryId)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     if model.isFavorite(channel) {
@@ -372,7 +390,9 @@ struct StreamInfoPanel: View {
                     .accessibilityLabel("Close stream info")
                     #endif
                 }
-                if let now = nn.now {
+                if channel.isVod {
+                    vodDetails
+                } else if let now = nn.now {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("NOW").font(.caption2.weight(.heavy)).foregroundStyle(model.highlight)
                         Text(now.title).font(.title3.weight(.semibold))
@@ -383,7 +403,7 @@ struct StreamInfoPanel: View {
                             Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(4)
                         }
                     }
-                } else {
+                } else if !channel.isVod {
                     Text(channel.epgId?.isEmpty == false ? "No guide info right now" : "No guide info for this channel")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -411,6 +431,38 @@ struct StreamInfoPanel: View {
             #if os(iOS)
             .onTapGesture(perform: onClose)
             #endif
+        }
+    }
+
+    private var subtitle: String {
+        if channel.isVod {
+            if let ep = model.vod.playing(channel)?.episode { return ep.title }
+            return "Movie"
+        }
+        return model.groupName(channel.categoryId)
+    }
+
+    /// Movies and episodes: the file's name, where it lives and what's in it (Alex, Dec 2026).
+    @ViewBuilder
+    private var vodDetails: some View {
+        let rows = model.vod.fileDetails(channel)
+        if rows.isEmpty {
+            Text("Looking up the file…").font(.subheadline).foregroundStyle(.secondary)
+        } else {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        Text(row.label.uppercased())
+                            .font(.caption2.weight(.heavy)).foregroundStyle(.secondary)
+                            .gridColumnAlignment(.leading)
+                        Text(row.value)
+                            .font(.footnote)
+                            .lineLimit(row.label == "Path" || row.label == "On the server" ? 4 : 2)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
         }
     }
 
