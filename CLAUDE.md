@@ -17,6 +17,12 @@ ship them as installable builds.
   `KEYSTORE_BASE64` into `signing/release.p12` (git-ignored) and uses `KEYSTORE_PASSWORD`; the build
   fails if either secret is missing. The owner keeps the original .p12 file backed up. Never change the key or `applicationId` (`io.github.isochromic.tv`),
   or updates stop installing over the existing app.
+- Release builds run R8 (`isMinifyEnabled`, `app/proguard-rules.pro`, `-dontobfuscate` so crash logs keep names);
+  added Dec 2026 for speed (Compose was running unoptimized). `android-check.yml` builds the release too, and the
+  Screenshots workflow builds its debug app with `-PminifyDebug=true`, so the emulator walk-through tests R8 code.
+  Speed rules from the same pass: the side menu switches screens only after resting 280ms on an item (or OK/▶),
+  never per D-pad press; the game matcher and the channel-by-key index (`channelIndex`) are built off the main
+  thread in `rebuildVisible` (use them as `remember` keys: `vm.matcherVersion`, `vm.channelIndex`).
 - After pushing, check the run at https://github.com/isochromic/tv-player/actions and fix
   any compile errors before telling the owner a build is ready.
 - **Push straight to `main`** (owner's choice, "Option A"): even when a session is
