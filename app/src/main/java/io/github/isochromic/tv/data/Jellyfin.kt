@@ -408,9 +408,9 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
 
     private suspend fun send(
         server: String, path: String, query: Map<String, String> = emptyMap(), method: String = "GET",
-        body: JSONObject? = null, token: String?, timeoutSec: Long = 30,
+        body: JSONObject? = null, token: String?, timeoutSec: Long = 30, authOverride: String? = null,
     ): String = withContext(Dispatchers.IO) {
-        val auth = authorization(token)
+        val auth = authOverride ?: authorization(token)
         val rb = when {
             body != null -> body.toString().toRequestBody(JSON)
             method == "GET" || method == "DELETE" -> null
@@ -498,6 +498,55 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
         val uid = o?.optJSONObject("User")?.str("Id")
         if (token == null || uid == null) throw JellyfinException(JellyfinException.Reason.NOT_JELLYFIN, "That address didn't answer like a Jellyfin server.")
         return JellyfinLogin(uid, token, server.name, o.str("ServerId") ?: server.id)
+    }
+
+    /**
+     * Signs this TV in with the phone's help ("Import from phone"), so the TV gets its OWN token and
+     * the phone's is never kept here. Jellyfin's Quick Connect does it: the TV asks for a code, the
+     * phone's token approves that code (one request, sent with only the token so the server doesn't
+     * mistake the TV for the phone and rename the phone's device), and the TV then signs in with it.
+     * Fails with a clear message when Quick Connect is turned off on the server.
+     */
+    suspend fun signInWithPhone(address: String, phoneUserId: String, phoneToken: String): JellyfinLogin {
+        val info = runCatching {
+            val o = JSONObject(send(address, "/System/Info/Public", token = null, timeoutSec = 8))
+            JellyfinServerInfo(address, o.str("ServerName") ?: "Jellyfin", o.str("Id"), o.str("Version"))
+        }.getOrElse { findServer(address) }
+
+        val off = JellyfinException(JellyfinException.Reason.WRONG_LOGIN,
+            "Quick Connect is off on this Jellyfin server. Turn it on (Dashboard > General), or add the server on the TV with your password.")
+        // POST on 10.9 and later, GET on 10.8.
+        val started = try {
+            send(info.address, "/QuickConnect/Initiate", method = "POST", token = null, timeoutSec = 10)
+        } catch (e: JellyfinException) {
+            if (e.reason == JellyfinException.Reason.WRONG_LOGIN) throw off
+            send(info.address, "/QuickConnect/Initiate", token = null, timeoutSec = 10)
+        } catch (e: IOException) {
+            runCatching { send(info.address, "/QuickConnect/Initiate", token = null, timeoutSec = 10) }
+                .getOrElse { throw off }
+        }
+        val req = runCatching { JSONObject(started) }.getOrNull()
+        val secret = req?.str("Secret")
+        val code = req?.str("Code")
+        if (secret == null || code == null) throw off
+
+        val phoneAuth = "MediaBrowser Token=\"${phoneToken.replace("\"", "")}\""
+        try {
+            send(info.address, "/QuickConnect/Authorize", mapOf("code" to code, "userId" to phoneUserId), method = "POST",
+                token = null, timeoutSec = 10, authOverride = phoneAuth)
+        } catch (e: JellyfinException) {
+            if (e.reason == JellyfinException.Reason.WRONG_LOGIN) {
+                throw JellyfinException(JellyfinException.Reason.SIGNED_OUT, "The phone's sign-in to this server has ended. Sign in again on the phone, then send again.")
+            }
+            throw e
+        }
+        val raw = send(info.address, "/Users/AuthenticateWithQuickConnect", method = "POST",
+            body = JSONObject().put("Secret", secret), token = null)
+        val o = runCatching { JSONObject(raw) }.getOrNull()
+        val token = o?.str("AccessToken")
+        val uid = o?.optJSONObject("User")?.str("Id")
+        if (token == null || uid == null) throw off
+        return JellyfinLogin(uid, token, info.name, o.str("ServerId") ?: info.id)
     }
 
     /** Tells the server this device signed out (the token stops working). Best effort. */

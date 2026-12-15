@@ -168,7 +168,7 @@ struct SendToTVView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.name).foregroundStyle(.primary)
-                                Text(p.isM3U ? "M3U link" : "Xtream login · \(p.username)")
+                                Text(p.isJellyfin ? "Jellyfin · \(p.username)" : p.isM3U ? "M3U link" : "Xtream login · \(p.username)")
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
@@ -183,7 +183,9 @@ struct SendToTVView: View {
             } header: {
                 Text("Playlists to send")
             } footer: {
-                Text("They go straight to the TV over your Wi‑Fi, encrypted with the TV's code. Nothing goes through the internet.")
+                Text(model.tvPlaylists.contains(where: \.isJellyfin)
+                     ? "They go straight to the TV over your Wi‑Fi, encrypted with the TV's code. A Jellyfin server signs the TV in with its own login through Quick Connect (turn it on in Jellyfin's Dashboard if it's off); your password isn't needed."
+                     : "They go straight to the TV over your Wi‑Fi, encrypted with the TV's code. Nothing goes through the internet.")
             }
 
             Section {
@@ -272,7 +274,9 @@ struct SendToTVView: View {
             do {
                 let r = try await TVTransfer.send(chosen, to: t, from: Self.deviceName, extras: extras(for: chosen))
                 let what = r.summary
-                state = .sent(what.isEmpty ? "Sent. The TV already had everything." : "Sent. The TV got " + what + ".")
+                var text = what.isEmpty ? "Sent. The TV already had everything." : "Sent. The TV got " + what + "."
+                if !r.problems.isEmpty { text += "\n" + r.problems.joined(separator: "\n") }
+                state = .sent(text)
             } catch {
                 var message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 if let e = error as? TVTransfer.TransferError, case .unreachable = e {

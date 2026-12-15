@@ -25,9 +25,9 @@ public enum TVTransfer {
     /// One playlist as it travels to the TV.
     public struct Item: Codable, Equatable, Sendable {
         public var name: String
-        /// "xtream" or "m3u"
+        /// "xtream", "m3u" or "jellyfin"
         public var kind: String
-        /// Xtream server, or the playlist link for M3U.
+        /// Xtream server, the playlist link for M3U, or the Jellyfin server's address.
         public var server: String
         public var username: String
         public var password: String
@@ -38,6 +38,11 @@ public enum TVTransfer {
         public var hiddenGroups: [String]? = nil
         /// Groups the Home "Live TV" slides come from. Nil = not sent.
         public var featuredGroups: [String]? = nil
+        /// Jellyfin only: this device's sign-in. The TV uses it once to approve a Quick Connect
+        /// sign-in of its own (so it gets its own token) and doesn't keep it. Older TVs skip the item.
+        public var jellyfinUserId: String? = nil
+        public var jellyfinToken: String? = nil
+        public var jellyfinServerId: String? = nil
     }
 
     public struct Payload: Codable, Equatable, Sendable {
@@ -71,14 +76,18 @@ public enum TVTransfer {
         public var teams = 0
         public var groups = 0
         public var settings = false
+        /// What the TV couldn't bring over, one sentence each ("Home server: Quick Connect is off…").
+        public var problems: [String] = []
 
-        public init(added: Int = 0, updated: Int = 0, favorites: Int = 0, teams: Int = 0, groups: Int = 0, settings: Bool = false) {
+        public init(added: Int = 0, updated: Int = 0, favorites: Int = 0, teams: Int = 0, groups: Int = 0, settings: Bool = false,
+                    problems: [String] = []) {
             self.added = added
             self.updated = updated
             self.favorites = favorites
             self.teams = teams
             self.groups = groups
             self.settings = settings
+            self.problems = problems
         }
 
         /// "1 new playlist, 12 new favorites and 3 new teams" (empty when nothing changed).
@@ -171,9 +180,15 @@ public enum TVTransfer {
     // MARK: Sending
 
     public static func payload(_ playlists: [Playlist], from device: String, extras: Extras = Extras()) -> Payload {
-        Payload(v: 2, from: device, playlists: playlists.filter { !$0.isJellyfin }.map { p in
+        Payload(v: 2, from: device, playlists: playlists.map { p in
             var item: Item
-            if let link = p.m3uURL {
+            if let login = p.jellyfin {
+                item = Item(name: p.name, kind: "jellyfin", server: p.server, username: p.username, password: "", epgUrl: nil)
+                item.jellyfinUserId = login.userId
+                item.jellyfinToken = login.token
+                item.jellyfinServerId = login.serverId
+                return item
+            } else if let link = p.m3uURL {
                 item = Item(name: p.name, kind: "m3u", server: link, username: "", password: "", epgUrl: p.epgURL)
             } else {
                 item = Item(name: p.name, kind: "xtream", server: p.server, username: p.username, password: p.password, epgUrl: nil)
@@ -207,7 +222,8 @@ public enum TVTransfer {
         case 200:
             return Result(added: json["added"] as? Int ?? 0, updated: json["updated"] as? Int ?? 0,
                           favorites: json["favorites"] as? Int ?? 0, teams: json["teams"] as? Int ?? 0,
-                          groups: json["groups"] as? Int ?? 0, settings: json["settings"] as? Bool ?? false)
+                          groups: json["groups"] as? Int ?? 0, settings: json["settings"] as? Bool ?? false,
+                          problems: json["problems"] as? [String] ?? [])
         case 403:
             throw (json["error"] as? String) == "too_many_tries" ? TransferError.tooManyTries : TransferError.wrongCode
         default:

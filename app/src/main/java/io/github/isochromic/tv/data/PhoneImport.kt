@@ -94,9 +94,25 @@ object PhoneImport {
         val arr = o.optJSONArray("playlists") ?: JSONArray()
         val list = (0 until arr.length()).mapNotNull { i ->
             val p = arr.optJSONObject(i) ?: return@mapNotNull null
-            val kind = if (p.optString("kind") == Playlist.KIND_M3U) Playlist.KIND_M3U else Playlist.KIND_XTREAM
-            val server = p.optString("server").trim()
+            val kind = when (p.optString("kind")) {
+                Playlist.KIND_M3U -> Playlist.KIND_M3U
+                Playlist.KIND_JELLYFIN -> Playlist.KIND_JELLYFIN
+                else -> Playlist.KIND_XTREAM
+            }
+            val server = p.optString("server").trim().trimEnd('/')
             if (server.isEmpty()) return@mapNotNull null
+            if (kind == Playlist.KIND_JELLYFIN) {
+                // The phone's own sign-in, used once to approve a Quick Connect sign-in for this TV, never saved.
+                val uid = p.optString("jellyfinUserId").trim()
+                val token = p.optString("jellyfinToken").trim()
+                if (uid.isEmpty() || token.isEmpty()) return@mapNotNull null
+                return@mapNotNull IncomingPlaylist(
+                    playlist = Playlist(id = "", name = p.optString("name").trim(), server = server,
+                        username = p.optString("username").trim(), password = "", kind = kind),
+                    favorites = null, hiddenGroups = null, featuredGroups = null,
+                    phoneLogin = JellyfinLogin(uid, token, null, p.optString("jellyfinServerId").trim().ifEmpty { null }),
+                )
+            }
             if (kind == Playlist.KIND_XTREAM && (p.optString("username").isBlank() || p.optString("password").isBlank())) {
                 return@mapNotNull null
             }
@@ -137,6 +153,8 @@ data class IncomingPlaylist(
     val favorites: List<String>?,
     val hiddenGroups: List<String>?,
     val featuredGroups: List<String>?,
+    /** Jellyfin only: the phone's sign-in, to approve the TV's own (see JellyfinClient.signInWithPhone). */
+    val phoneLogin: JellyfinLogin? = null,
 )
 
 /** Everything one send carries. Null = the phone didn't send it (leave the TV's own as it is). */
@@ -156,6 +174,8 @@ data class ImportResult(
     val teams: Int = 0,
     val groups: Int = 0,
     val settings: Boolean = false,
+    /** Things that couldn't be brought over, one sentence each ("Home server: Quick Connect is off…"). */
+    val problems: List<String> = emptyList(),
 ) {
     fun summary(): String {
         fun n(count: Int, one: String) = "$count $one" + if (count == 1) "" else "s"
@@ -176,6 +196,7 @@ data class ImportResult(
 
     fun toJson(): JSONObject = JSONObject().put("ok", true).put("added", added).put("updated", updated)
         .put("favorites", favorites).put("teams", teams).put("groups", groups).put("settings", settings)
+        .put("problems", org.json.JSONArray(problems))
 }
 
 /**

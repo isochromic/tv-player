@@ -159,7 +159,8 @@ final class AppModel {
         if let now { loadHiddenVod(now) } else { hiddenVodCategories = [:] }
     }
     /// Playlists the TV app can use (Send to TV). Jellyfin servers aren't supported on the TV yet.
-    var tvPlaylists: [Playlist] { playlists.filter { !$0.isJellyfin } }
+    /// Everything Send to TV can send (Xtream, M3U and Jellyfin; the TV signs in to Jellyfin itself).
+    var tvPlaylists: [Playlist] { playlists }
 
     // MARK: Live TV
     private(set) var library = Library()

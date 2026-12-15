@@ -19,6 +19,7 @@ import io.github.isochromic.tv.data.Channel
 import io.github.isochromic.tv.data.FeaturedPicker
 import io.github.isochromic.tv.data.Tmdb
 import io.github.isochromic.tv.data.LiveData
+import io.github.isochromic.tv.data.JellyfinLogin
 import io.github.isochromic.tv.data.Playlist
 import io.github.isochromic.tv.data.Prefs
 import io.github.isochromic.tv.data.PhoneImport
@@ -576,7 +577,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val r = PhoneImportReceiver(
             scope = viewModelScope,
-            onImport = { incoming -> withContext(Dispatchers.Main) { importFromPhone(incoming) } },
+            onImport = { incoming ->
+                val jellyfin = signInJellyfinFromPhone(incoming)
+                withContext(Dispatchers.Main) { importFromPhone(incoming, jellyfin) }
+            },
             onEvent = { e -> viewModelScope.launch(Dispatchers.Main) { onPhoneEvent(e) } },
         )
         if (!r.start()) {
@@ -599,8 +603,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (e) {
             is PhoneImportReceiver.Event.Received -> {
                 val what = e.result.summary()
-                phoneImportStatus = if (what.isEmpty()) "Got it from ${e.from}. You already had everything it sent."
-                else "Got it from ${e.from}: " + what + "."
+                phoneImportStatus = (if (what.isEmpty()) "Got it from ${e.from}. You already had everything it sent."
+                else "Got it from ${e.from}: " + what + ".") +
+                    e.result.problems.joinToString("") { "\n" + it }
                 phoneImportDone = true
             }
             PhoneImportReceiver.Event.WrongCode -> phoneImportStatus = "Something tried to send with the wrong code."
@@ -618,8 +623,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * to the TV's own (nothing is removed); a playlist's shown/hidden channel groups and Home's
      * featured groups become the phone's choice; scores on/off and the accent color follow the phone.
      */
-    fun importFromPhone(incoming: Incoming): ImportResult {
+    /** The Jellyfin server already here for this phone sign-in (same user on the same server), if any. */
+    private fun sameJellyfin(list: List<Playlist>, raw: Playlist, phone: JellyfinLogin): Int = list.indexOfFirst {
+        val mine = it.jellyfin
+        it.isJellyfin && mine != null && mine.userId == phone.userId &&
+            ((mine.serverId != null && mine.serverId == phone.serverId) || it.server.trimEnd('/').equals(raw.server, ignoreCase = true))
+    }
+
+    /**
+     * Jellyfin servers from the phone: each one new to this TV gets its own sign-in through Quick
+     * Connect, approved with the phone's token (which is used once and never saved). Runs off the
+     * main thread before [importFromPhone]. Result per index in `incoming.playlists`: the TV's login,
+     * or why it failed.
+     */
+    private suspend fun signInJellyfinFromPhone(incoming: Incoming): Map<Int, Result<JellyfinLogin>> {
+        val have = withContext(Dispatchers.Main) { playlists }
+        val out = HashMap<Int, Result<JellyfinLogin>>()
+        incoming.playlists.forEachIndexed { i, item ->
+            val phone = item.phoneLogin ?: return@forEachIndexed
+            if (sameJellyfin(have, item.playlist, phone) >= 0) return@forEachIndexed
+            out[i] = try {
+                Result.success(jf.signInWithPhone(item.playlist.server, phone.userId, phone.token))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+        return out
+    }
+
+    fun importFromPhone(incoming: Incoming, jellyfin: Map<Int, Result<JellyfinLogin>> = emptyMap()): ImportResult {
         var added = 0
+        val problems = mutableListOf<String>()
         var updated = 0
         var newFavorites = 0
         var groupsSet = 0
@@ -628,8 +664,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val changedIds = mutableSetOf<String>()
         var firstNew: String? = null
         val favs = favorites.toMutableList()
-        incoming.playlists.forEach { item ->
+        incoming.playlists.forEachIndexed { index, item ->
             val raw = item.playlist
+            val phone = item.phoneLogin
+            if (raw.isJellyfin && phone != null) {
+                val same = sameJellyfin(list, raw, phone)
+                if (same >= 0) {
+                    // Already signed in here: keep the TV's own sign-in, take the phone's name for it.
+                    val old = list[same]
+                    if (raw.name.isNotBlank() && raw.name != old.name) {
+                        list[same] = old.copy(name = raw.name)
+                        updated++
+                    }
+                    return@forEachIndexed
+                }
+                val result = jellyfin[index] ?: return@forEachIndexed
+                result.onSuccess { login ->
+                    list += raw.copy(
+                        id = UUID.randomUUID().toString().take(8),
+                        name = raw.name.ifBlank { login.serverName ?: "Jellyfin" },
+                        jellyfin = login,
+                    )
+                    added++
+                }.onFailure { e ->
+                    problems += "${raw.name.ifBlank { "Jellyfin" }}: ${friendly(e as? Exception ?: Exception(e))}"
+                }
+                return@forEachIndexed
+            }
             val p = if (raw.isM3u) raw else raw.copy(server = client.normalizeServer(raw.server))
             val same = list.indexOfFirst {
                 it.kind == p.kind && it.server.trimEnd('/').equals(p.server.trimEnd('/'), ignoreCase = true) &&
@@ -712,7 +773,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             before == null -> (firstNew ?: list.firstOrNull()?.id)?.let { setActive(it) }
             before in changedIds -> setActive(before)
         }
-        return ImportResult(added, updated, newFavorites, newTeams, groupsSet, settings)
+        return ImportResult(added, updated, newFavorites, newTeams, groupsSet, settings, problems)
     }
 
     override fun onCleared() {

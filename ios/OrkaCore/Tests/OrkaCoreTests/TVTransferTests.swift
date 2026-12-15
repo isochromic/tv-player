@@ -48,6 +48,20 @@ final class TVTransferTests: XCTestCase {
         XCTAssertTrue(json.contains(#""playlists""#) && json.contains(#""from":"iPhone""#))
     }
 
+    func testJellyfinGoesWithItsLogin() throws {
+        var jf = Playlist(id: "j", name: "Den", server: "http://192.168.0.5:8096", username: "alex", password: "")
+        jf.jellyfin = JellyfinLogin(userId: "u1", token: "t1", serverName: "Den", serverId: "s1")
+        let item = TVTransfer.payload([jf], from: "iPhone").playlists[0]
+        XCTAssertEqual(item.kind, "jellyfin")
+        XCTAssertEqual(item.server, "http://192.168.0.5:8096")
+        XCTAssertEqual(item.username, "alex")
+        XCTAssertEqual(item.password, "")
+        XCTAssertEqual(item.jellyfinUserId, "u1")
+        XCTAssertEqual(item.jellyfinToken, "t1")
+        XCTAssertEqual(item.jellyfinServerId, "s1")
+        XCTAssertNil(item.favorites)
+    }
+
     func testExtrasGoWithTheirPlaylist() throws {
         let a = Playlist(id: "a", name: "A", server: "http://a:80", username: "u", password: "p")
         let b = Playlist(id: "b", name: "B", server: "http://b:80", username: "u", password: "p")

@@ -292,7 +292,7 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
 - Every VOD call site passes `model.vodSource` (never `model.active`). `VodModel`: Jellyfin branches in open/loadShelf/search/movieInfo/seriesInfo/loadRecentForHome/loadTopForHome; no sync,
   no SQLite. Continue watching = server's resumable items (server wins, except spots saved here <2 min ago); watched
   marks come from each show page; removing from Continue watching clears the spot on the server. `serverFavorites` shelf.
-- Send to TV skips Jellyfin servers (`AppModel.tvPlaylists`, `TVTransfer.payload`). iCloud: the login syncs with the
+- Send to TV sends Jellyfin servers too (see "Send to TV"). iCloud: the login syncs with the
   playlist (Keychain); `CloudMerge.sameSource` tells Jellyfin from Xtream.
 - Device id: UserDefaults `jellyfin_device_id` (per device, not synced). Removing the server signs out (`/Sessions/Logout`).
 - Mockups approved (Alex, Dec 2026): artifact "Kroma Jellyfin mockups". Add playlist type order: M3U link, Xtream, Jellyfin.
@@ -344,6 +344,14 @@ Payload v2 (all extras optional; missing = TV keeps its own): per playlist `favo
 name; both apps share the names). TV merges favorites/teams (adds, never removes) and replaces groups and
 settings (`AppViewModel.importFromPhone`, `ImportResult`). Phone toggles in "Also send". Featured
 slider settings (kind/style) are not sent yet.
+Jellyfin servers (Alex, Dec 2026): item `kind: "jellyfin"` with `server`, `username`, `jellyfinUserId`, `jellyfinToken`,
+`jellyfinServerId`. The phone's token is never saved on the TV: the TV starts Jellyfin Quick Connect itself
+(`JellyfinClient.signInWithPhone`: `/QuickConnect/Initiate` POST, GET on 10.8), approves the code with ONE request
+carrying only `MediaBrowser Token="<phone token>"` (no Device/Version fields, or the server would rename the phone's
+device to the TV), then `/Users/AuthenticateWithQuickConnect` gives the TV its own token and device entry. Quick Connect
+off on the server = the server is skipped and `ImportResult.problems` (sent back as `problems`) says so on both screens.
+Already on the TV (same user id + server id or address) = keeps the TV's sign-in. Older TVs skip Jellyfin items (no password).
+M3U links have been sent since the first version.
 iPhone/Mac: Settings → Playlists → "Send to TV" (`Views/SendToTVView.swift`; iPhone scans with
 AVFoundation, `kroma://` is a registered URL scheme so the Camera app opens it in Kroma via
 `AppModel.openSendToTV`), logic in `OrkaCore/TVTransfer.swift` (unit-tested, incl. a vector in the
