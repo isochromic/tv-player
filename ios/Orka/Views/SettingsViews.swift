@@ -4,6 +4,8 @@ import OrkaCore
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// True when shown as the iPad sidebar's Settings item instead of a sheet: no Done button.
+    var inSidebar = false
     @State private var showAdd = false
     @State private var editing: Playlist?
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
@@ -38,8 +40,10 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !inSidebar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .sheet(isPresented: $showAdd) {

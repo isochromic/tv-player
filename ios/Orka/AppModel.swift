@@ -4,7 +4,7 @@ import SwiftUI
 import OrkaCore
 
 enum AppTab: Hashable {
-    case home, guide, sports, movies, shows, library, favorites, search, downloads
+    case home, guide, sports, movies, shows, library, favorites, search, downloads, settings
 }
 
 /// iPhone tab bar (Settings > Home > Tabs). iOS fits five items, and a search tab counts as one.

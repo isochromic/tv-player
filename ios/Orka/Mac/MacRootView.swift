@@ -53,6 +53,7 @@ struct MacMainView: View {
                 case .favorites: FavoritesView()
                 case .search: SearchView()
                 case .downloads: NavigationStack { DownloadsView() }
+                case .settings: HomeView()  // the Mac has its own Settings window (⌘,)
                 }
             }
             .frame(minWidth: 640, minHeight: 480)

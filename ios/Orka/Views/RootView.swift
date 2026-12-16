@@ -102,6 +102,7 @@ struct RootView: View {
                     NavigationStack { DownloadsView() }
                 }
             }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsView(inSidebar: true) }
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
         }
         .tabViewStyle(.sidebarAdaptable)
