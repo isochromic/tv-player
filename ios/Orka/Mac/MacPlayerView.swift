@@ -74,7 +74,11 @@ struct MacPlayerView: View {
         .onKeyPress(.leftArrow) { player.seek(by: -15); poke(); return .handled }
         .onKeyPress(.rightArrow) { player.seek(by: 15); poke(); return .handled }
         .onKeyPress(.upArrow) { player.zap(-1); poke(); return .handled }
-        .onKeyPress(.downArrow) { player.zap(1); poke(); return .handled }
+        .onKeyPress(.downArrow) {
+            if player.isVod { player.playNextEpisode() } else { player.zap(1) }
+            poke()
+            return .handled
+        }
         .onAppear {
             focused = true
             volume = Double(player.avPlayer.volume)
@@ -161,8 +165,8 @@ struct MacPlayerView: View {
                       player.isPaused ? "Play (Space)" : "Pause (Space)", size: 54) { player.togglePlay() }
                 round("goforward.15", "Ahead 15 seconds (→)") { player.seek(by: 15) }
                 if !player.isVod { round("forward.end.fill", "Next channel (↓)") { player.zap(1) } }
-                if player.isVod && player.queue.count > 1 && player.index < player.queue.count - 1 {
-                    round("forward.end.fill", "Next episode (↓)") { player.zap(1) }
+                if player.isVod && player.nextEpisode() != nil {
+                    round("forward.end.fill", "Next episode (↓)") { player.playNextEpisode() }
                 }
                 Spacer(minLength: 12)
                 plain("info.circle", "Stream info (⌘I)") { ui.showInfo.toggle() }

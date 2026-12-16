@@ -258,7 +258,7 @@ struct PlayerView: View {
                     }
                     // Live TV: channel up/down. Episodes: previous/next episode in the season (or shuffle) queue.
                     let channelButtons = !player.isVod
-                    let episodeButtons = player.isVod && player.queue.count > 1
+                    let episodeButtons = player.isVod && (player.queue.count > 1 || player.nextEpisode() != nil)
                     HStack(spacing: 14) {
                         if channelButtons { channelButton(up: false) { player.zap(-1); poke() } }
                         if episodeButtons {
@@ -275,8 +275,8 @@ struct PlayerView: View {
                         roundButton("goforward.15", size: 50, label: "Ahead 15 seconds") { player.seek(by: 15); poke() }
                         if channelButtons { channelButton(up: true) { player.zap(1); poke() } }
                         if episodeButtons {
-                            let last = player.index >= player.queue.count - 1
-                            roundButton("forward.end.fill", size: 44, label: "Next episode") { player.zap(1); poke() }
+                            let last = player.nextEpisode() == nil
+                            roundButton("forward.end.fill", size: 44, label: "Next episode") { player.playNextEpisode(); poke() }
                                 .disabled(last)
                                 .opacity(last ? 0.35 : 1)
                         }

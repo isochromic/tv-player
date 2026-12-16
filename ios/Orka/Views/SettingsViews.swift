@@ -7,6 +7,9 @@ struct SettingsView: View {
     @State private var showAdd = false
     @State private var editing: Playlist?
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
+    @AppStorage("autoplay_next") private var autoplayNext = true
+    @AppStorage("auto_skip_intros") private var autoSkipIntros = false
+    @AppStorage("auto_skip_credits") private var autoSkipCredits = false
     @State private var showSendToTV = false
     @State private var confirmClear: ClearHistory?
 
@@ -24,6 +27,7 @@ struct SettingsView: View {
                 homeSection
                 sportsSection
                 playerSection
+                episodesSection
                 appearanceSection
                 historySection
                 if model.playlists.contains(where: \.isJellyfin) { DownloadsSettingsSection() }
@@ -291,6 +295,20 @@ struct SettingsView: View {
             Text(FFmpegPlayback.isAvailable
                  ? "Automatic plays with Apple first (best battery, picture in picture, AirPlay) and switches to AetherEngine when a stream won't play there, such as MKV movies or raw TS channels."
                  : "This build has only Apple's player.")
+        }
+    }
+
+    /// Shows: play the next episode by itself (on by default); Jellyfin: skip intros / credits by
+    /// themselves (off by default, Alex Dec 2026). Read by PlayerModel.
+    private var episodesSection: some View {
+        Section {
+            Toggle("Play next episode automatically", isOn: $autoplayNext)
+            Toggle("Skip intros automatically", isOn: $autoSkipIntros)
+            Toggle("Skip credits automatically", isOn: $autoSkipCredits)
+        } header: {
+            Text("Movies and Shows")
+        } footer: {
+            Text("When an episode ends, the next one starts after a 10-second countdown. Skipping intros (and recaps) and credits uses the times your Jellyfin server marks with the Intro Skipper plugin; skipping credits goes straight to the next episode.")
         }
     }
 

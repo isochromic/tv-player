@@ -123,6 +123,19 @@ final class VodTests: XCTestCase {
         XCTAssertEqual(b?.seasons, [3])
     }
 
+    func testEpisodeAfterCrossesSeasons() throws {
+        let json = """
+        {"info":{"name":"Harbor Lights"},
+         "episodes":{"1":[{"id":"a1","episode_num":1,"title":"A"},{"id":"a2","episode_num":2,"title":"B"}],
+                     "2":[{"id":"b1","episode_num":1,"title":"C"}]}}
+        """
+        let info = try XCTUnwrap(VodParser.parseSeriesInfo(Data(json.utf8), seriesId: "7"))
+        let s1 = try XCTUnwrap(info.episodes[1])
+        XCTAssertEqual(info.episode(after: s1[0])?.id, "a2")
+        XCTAssertEqual(info.episode(after: s1[1])?.id, "b1")
+        XCTAssertNil(info.episode(after: try XCTUnwrap(info.episodes[2]?.first)))
+    }
+
     func testFormatsAndAddresses() {
         XCTAssertTrue(VodFormat.playsOnApple(nil))
         XCTAssertTrue(VodFormat.playsOnApple("M4V"))

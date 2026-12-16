@@ -34,6 +34,22 @@ final class PlayerModel {
     @ObservationIgnored var onVodProgress: (@MainActor (Channel, Double, Double) -> Void)?
     /// A movie or episode stopped playing (closed, finished, or another one started). Position in seconds.
     @ObservationIgnored var onVodEnded: (@MainActor (Channel, Double) -> Void)?
+    /// The episode after this one when the queue has run out (first of the next season), from the show's details.
+    @ObservationIgnored var episodeAfter: (@MainActor (Channel) -> Channel?)?
+    /// Skip times (intro, credits…) for what's playing; Jellyfin only.
+    @ObservationIgnored var segmentsFor: (@MainActor (Channel) -> [MediaSegment]?)?
+    /// End of an episode with "Play next episode automatically" on: the one coming up, and seconds left.
+    private(set) var upNext: Channel?
+    private(set) var upNextSeconds = 0
+    static let upNextCountdown = 10
+    /// "Skipped intro" for a moment after an automatic skip.
+    private(set) var skipNotice: String?
+    @ObservationIgnored private var upNextTask: Task<Void, Never>?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    /// Segments already skipped by themselves (by start time), so seeking back into one doesn't skip it again.
+    @ObservationIgnored private var autoSkipped = Set<Double>()
+    /// nextEpisode() for the current stream id (building a Jellyfin address starts a server session id).
+    @ObservationIgnored private var nextCache: (String, Channel?)?
     @ObservationIgnored private var pendingSeek: Double?
     @ObservationIgnored private var seekCheck: Task<Void, Never>?
     /// The spot a seek bar jump is heading for, until AVPlayer says it got there. Meanwhile the clock ticks
@@ -126,6 +142,7 @@ final class PlayerModel {
     /// Channel up/down. A short delay lets you flick through several channels without starting each stream.
     func zap(_ delta: Int) {
         guard !queue.isEmpty else { return }
+        cancelUpNext()
         reportVodProgress(ending: true)
         index = ((index + delta) % queue.count + queue.count) % queue.count
         status = "Loading…"
@@ -141,6 +158,89 @@ final class PlayerModel {
         }
     }
 
+    // MARK: Next episode and automatic skips
+
+    /// The episode after the one playing: next in the queue, else the first of the next season. Nil for movies.
+    func nextEpisode() -> Channel? {
+        guard let c = current, c.isVod else { return nil }
+        if index + 1 < queue.count {
+            let n = queue[index + 1]
+            return n.streamId.hasPrefix("vod.e.") ? n : nil
+        }
+        guard c.streamId.hasPrefix("vod.e.") else { return nil }
+        if let cached = nextCache, cached.0 == c.streamId { return cached.1 }
+        var n = episodeAfter?(c)
+        // A shuffled queue that ran out: everything was in it already.
+        if let found = n, queue.contains(where: { $0.streamId == found.streamId }) { n = nil }
+        nextCache = (c.streamId, n)
+        return n
+    }
+
+    /// Plays nextEpisode() (adding it to the queue when it starts a new season). False when there is none.
+    @discardableResult
+    func playNextEpisode() -> Bool {
+        guard let n = nextEpisode() else { return false }
+        if index + 1 >= queue.count { queue.append(n) }
+        zap(1)
+        return true
+    }
+
+    func cancelUpNext() {
+        upNextTask?.cancel()
+        upNextTask = nil
+        upNext = nil
+    }
+
+    /// The Up next card's "Play now".
+    func playUpNext() {
+        cancelUpNext()
+        playNextEpisode()
+    }
+
+    private func startUpNext(_ next: Channel) {
+        cancelUpNext()
+        upNext = next
+        upNextSeconds = Self.upNextCountdown
+        upNextTask = Task { [weak self] in
+            while let self, self.upNextSeconds > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+                self.upNextSeconds -= 1
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.upNext = nil
+            self.upNextTask = nil
+            self.playNextEpisode()
+        }
+    }
+
+    /// Settings > Movies and Shows: intros (and recaps) and credits can skip by themselves (both off by default).
+    private func checkAutoSkip(_ seconds: Double) {
+        guard let c = current, let list = segmentsFor?(c), !list.isEmpty,
+              let seg = MediaSegment.current(list, at: seconds) else { return }
+        let defaults = UserDefaults.standard
+        let wanted: Bool
+        switch seg.kind {
+        case .intro, .recap: wanted = defaults.bool(forKey: "auto_skip_intros")
+        case .outro: wanted = defaults.bool(forKey: "auto_skip_credits")
+        default: wanted = false
+        }
+        guard wanted, autoSkipped.insert(seg.start).inserted else { return }
+        if seg.kind == .outro, playNextEpisode() { return }
+        seek(to: seg.end)
+        showSkipNotice(seg.kind == .outro ? "Skipped credits" : seg.kind == .recap ? "Skipped recap" : "Skipped intro")
+    }
+
+    private func showSkipNotice(_ text: String) {
+        skipNotice = text
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.skipNotice = nil
+        }
+    }
+
     func togglePlay() {
         if failed {
             load()
@@ -151,6 +251,7 @@ final class PlayerModel {
 
     func setPaused(_ paused: Bool) {
         guard current != nil else { return }
+        if !paused { cancelUpNext() }
         if failed && !paused {
             load()
             return
@@ -203,6 +304,7 @@ final class PlayerModel {
     }
 
     func stop() {
+        cancelUpNext()
         reportVodProgress(ending: true)
         zapTask?.cancel()
         cancelRetry()
@@ -479,6 +581,8 @@ final class PlayerModel {
     // MARK: Loading and reconnecting
 
     private func load() {
+        cancelUpNext()
+        autoSkipped = []
         vodPosition = 0
         vodDuration = 0
         pendingSeek = current.flatMap { c in c.isVod ? resumePosition?(c) : nil }
@@ -641,6 +745,10 @@ final class PlayerModel {
         if vodDuration > 0 { vodPosition = vodDuration }
         reportVodProgress(ending: true)
         updateNowPlaying()
+        // Shows: the next episode starts after a countdown (Settings > Movies and Shows; on by default).
+        if UserDefaults.standard.object(forKey: "autoplay_next") as? Bool ?? true, let next = nextEpisode() {
+            startUpNext(next)
+        }
     }
 
     private func tick(_ seconds: Double, duration: Double? = nil) {
@@ -651,6 +759,7 @@ final class PlayerModel {
         if d.isFinite, d > 0 { vodDuration = d }
         // Saved every 10 seconds of watching.
         if Int(seconds) % 10 == 0 { reportVodProgress() }
+        checkAutoSkip(seconds)
     }
 
     private func reportVodProgress(ending: Bool = false) {
@@ -664,6 +773,7 @@ final class PlayerModel {
     /// which is much quicker on the server's HLS. A newer jump replaces one still on its way.
     func seek(to seconds: Double) {
         guard isVod else { return }
+        if upNext != nil { cancelUpNext() }
         let target = max(0, vodDuration > 0 ? min(seconds, vodDuration - 1) : seconds)
         vodPosition = target
         seekGeneration += 1

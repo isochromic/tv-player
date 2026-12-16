@@ -9,6 +9,7 @@ public enum CloudMerge {
     public static let keys: Set<String> = [
         "favorites", "recents", "favorite_teams", "featured_settings", "show_scores",
         "accent_name", "tab_layout", "vod_follow_groups",
+        "autoplay_next", "auto_skip_intros", "auto_skip_credits",
     ]
     /// Per-playlist UserDefaults keys (`<prefix><playlistId>`) that sync.
     public static let playlistPrefixes = ["hidden_groups_", "featured_groups_", "hidden_vod_movies_",

@@ -517,6 +517,14 @@ final class VodModel {
         return "vod.m.\(item.itemId)"
     }
 
+    /// The episode after [channel]'s when its season ends: the first of the next season, from the show's
+    /// details loaded for its page. Nil for movies, at the end of the show, or when the details aren't loaded.
+    func episodeAfter(_ channel: Channel, playlist p: Playlist) -> Channel? {
+        guard let (item, episode) = nowPlaying[channel.streamId], let episode,
+              let info = seriesInfos[item.id], let next = info.episode(after: episode) else { return nil }
+        return self.channel(for: item, episode: next, playlist: p)
+    }
+
     /// Something to play in the player, built from a movie or an episode.
     func channel(for item: VodItem, episode: Episode?, playlist p: Playlist) -> Channel? {
         let address: URL?

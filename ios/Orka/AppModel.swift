@@ -263,6 +263,11 @@ final class AppModel {
         player.onVodEnded = { [weak self] channel, position in
             self?.vod.playbackEnded(channel, position: position)
         }
+        player.episodeAfter = { [weak self] channel in
+            guard let self, let p = self.playlists.first(where: { $0.id == channel.playlistId }) else { return nil }
+            return self.vod.episodeAfter(channel, playlist: p)
+        }
+        player.segmentsFor = { [weak self] channel in self?.vod.segments[channel.streamId] }
         player.onPictureInPictureStarted = { [weak self] in self?.showPlayer = false }
         #if os(iOS) && canImport(GoogleCast)
         // Only hands over references; the Cast kit itself starts when a player shows its Cast button.

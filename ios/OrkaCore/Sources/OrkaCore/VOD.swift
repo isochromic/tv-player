@@ -512,3 +512,15 @@ public enum VodSearch {
         words(q).split(separator: " ").map(String.init)
     }
 }
+
+extension SeriesInfo {
+    /// The episode that follows [e] when watching straight through: the next one in its season, else the
+    /// first of the next season. Specials (season 0) only lead to other specials. Nil at the end of the show.
+    public func episode(after e: Episode) -> Episode? {
+        if let next = (episodes[e.season] ?? []).filter({ $0.number > e.number }).min(by: { $0.number < $1.number }) {
+            return next
+        }
+        guard e.season != 0, let season = seasons.filter({ $0 > e.season }).sorted().first else { return nil }
+        return (episodes[season] ?? []).min(by: { $0.number < $1.number })
+    }
+}
