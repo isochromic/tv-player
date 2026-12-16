@@ -149,7 +149,11 @@ Apple's limit stopped uploads (Dec 2026). Uploads run one at a time (`max-parall
 First successful upload: build 5 (Dec 2026). The API key must be a **Team key with the Admin role**
 (App Manager fails with "Cloud signing permission error"); the workflow checks `ASC_KEY_P8` is real .p8
 text (or base64 of it). iPhone/Mac CI (ios.yml, testflight.yml, screenshots.yml) runs on GitHub's `xcode-27` runner
-(newest release Xcode 27; AetherEngine needs it, and Apple needs the iOS 27 SDK from April 2027). Avoid beta Xcodes: they can't upload.
+(newest release Xcode 27; AetherEngine needs it, and Apple needs the iOS 27 SDK from April 2027).
+Since 16 Dec 2026 (GitHub's hosted Macs stopped taking jobs for a day) ios.yml and testflight.yml run on the owner's
+MacBook as a self-hosted runner (`runs-on: [self-hosted, macOS, ARM64]`, runner `kroma-macbook` in ~/actions-runner, a
+launchd service; the Mac must be awake). screenshots.yml still uses `xcode-27`. Both archives (iPhone and Mac) are built
+unsigned and get their entitlements from an ad-hoc `codesign` before export (the Mac asked for a profile otherwise). Avoid beta Xcodes: they can't upload.
 If the name ever goes to the public App Store: "Xtream" in the title is a review risk (Xtream Codes
 was shut down for piracy) — move it to keywords.
 
