@@ -29,12 +29,14 @@ jobs:
             destination: generic/platform=iOS
             # The archive is built unsigned; the upload step signs it (see below).
             archive_signing: CODE_SIGNING_ALLOWED=NO
+            entitlements: Orka/Orka.entitlements
           - app: Mac
             scheme: KromaMac
             destination: generic/platform=macOS
-            # Mac: signed "to run locally" (no certificate) so the App Sandbox entitlements are
-            # kept in the archive; the upload step re-signs it for the App Store.
-            archive_signing: CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER=
+            # Mac: also built unsigned (signing "to run locally" needs a provisioning profile on some
+            # Macs because of the iCloud entitlement); the next step adds the sandbox/iCloud entitlements.
+            archive_signing: CODE_SIGNING_ALLOWED=NO
+            entitlements: Mac/Kroma.entitlements
     name: Upload ${{ matrix.app }}
     runs-on: [self-hosted, macOS, ARM64]
     env:
@@ -110,17 +112,16 @@ jobs:
             TMDB_API_KEY="$TMDB_API_KEY" \
             | tee build.log | tail -n 30
 
-      # The iPhone archive is built unsigned, so it carries no entitlements; export signing keeps the
+      # Both archives are built unsigned, so they carry no entitlements; export signing keeps the
       # ones it finds in the app. A throwaway ad-hoc signature with the entitlements file puts the
-      # iCloud one there (the Mac archive is ad-hoc signed by xcodebuild already).
-      - name: Add the entitlements to the iPhone app
-        if: matrix.app == 'iPhone'
+      # iCloud (and, on the Mac, App Sandbox) ones there.
+      - name: Add the entitlements to the app
         working-directory: ios
         run: |
           APP=$(ls -d "$RUNNER_TEMP"/Kroma.xcarchive/Products/Applications/*.app | head -1)
           find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" \) -print0 \
             | xargs -0 -I{} codesign --force --sign - {}
-          codesign --force --sign - --entitlements Orka/Orka.entitlements "$APP"
+          codesign --force --sign - --entitlements ${{ matrix.entitlements }} "$APP"
           codesign -d --entitlements - "$APP"
 
       - name: Sign and upload to TestFlight
