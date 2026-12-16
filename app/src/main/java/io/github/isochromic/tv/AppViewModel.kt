@@ -1,5 +1,6 @@
 package io.github.isochromic.tv
 
+import io.github.isochromic.tv.ui.isTouchDevice
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
@@ -217,6 +218,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var invertKeys by mutableStateOf(prefs.invertChannelKeys)
         private set
     var compact by mutableStateOf(prefs.compactList)
+        private set
+    /** Side menu always open, roomier items (Settings > Appearance > Menu). Default: on for touch tablets. */
+    var tabletMenu by mutableStateOf(prefs.tabletMenu ?: app.isTouchDevice())
         private set
 
     /** Shows: play the next episode by itself; Jellyfin: skip intros / credits by themselves. */
@@ -2573,6 +2577,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateStreamFormat(format: String) {
         streamFormat = format
         prefs.streamFormat = format
+    }
+
+    fun updateTabletMenu(value: Boolean) {
+        tabletMenu = value
+        prefs.tabletMenu = value
     }
 
     fun updateCompact(value: Boolean) {

@@ -128,7 +128,8 @@ fun HomeScreen(vm: AppViewModel) {
     }
     val actions = remember(vm) { FeaturedActions(vm) }
 
-    val startPad = SIDEBAR_COLLAPSED + 28.dp
+    // Tablet menu: Home starts beside the always-open menu (MainScreen pads it), so no room for icons here.
+    val startPad = if (vm.tabletMenu) 28.dp else SIDEBAR_COLLAPSED + 28.dp
     // Rows stop short of the small player window on the right, like the other screens.
     val endPad = if (vm.miniPlayerShowing) (MINI_PLAYER_WIDTH + MINI_PLAYER_MARGIN + 20).dp else 40.dp
     val (gamesTitle, homeGames) = vm.homeGames()

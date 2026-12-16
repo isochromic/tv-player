@@ -245,6 +245,14 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         item {
             SettingToggle(
+                title = "Menu",
+                value = if (vm.tabletMenu) "Tablet (always open)" else "TV (opens when selected)",
+                hint = "Tablet keeps the side menu open beside every screen, with more room between items for fingers.",
+                onClick = { vm.updateTabletMenu(!vm.tabletMenu) },
+            )
+        }
+        item {
+            SettingToggle(
                 title = "Channel list size",
                 value = if (vm.compact) "Compact" else "Comfortable",
                 hint = "Compact fits more channels on screen.",
