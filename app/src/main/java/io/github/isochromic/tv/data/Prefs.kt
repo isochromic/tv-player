@@ -90,6 +90,14 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_FORMAT, "ts") ?: "ts"
         set(v) = sp.edit().putString(KEY_FORMAT, v).apply()
 
+    /**
+     * Tablet menu (Alex, Dec 2026): the side menu stays open beside the screens, with bigger gaps between
+     * items so a finger doesn't hit the neighbor. Null = never chosen (on for touch tablets, off on TVs).
+     */
+    var tabletMenu: Boolean?
+        get() = if (sp.contains("tablet_menu")) sp.getBoolean("tablet_menu", false) else null
+        set(v) = sp.edit().apply { if (v == null) remove("tablet_menu") else putBoolean("tablet_menu", v) }.apply()
+
     var invertChannelKeys: Boolean
         get() = sp.getBoolean(KEY_INVERT, false)
         set(v) = sp.edit().putBoolean(KEY_INVERT, v).apply()

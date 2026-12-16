@@ -89,7 +89,7 @@ const val MINI_PLAYER_TOP = 32
 /** True while the small player window is on screen (something plays and Back shrank it). */
 val AppViewModel.miniPlayerShowing: Boolean get() = playerMini && currentChannel != null
 internal val SIDEBAR_COLLAPSED = 76.dp
-private val SIDEBAR_EXPANDED = 240.dp
+internal val SIDEBAR_EXPANDED = 240.dp
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
@@ -148,9 +148,12 @@ private fun MainScreen(vm: AppViewModel) {
     // TV Guide, TiviMate-style: inside the channels the menu slides away and the guide uses the full
     // width; otherwise the guide sits beside the collapsed menu. Done as a slide (read only while
     // drawing), so the guide isn't re-laid out on every animation frame.
-    val guideHidesMenu = isGuide && vm.guideImmersive
+    // Tablet menu (Settings > Appearance > Menu; on by itself on touch tablets): the menu stays open beside
+    // every screen and never slides away, so the screens simply start to its right.
+    val pinned = vm.tabletMenu
+    val guideHidesMenu = isGuide && vm.guideImmersive && !pinned
     val contentShift by animateDpAsState(
-        if (isGuide && !guideHidesMenu) SIDEBAR_COLLAPSED + 4.dp else 0.dp,
+        if (isGuide && !guideHidesMenu && !pinned) SIDEBAR_COLLAPSED + 4.dp else 0.dp,
         animationSpec = tween(220),
         label = "content",
     )
@@ -168,6 +171,9 @@ private fun MainScreen(vm: AppViewModel) {
                 .fillMaxSize()
                 .padding(
                     start = when {
+                        pinned && isHome -> SIDEBAR_EXPANDED
+                        pinned && isGuide -> SIDEBAR_EXPANDED + 8.dp
+                        pinned -> SIDEBAR_EXPANDED + 28.dp
                         isHome -> 0.dp
                         isGuide -> 24.dp
                         else -> SIDEBAR_COLLAPSED + 28.dp
@@ -191,10 +197,11 @@ private fun MainScreen(vm: AppViewModel) {
                 Section.SETTINGS -> SettingsScreen(vm)
             }
         }
-        MenuDim(sidebarOpen)
+        MenuDim(sidebarOpen && !pinned)
         Sidebar(
             vm,
             open = sidebarOpen,
+            pinned = pinned,
             hidden = guideHidesMenu,
             onOpenChange = { sidebarOpen = it },
             toContent = { runCatching { contentFocus.requestFocus() } },
@@ -215,6 +222,7 @@ private fun MenuDim(open: Boolean) {
 private fun Sidebar(
     vm: AppViewModel,
     open: Boolean,
+    pinned: Boolean,
     hidden: Boolean,
     onOpenChange: (Boolean) -> Unit,
     toContent: () -> Unit,
@@ -250,6 +258,12 @@ private fun Sidebar(
             toContent()
         }
     }
+    // Tablet menu: always shown open (focus still decides `open`, which Back uses), with bigger, roomier items.
+    @Suppress("NAME_SHADOWING")
+    val open = open || pinned
+    val itemGap = if (pinned) 10.dp else 4.dp
+    val iconSize = if (pinned) 22.dp else 18.dp
+    val labelSize = if (pinned) 16.sp else 14.sp
     val width by animateDpAsState(if (open) SIDEBAR_EXPANDED else SIDEBAR_COLLAPSED, label = "sidebar")
     // Slides off to the left while you're inside the TV Guide's channels.
     val slide by animateDpAsState(if (hidden && !open) -(SIDEBAR_COLLAPSED + 12.dp) else 0.dp, tween(220), label = "slide")
@@ -257,7 +271,7 @@ private fun Sidebar(
     val inset by animateDpAsState(if (open) 18.dp else 13.dp, label = "inset")
     // Collapsed, the menu is just its icons over the screen (no panel), so backgrounds run to the edge.
     // Open, the panel is slightly see-through.
-    val panel by animateFloatAsState(if (open) 0.88f else 0f, label = "panel")
+    val panel by animateFloatAsState(if (pinned) 1f else if (open) 0.88f else 0f, label = "panel")
     Column(
         Modifier
             .graphicsLayer { translationX = slide.toPx() }
@@ -302,6 +316,7 @@ private fun Sidebar(
             SidebarItem(
                 onClick = { pending = if (vm.section != s) s else null; enterContent() },
                 selected = vm.section == s,
+                roomy = pinned,
                 modifier = mod.onFocusChanged { if (it.isFocused) pending = if (s == vm.section) null else s },
             ) { focused ->
                 Icon(
@@ -309,21 +324,21 @@ private fun Sidebar(
                     contentDescription = s.label,
                     // The current section's icon carries the accent so you can tell where you are when collapsed.
                     tint = if (vm.section == s && !focused) AppColors.Accent else LocalContentColor.current,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(iconSize),
                 )
                 if (open) {
                     Spacer(Modifier.width(14.dp))
-                    Text(s.label, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                    Text(s.label, fontSize = labelSize, maxLines = 1, softWrap = false)
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(itemGap))
         }
         }
 
         // While something plays in the small window, a shortcut back to full screen.
         val playing = vm.currentChannel
         if (playing != null && vm.playerMini) {
-            SidebarItem(onClick = { vm.maximizePlayer() }, selected = false) {
+            SidebarItem(onClick = { vm.maximizePlayer() }, selected = false, roomy = pinned) {
                 Icon(OrkaIcons.NowPlaying, contentDescription = "Now playing", tint = AppColors.Highlight, modifier = Modifier.size(18.dp))
                 if (open) {
                     Spacer(Modifier.width(14.dp))
@@ -346,6 +361,8 @@ private fun SidebarItem(
     onClick: () -> Unit,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    /** Tablet menu: taller items (about 48dp, a comfortable finger target). */
+    roomy: Boolean = false,
     content: @Composable RowScope.(focused: Boolean) -> Unit,
 ) {
     val pill = RoundedCornerShape(percent = 50)
@@ -378,7 +395,7 @@ private fun SidebarItem(
                         pill,
                     ) else Modifier
                 )
-                .padding(horizontal = 16.dp, vertical = 7.dp),
+                .padding(horizontal = 16.dp, vertical = if (roomy) 13.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { content(focused) }
     }
