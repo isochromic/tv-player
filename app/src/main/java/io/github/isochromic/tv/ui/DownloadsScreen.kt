@@ -51,6 +51,8 @@ import io.github.isochromic.tv.data.DownloadQuality
 import io.github.isochromic.tv.data.DownloadRecord
 import io.github.isochromic.tv.data.DownloadState
 import io.github.isochromic.tv.data.Episode
+import io.github.isochromic.tv.data.JellyfinMediaInfo
+import io.github.isochromic.tv.data.SeasonDownload
 import io.github.isochromic.tv.data.VodItem
 import io.github.isochromic.tv.data.VodKind
 import kotlinx.coroutines.CancellationException
@@ -145,6 +147,111 @@ fun DownloadPanel(vm: AppViewModel, item: VodItem, episode: Episode?) {
                 }
                 error != null -> DimText("Couldn't ask the server about this file: $error")
                 else -> DimText("Asking the server about the file…")
+            }
+        }
+    }
+}
+
+/**
+ * Download season: every episode of a season at one size, queued in order (they download one at a
+ * time). Episodes already downloaded or downloading are skipped; "Only ones not watched" skips watched ones.
+ */
+@Composable
+fun SeasonDownloadPanel(vm: AppViewModel, t: AppViewModel.SeasonTarget) {
+    BackHandler { vm.seasonDownloadTarget = null }
+    val key = t.item.key + ":" + t.season
+    var infos by remember(key) { mutableStateOf<Map<String, JellyfinMediaInfo?>?>(null) }
+    var storage by remember(key) { mutableStateOf<DownloadCenter.Storage?>(null) }
+    var error by remember(key) { mutableStateOf<String?>(null) }
+    var unwatchedOnly by remember(key) { mutableStateOf(false) }
+    val already = remember(key, DownloadCenter.records) { vm.seasonAlreadyIds(t.episodes) }
+    val watched = remember(key) { vm.seasonWatchedIds(t.episodes) }
+    val first = remember { FocusRequester() }
+    val ctx = LocalContext.current
+    LaunchedEffect(key) {
+        try {
+            storage = vm.currentDownloadStorage()
+            val todo = SeasonDownload.pick(t.episodes, already, emptySet(), false)
+            infos = vm.seasonFileInfo(todo)
+            delay(80)
+            runCatching { first.requestFocus() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = vm.vodErrorText(e)
+        }
+    }
+    val eps = SeasonDownload.pick(t.episodes, already, watched, unwatchedOnly)
+    val someWatched = SeasonDownload.pick(t.episodes, already, emptySet(), false).any { it.id in watched }
+    Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.CenterEnd) {
+        Column(
+            Modifier
+                .width(460.dp)
+                .fillMaxHeight()
+                .background(AppColors.Panel)
+                .padding(horizontal = 28.dp, vertical = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Download ${t.seasonName}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.item.name, fontSize = 15.sp, color = AppColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val skipped = already.size
+            DimText(
+                "Every episode downloads in order, one at a time." +
+                    if (skipped > 0) " $skipped already downloaded or on the way, so they're skipped." else "",
+                size = 13,
+            )
+            Spacer(Modifier.height(6.dp))
+            val i = infos
+            val st = storage
+            when {
+                i != null && st != null -> {
+                    if (someWatched) {
+                        TvRow(onClick = { unwatchedOnly = !unwatchedOnly }) {
+                            Text("Only ones not watched", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            Text(if (unwatchedOnly) "On" else "Off", fontSize = 15.sp, color = AppColors.TextDim)
+                        }
+                    }
+                    if (eps.isEmpty()) {
+                        DimText(if (skipped > 0 && !unwatchedOnly) "Every episode of this season is already downloaded or downloading."
+                            else "Nothing left to download here.")
+                    } else {
+                        val offered = SeasonDownload.offered(eps.map { i[it.id] })
+                        offered.forEachIndexed { n, q ->
+                            val (bytes, unknown) = SeasonDownload.total(q, eps, i)
+                            val size = when {
+                                bytes == 0L -> "size not known yet"
+                                unknown -> "at least " + ByteText.string(bytes)
+                                q == DownloadQuality.ORIGINAL -> ByteText.string(bytes)
+                                else -> "about " + ByteText.string(bytes)
+                            }
+                            val tooBig = bytes > st.freeBytes
+                            TvRow(
+                                onClick = {
+                                    vm.startSeasonDownload(t.item, eps, q, i)
+                                    vm.seasonDownloadTarget = null
+                                },
+                                modifier = if (n == 0) Modifier.focusRequester(first) else Modifier,
+                                selected = q == DownloadQuality.MEDIUM,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(q.title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                    DimText(
+                                        "${eps.size} episode${if (eps.size == 1) "" else "s"} · $size" + if (tooBig) " · more than the free space" else "",
+                                        size = 13,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    TvRow(onClick = { vm.updateDownloadWifiOnly(!vm.downloadWifiOnly) }) {
+                        Text("Wi-Fi only", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(if (vm.downloadWifiOnly) "On" else "Off", fontSize = 15.sp, color = AppColors.TextDim)
+                    }
+                    DimText("Saves to: ${st.label} · ${ByteText.string(st.freeBytes)} free", Modifier.padding(start = 16.dp), size = 13)
+                }
+                error != null -> DimText("Couldn't ask the server about the episodes: $error")
+                else -> DimText("Asking the server about ${t.episodes.size - already.size} episodes…")
             }
         }
     }

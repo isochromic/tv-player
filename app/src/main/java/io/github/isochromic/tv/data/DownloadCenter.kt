@@ -118,6 +118,18 @@ object DownloadCenter {
         kick(context)
     }
 
+    /** Several at once (a whole season): saved once, then the service downloads them one by one. */
+    fun enqueueAll(context: Context, list: List<DownloadRecord>) {
+        if (list.isEmpty()) return
+        synchronized(lock) {
+            val ids = list.map { it.id }.toSet()
+            records.filter { it.id in ids }.forEach { deleteFiles(it) }
+            records = records.filterNot { it.id in ids } + list
+            saveRecords()
+        }
+        kick(context)
+    }
+
     fun pause(id: String) = update(id, { if (it.state == DownloadState.DONE) it else it.copy(state = DownloadState.PAUSED) })
 
     fun resume(context: Context, id: String, freshUrl: String? = null) {

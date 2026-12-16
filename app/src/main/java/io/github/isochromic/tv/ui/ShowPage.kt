@@ -175,6 +175,9 @@ private fun TitleArt(logo: String?, name: String, height: Dp) {
     }
 }
 
+private fun seasonName(i: SeriesInfo, s: Int): String =
+    i.seasonInfo[s]?.name?.takeIf { it.isNotBlank() } ?: if (s == 0) "Specials" else "Season $s"
+
 private fun dotLine(vararg parts: String?) = parts.filterNotNull().filter { it.isNotBlank() }.joinToString("  •  ")
 
 private fun shortMinutes(sec: Int?): String? = sec?.takeIf { it > 0 }?.let { s ->
@@ -532,7 +535,7 @@ private fun SeasonPage(
             }
         }
         Spacer(Modifier.height(6.dp))
-        EpisodeButtons(vm, item, eps, queue, current, jelly, Modifier.padding(start = 56.dp))
+        EpisodeButtons(vm, item, eps, queue, current, jelly, seasonName(i, season), Modifier.padding(start = 56.dp))
     }
 }
 
@@ -689,6 +692,7 @@ private fun EpisodeButtons(
     queue: List<Channel>,
     current: MutableState<Int>,
     jelly: Boolean,
+    seasonName: String,
     modifier: Modifier,
 ) {
     val idx = current.value
@@ -725,6 +729,25 @@ private fun EpisodeButtons(
                 else -> RoundButton(PlayerIcons.Download, downloadStatus(dl), hint, tint = AppColors.Accent) {
                     vm.vodDetail = null; vm.section = Section.DOWNLOADS
                 }
+            }
+            // The whole season at once (kids' tablets in the car).
+            val ids = remember(eps) { eps.map { it.id }.toSet() }
+            val mine = DownloadCenter.records.filter { it.playlistId == vm.vodSource?.id && it.itemId in ids }
+            val done = mine.count { it.state == DownloadState.DONE }
+            val all = eps.isNotEmpty() && mine.size >= eps.size
+            RoundButton(
+                if (all && done == mine.size) PlayerIcons.Done else PlayerIcons.DownloadSeason,
+                when {
+                    all && done == mine.size -> "$seasonName downloaded"
+                    all -> "$seasonName: $done of ${eps.size} downloaded"
+                    mine.isNotEmpty() -> "Download the rest of $seasonName ($done of ${eps.size} downloaded)"
+                    else -> "Download all of $seasonName (${eps.size} episode${if (eps.size == 1) "" else "s"})"
+                },
+                hint,
+                tint = if (all) AppColors.Accent else AppColors.Text,
+            ) {
+                if (all) { vm.vodDetail = null; vm.section = Section.DOWNLOADS }
+                else vm.seasonDownloadTarget = AppViewModel.SeasonTarget(item, eps.firstOrNull()?.season ?: 0, seasonName, eps)
             }
         }
         HintText(hint)

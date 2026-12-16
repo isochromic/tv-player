@@ -223,6 +223,7 @@ internal object PlayerIcons {
         "M10.5,10.2 A2.2,2.2 0 1 0 10.5,13.8", "M17,10.2 A2.2,2.2 0 1 0 17,13.8",
     ))
     val Done = playerIcon("Done", listOf("M5,12.5 L10,17.5 L19,7"))
+    val DownloadSeason = playerIcon("DownloadSeason", listOf("M12,3 V12", "M8,8.5 L12,12.5 L16,8.5", "M5,16 H19", "M5,20 H19"))
     val Shuffle = playerIcon("Shuffle", listOf(
         "M3.5,7 H7 C11,7 13,17 17,17 H20", "M3.5,17 H7 C11,17 13,7 17,7 H20",
         "M17.5,4.5 L20,7 L17.5,9.5", "M17.5,14.5 L20,17 L17.5,19.5",

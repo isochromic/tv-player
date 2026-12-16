@@ -48,6 +48,7 @@ import io.github.isochromic.tv.data.DownloadCenter
 import io.github.isochromic.tv.data.DownloadQuality
 import io.github.isochromic.tv.data.DownloadRecord
 import io.github.isochromic.tv.data.DownloadRules
+import io.github.isochromic.tv.data.SeasonDownload
 import io.github.isochromic.tv.data.JellyfinClient
 import io.github.isochromic.tv.data.JellyfinException
 import io.github.isochromic.tv.data.JellyfinMediaInfo
@@ -1742,24 +1743,76 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startDownload(item: VodItem, episode: Episode?, quality: DownloadQuality, choice: DownloadChoice) {
         val p = vodSource?.takeIf { it.isJellyfin } ?: return
         DownloadCenter.load(getApplication())
+        val r = downloadRecord(p, item, episode, quality, choice.info, choice.storage) ?: return
+        DownloadCenter.enqueue(getApplication(), r)
+    }
+
+    private fun downloadRecord(
+        p: Playlist, item: VodItem, episode: Episode?, quality: DownloadQuality,
+        info: JellyfinMediaInfo?, storage: DownloadCenter.Storage,
+    ): DownloadRecord? {
         val itemId = episode?.id ?: item.itemId
-        val container = choice.info.container ?: episode?.ext ?: item.ext
-        val url = DownloadRules.url(p, itemId, container, quality, prefs.jellyfinDeviceId) ?: return
-        val duration = choice.info.duration ?: (episode?.durationSec ?: 0).toDouble().takeIf { it > 0 }
-        val r = DownloadRecord(
+        val container = info?.container ?: episode?.ext ?: item.ext
+        val url = DownloadRules.url(p, itemId, container, quality, prefs.jellyfinDeviceId) ?: return null
+        val duration = info?.duration ?: (episode?.durationSec ?: 0).toDouble().takeIf { it > 0 }
+        return DownloadRecord(
             playlistId = p.id,
             itemId = itemId,
             item = item,
             episode = episode,
             quality = quality,
-            root = choice.storage.root.path,
+            root = storage.root.path,
             path = p.id + "/" + DownloadRules.fileName(itemId, quality, container),
-            bytesExpected = if (quality == DownloadQuality.ORIGINAL) choice.info.size else quality.estimatedBytes(duration ?: 0.0),
+            bytesExpected = SeasonDownload.bytes(quality, info, episode?.durationSec),
             duration = duration,
             wifiOnly = downloadWifiOnly,
             url = url,
         )
-        DownloadCenter.enqueue(getApplication(), r)
+    }
+
+    // ---- Download season (every episode of a season at one quality) ----
+
+    /** The season picker: the show, the season number and its episodes. */
+    data class SeasonTarget(val item: VodItem, val season: Int, val seasonName: String, val episodes: List<Episode>)
+    var seasonDownloadTarget by mutableStateOf<SeasonTarget?>(null)
+
+    /** What the server says about each episode's file (asked four at a time; a failed one stays null). */
+    suspend fun seasonFileInfo(eps: List<Episode>): Map<String, JellyfinMediaInfo?> {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: throw java.io.IOException("Downloads need a Jellyfin server")
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        return kotlinx.coroutines.coroutineScope {
+            eps.map { e ->
+                async {
+                    gate.acquire()
+                    try {
+                        e.id to runCatching { jf.mediaInfo(p, e.id) }.getOrNull()
+                    } finally {
+                        gate.release()
+                    }
+                }
+            }.awaitAll().toMap()
+        }
+    }
+
+    /** Episodes of this season already downloaded or downloading (they're skipped). */
+    fun seasonAlreadyIds(eps: List<Episode>): Set<String> {
+        val pid = vodSource?.id ?: return emptySet()
+        val ids = eps.map { it.id }.toSet()
+        return DownloadCenter.records.filter { it.playlistId == pid && it.itemId in ids }.map { it.itemId }.toSet()
+    }
+
+    fun seasonWatchedIds(eps: List<Episode>): Set<String> = eps.filter { isJellyfinPlayed(it.id) }.map { it.id }.toSet()
+
+    /** Queues the episodes; the service downloads them one at a time, in order. */
+    fun startSeasonDownload(item: VodItem, eps: List<Episode>, quality: DownloadQuality, infos: Map<String, JellyfinMediaInfo?>) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val app = getApplication<Application>()
+        DownloadCenter.load(app)
+        viewModelScope.launch {
+            val storage = withContext(Dispatchers.IO) { DownloadCenter.currentStorage(app, prefs) }
+            val list = eps.mapNotNull { e -> downloadRecord(p, item, e, quality, infos[e.id], storage) }
+            DownloadCenter.enqueueAll(app, list)
+        }
     }
 
     fun downloadState(item: VodItem, episode: Episode?): DownloadRecord? {

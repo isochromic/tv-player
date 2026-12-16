@@ -465,6 +465,7 @@ fun VodDetailScreen(vm: AppViewModel) {
         Box(Modifier.fillMaxSize()) {
             ShowPage(vm, item)
             if (vm.currentChannel == null || vm.playerMini) vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
+            if (vm.currentChannel == null || vm.playerMini) vm.seasonDownloadTarget?.let { SeasonDownloadPanel(vm, it) }
         }
         return
     }

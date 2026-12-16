@@ -187,6 +187,45 @@ object DownloadRules {
 }
 
 /**
+ * "Download season": every episode of a season at one quality (Alex, Dec 2026; the kids' tablets in the
+ * car). Same rules as the iPhone's `SeasonDownload` in OrkaCore/Downloads.swift.
+ */
+object SeasonDownload {
+    /**
+     * The episodes still to download, in order: ones already downloaded or downloading are left out, and
+     * with [unwatchedOnly] so are watched ones.
+     */
+    fun pick(episodes: List<Episode>, alreadyIds: Set<String>, watchedIds: Set<String>, unwatchedOnly: Boolean): List<Episode> =
+        episodes.distinctBy { it.id }
+            .filter { it.id !in alreadyIds && !(unwatchedOnly && it.id in watchedIds) }
+            .sortedBy { it.number }
+
+    /** The qualities to offer: judged by the season's best file, so a mixed season still gets 1080p. */
+    fun offered(infos: List<JellyfinMediaInfo?>): List<DownloadQuality> =
+        DownloadRules.offered(infos.mapNotNull { it?.height }.maxOrNull(), infos.mapNotNull { it?.bitrate }.maxOrNull())
+
+    /** One episode's size at [quality]: the real size for the original; a converted copy is never bigger than the file. */
+    fun bytes(quality: DownloadQuality, info: JellyfinMediaInfo?, durationSec: Int?): Long? {
+        if (quality == DownloadQuality.ORIGINAL) return info?.size
+        val d = info?.duration ?: durationSec?.toDouble() ?: return null
+        val est = quality.estimatedBytes(d) ?: return null
+        val orig = info?.size
+        return if (orig != null && orig > 0) minOf(est, orig) else est
+    }
+
+    /** All of them together, and whether some sizes were unknown (then it's "at least"). */
+    fun total(quality: DownloadQuality, eps: List<Episode>, infos: Map<String, JellyfinMediaInfo?>): Pair<Long, Boolean> {
+        var sum = 0L
+        var unknown = false
+        eps.forEach { e ->
+            val b = bytes(quality, infos[e.id], e.durationSec)
+            if (b == null) unknown = true else sum += b
+        }
+        return sum to unknown
+    }
+}
+
+/**
  * A watch update (where a downloaded title was left, or that it was finished) that couldn't reach the
  * server; sent the next time the server answers. One per title: the newest wins.
  */
