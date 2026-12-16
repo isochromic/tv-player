@@ -382,7 +382,7 @@ for that episode (Play, Start over, Watched, Favorite = the episode's own server
 logo/years/studio/people/seasonInfo and `Episode` airDate/videoTags/audio/subtitle (all optional), labels in `MediaLabels` (Vod.kt).
 iPhone/iPad/Mac got the same pages (Alex, Dec 2026): `Views/ShowPageViews.swift` (`ShowPageView`, `SeasonPageView` via
 `navigationDestination(item:)`; "wide" = width > 700 puts text over the art like the TV; on the season page tap a still to choose
-it, tap again to play). `VodDetailView` routes shows there. Data in OrkaCore (`SeriesInfo`/`Episode` optional extras, `Person`,
+it, tap again to play; on iPhone (not wide) the season page is instead a vertical list of episode rows: tap = play, hold = menu, per Alex). Play/Resume pills stay on one line (scale down, Dynamic Type capped at xxLarge). `VodDetailView` routes shows there. Data in OrkaCore (`SeriesInfo`/`Episode` optional extras, `Person`,
 `SeasonInfo`, `MediaLabels`; Jellyfin `similar`, `/Shows/{id}/Seasons`). Closing the player on a movie/episode stops it
 (`AppModel.showPlayer` didSet; not during PiP or Chromecast); live TV keeps the mini player. No Tags chip in the grids.
 TV grid view (Alex, Dec 2026; boards 4–6 of "Kroma TV menu and Movies grid mockups"): Jellyfin Movies/Shows have a Rows/Grid
