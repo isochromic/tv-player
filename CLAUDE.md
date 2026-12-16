@@ -373,7 +373,11 @@ tabs on top (moving onto a tab switches season, focus stays on the tabs), focuse
 chips (resolution, codec, HDR, audio, subtitles from MediaStreams / Xtream `info.video|audio`), summary, wide stills row, buttons
 for that episode (Play, Start over, Watched, Favorite = the episode's own server mark, Download). Back = show page. Data: `SeriesInfo`
 logo/years/studio/people/seasonInfo and `Episode` airDate/videoTags/audio/subtitle (all optional), labels in `MediaLabels` (Vod.kt).
-Mac and iPad get the same look next (Alex's pick), after Alex OKs the TV version; iPhone keeps its list.
+iPhone/iPad/Mac got the same pages (Alex, Dec 2026): `Views/ShowPageViews.swift` (`ShowPageView`, `SeasonPageView` via
+`navigationDestination(item:)`; "wide" = width > 700 puts text over the art like the TV; on the season page tap a still to choose
+it, tap again to play). `VodDetailView` routes shows there. Data in OrkaCore (`SeriesInfo`/`Episode` optional extras, `Person`,
+`SeasonInfo`, `MediaLabels`; Jellyfin `similar`, `/Shows/{id}/Seasons`). Closing the player on a movie/episode stops it
+(`AppModel.showPlayer` didSet; not during PiP or Chromecast); live TV keeps the mini player. No Tags chip in the grids.
 TV grid view (Alex, Dec 2026; boards 4–6 of "Kroma TV menu and Movies grid mockups"): Jellyfin Movies/Shows have a Rows/Grid
 switch beside the title (`VodLayoutSwitch`, Prefs `vod_layout_<kind>`). Grid = `ui/VodGrid.kt`: six posters across (title/year
 over the art, unwatched dot / episodes-left / finished check, progress), chips Genres / Years / Sort by / Tags (+ ✕ reset) open
