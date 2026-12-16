@@ -71,6 +71,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import io.github.isochromic.tv.AppViewModel
+import io.github.isochromic.tv.data.Channel
 import io.github.isochromic.tv.data.DownloadState
 import io.github.isochromic.tv.data.USER_AGENT
 import io.github.isochromic.tv.ui.DownloadPanel
@@ -115,7 +116,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     val dataSource = remember { OkHttpDataSource.Factory(vm.http).setUserAgent(USER_AGENT) }
     val player = remember { buildPlayer(context, dataSource) }
     // Jellyfin: Skip intro / recap / credits (PlayerExtras.kt).
-    val skip = rememberSkip(vm, channel) { player.currentPosition }
+    val skip = rememberSkip(vm, channel, { player.currentPosition }) { player.seekTo(it) }
     val focus = remember { FocusRequester() }
 
     var status by remember { mutableStateOf("") }
@@ -130,6 +131,9 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     var vodPos by remember { mutableLongStateOf(0L) }
     var vodDur by remember { mutableLongStateOf(0L) }
     var ended by remember { mutableStateOf(false) }
+    // End of an episode with Play next episode automatically on: the episode coming up and the countdown.
+    var upNext by remember { mutableStateOf<Channel?>(null) }
+    var upNextSecs by remember { mutableIntStateOf(0) }
     // Movies and episodes on the TV: the button the remote is on in the control row (null = row not in use).
     var rowFocus by remember { mutableStateOf<VodControl?>(null) }
     // Movies and episodes on the TV: the remote is on the time bar (◀▶ scrub, ▼ goes to the control row).
@@ -157,6 +161,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         retries = 0
         paused = false
         ended = false
+        upNext = null
         val item = vm.mediaItem(channel)
         if (item == null) {
             failed = true
@@ -190,6 +195,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             ended = true
                             status = "Finished"
                             showOverlay()
+                            if (vm.autoplayNext) vm.nextEpisode()?.let { upNext = it; upNextSecs = UP_NEXT_SECONDS }
                         } else {
                             // Live streams shouldn't end; treat it as a dropped connection.
                             scope.launch { delay(500); player.prepare() }
@@ -285,6 +291,14 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         showOverlay()
     }
 
+    // Counts down, then plays the next episode (OK plays it at once, Back or any other key cancels).
+    LaunchedEffect(upNext) {
+        if (upNext == null) return@LaunchedEffect
+        while (upNextSecs > 0) { delay(1_000); upNextSecs-- }
+        upNext = null
+        vm.playNextEpisode()
+    }
+
     LaunchedEffect(infoToken) {
         delay(5_000)
         if (!failed && !paused) showInfo = false
@@ -327,7 +341,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     fun activate(c: VodControl) {
         when (c) {
             VodControl.PREV -> previousOrRestart()
-            VodControl.NEXT -> vm.zap(1)
+            VodControl.NEXT -> vm.playNextEpisode()
             VodControl.BACK -> seekBy(-10_000)
             VodControl.AHEAD -> seekBy(10_000)
             VodControl.PLAY -> playPause()
@@ -357,6 +371,21 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 val isDown = e.type == KeyEventType.KeyDown
                 // The Download picker is open over the player: let it have the keys.
                 if (vm.downloadTarget != null) return@onPreviewKeyEvent false
+                // Next episode countdown: OK plays it now, Back stays here, any other key cancels and acts.
+                if (upNext != null) {
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                            if (isDown) { upNext = null; vm.playNextEpisode() }
+                            return@onPreviewKeyEvent true
+                        }
+                        KeyEvent.KEYCODE_BACK -> {
+                            if (isDown) { upNext = null; showOverlay() }
+                            return@onPreviewKeyEvent true
+                        }
+                        else -> upNext = null
+                    }
+                }
                 // The subtitle list is open: ▲▼ move, OK picks, anything else closes it.
                 subsFocus?.let { at ->
                     if (!isDown) return@onPreviewKeyEvent true
@@ -413,12 +442,17 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             true
                         }
                         KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (isDown) previousOrRestart(); true }
-                        KeyEvent.KEYCODE_MEDIA_NEXT -> { if (isDown && vm.playIndex < vm.playQueue.size - 1) vm.zap(1); true }
+                        KeyEvent.KEYCODE_MEDIA_NEXT -> { if (isDown) vm.playNextEpisode(); true }
                         KeyEvent.KEYCODE_MEDIA_REWIND -> { if (isDown) seekBy(-10_000); true }
                         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (isDown) seekBy(10_000); true }
                         KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
                             if (isDown) {
-                                if (vm.playQueue.size > 1) vm.zap(if (code == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1) else showOverlay()
+                                val up = code == KeyEvent.KEYCODE_CHANNEL_UP
+                                when {
+                                    up && vm.playNextEpisode() -> {}
+                                    !up && vm.playQueue.size > 1 -> vm.zap(-1)
+                                    else -> showOverlay()
+                                }
                             }
                             true
                         }
@@ -494,6 +528,13 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
             val skipBottom = when { !showInfo -> 48.dp; channel.isVod && !touch -> 280.dp; else -> 190.dp }
             SkipButton(vm, skip, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = skipBottom)) {
                 skip.perform(vm) { player.seekTo(it); vodPos = it }
+            }
+            SkipNotice(skip, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = skipBottom))
+            upNext?.let { next ->
+                UpNextCard(next, upNextSecs, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = skipBottom)) {
+                    upNext = null
+                    vm.playNextEpisode()
+                }
             }
         }
 
@@ -681,9 +722,9 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             TouchButton(if (paused || failed || ended) "▶" else "❚❚", size = 84.dp, fontSize = 30.sp) { playPause() }
                             Spacer(gap)
                             TouchButton("+10", size = 64.dp, fontSize = 18.sp) { seekBy(10_000) }
-                            if (vm.playQueue.size > 1) {
+                            if (vm.playQueue.size > 1 || vm.nextEpisode() != null) {
                                 Spacer(gap)
-                                TouchButton("⏭", size = 56.dp, fontSize = 20.sp) { vm.zap(1) }
+                                TouchButton("⏭", size = 56.dp, fontSize = 20.sp) { vm.playNextEpisode() }
                             }
                         } else {
                             TouchButton("CH −", size = 64.dp, fontSize = 15.sp) { vm.zap(-1) }

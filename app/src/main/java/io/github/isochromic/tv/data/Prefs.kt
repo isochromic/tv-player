@@ -94,6 +94,21 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_INVERT, false)
         set(v) = sp.edit().putBoolean(KEY_INVERT, v).apply()
 
+    /** Shows: the next episode starts by itself when one ends (Alex, Dec 2026; on by default). */
+    var autoplayNext: Boolean
+        get() = sp.getBoolean("autoplay_next", true)
+        set(v) = sp.edit().putBoolean("autoplay_next", v).apply()
+
+    /** Jellyfin: jump past intros (and recaps) without pressing Skip. Off by default. */
+    var autoSkipIntros: Boolean
+        get() = sp.getBoolean("auto_skip_intros", false)
+        set(v) = sp.edit().putBoolean("auto_skip_intros", v).apply()
+
+    /** Jellyfin: skip end credits without pressing Skip (next episode when there is one). Off by default. */
+    var autoSkipCredits: Boolean
+        get() = sp.getBoolean("auto_skip_credits", false)
+        set(v) = sp.edit().putBoolean("auto_skip_credits", v).apply()
+
     /** Hidden countries in Channel groups also hide their Movies and Shows categories. */
     var vodFollowsGroups: Boolean
         get() = sp.getBoolean("vod_follow_groups", true)

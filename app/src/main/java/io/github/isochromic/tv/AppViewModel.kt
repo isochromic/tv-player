@@ -219,6 +219,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var compact by mutableStateOf(prefs.compactList)
         private set
 
+    /** Shows: play the next episode by itself; Jellyfin: skip intros / credits by themselves. */
+    var autoplayNext by mutableStateOf(prefs.autoplayNext)
+        private set
+    var autoSkipIntros by mutableStateOf(prefs.autoSkipIntros)
+        private set
+    var autoSkipCredits by mutableStateOf(prefs.autoSkipCredits)
+        private set
+
     /** TV Guide shows a simple channel list (with what's on now) instead of the time grid. */
     var guideList by mutableStateOf(prefs.guideListView)
         private set
@@ -2583,6 +2591,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.invertChannelKeys = value
     }
 
+    fun updateAutoplayNext(value: Boolean) { autoplayNext = value; prefs.autoplayNext = value }
+    fun updateAutoSkipIntros(value: Boolean) { autoSkipIntros = value; prefs.autoSkipIntros = value }
+    fun updateAutoSkipCredits(value: Boolean) { autoSkipCredits = value; prefs.autoSkipCredits = value }
+
     // ---- Playback --------------------------------------------------------
 
     fun play(queue: List<Channel>, index: Int) {
@@ -2620,6 +2632,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         endJellyfin(currentChannel)
         playIndex = (playIndex + delta).mod(playQueue.size)
         currentChannel?.takeIf { !it.isVod }?.let { addRecent(it) }
+    }
+
+    /**
+     * The episode after the one playing: the next in the queue, else (at the end of a season) the first
+     * episode of the next season, from the show's details already loaded. Null for movies and live TV.
+     */
+    fun nextEpisode(): Channel? {
+        val cur = currentChannel ?: return null
+        if (!cur.isVod) return null
+        if (playIndex < playQueue.size - 1) return playQueue[playIndex + 1].takeIf { it.streamId.startsWith("vod.e.") }
+        val (item, ep) = vodNowPlaying[cur.streamId] ?: return null
+        if (ep == null) return null
+        val info = seriesInfos[item.key] ?: return null
+        val seasons = info.seasons.filter { it != 0 }.sorted()
+        val next = info.episodes[ep.season].orEmpty().filter { it.number > ep.number }.minByOrNull { it.number }
+            ?: seasons.firstOrNull { it > ep.season }?.let { s -> info.episodes[s].orEmpty().minByOrNull { it.number } }
+            ?: return null
+        if (playQueue.any { it.streamId == "vod.e.${next.id}" }) return null // a shuffled queue that ran out
+        return vodChannel(item, next)
+    }
+
+    /** Plays [nextEpisode] (adding it to the queue when it starts a new season). False when there is none. */
+    fun playNextEpisode(): Boolean {
+        val next = nextEpisode() ?: return false
+        if (playIndex < playQueue.size - 1) { zap(1); return true }
+        playQueue = playQueue + next
+        zap(1)
+        return true
     }
 
     fun stopPlayback() {

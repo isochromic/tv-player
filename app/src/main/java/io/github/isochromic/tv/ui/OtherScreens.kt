@@ -270,6 +270,34 @@ fun SettingsScreen(vm: AppViewModel) {
             )
         }
 
+        if (vm.vodSource != null) {
+            item { SettingHeader("Movies and Shows") }
+            item {
+                SettingToggle(
+                    title = "Play next episode automatically",
+                    value = if (vm.autoplayNext) "On" else "Off",
+                    hint = "When an episode ends, the next one starts after a short countdown.",
+                    onClick = { vm.updateAutoplayNext(!vm.autoplayNext) },
+                )
+            }
+            item {
+                SettingToggle(
+                    title = "Skip intros automatically",
+                    value = if (vm.autoSkipIntros) "On" else "Off",
+                    hint = "Jumps past intros and recaps by itself. Needs Intro Skipper times on your Jellyfin server.",
+                    onClick = { vm.updateAutoSkipIntros(!vm.autoSkipIntros) },
+                )
+            }
+            item {
+                SettingToggle(
+                    title = "Skip credits automatically",
+                    value = if (vm.autoSkipCredits) "On" else "Off",
+                    hint = "At the end credits, goes straight to the next episode (or the end of a movie). Jellyfin only.",
+                    onClick = { vm.updateAutoSkipCredits(!vm.autoSkipCredits) },
+                )
+            }
+        }
+
         if (vm.showDownloadsMenu) downloadSettings(vm)
 
         item { SettingHeader("History") }

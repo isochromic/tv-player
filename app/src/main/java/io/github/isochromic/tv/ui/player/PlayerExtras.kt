@@ -56,6 +56,11 @@ class SkipState {
     var segment by mutableStateOf<MediaSegment?>(null)
         internal set
     internal var segments: List<MediaSegment> = emptyList()
+    /** "Skipped intro" for a moment after an automatic skip (null = nothing to show). */
+    var notice by mutableStateOf<String?>(null)
+        internal set
+    /** Segments already skipped by themselves, so seeking back into one doesn't skip it again. */
+    internal val autoSkipped = HashSet<Double>()
 
     /** In an episode's credits with another episode next, the button plays it instead. */
     fun label(vm: AppViewModel): String {
@@ -63,33 +68,94 @@ class SkipState {
         return if (s.kind == MediaSegment.Kind.OUTRO && hasNext(vm)) "Next episode" else s.kind.skipTitle
     }
 
-    private fun hasNext(vm: AppViewModel) = vm.playQueue.size > 1 && vm.playIndex < vm.playQueue.size - 1
+    private fun hasNext(vm: AppViewModel) = vm.nextEpisode() != null
 
     /** Jumps past the segment (or to the next episode). Returns false when there was nothing to skip. */
     fun perform(vm: AppViewModel, seekTo: (Long) -> Unit): Boolean {
         val s = segment ?: return false
         segment = null
-        if (s.kind == MediaSegment.Kind.OUTRO && hasNext(vm)) vm.zap(1)
+        if (s.kind == MediaSegment.Kind.OUTRO && vm.playNextEpisode()) Unit
         else seekTo((s.end * 1000).toLong())
         return true
+    }
+
+    /** Settings > Movies and Shows: intros (and recaps) and credits can skip by themselves. */
+    internal fun wantsAuto(vm: AppViewModel, s: MediaSegment) = when (s.kind) {
+        MediaSegment.Kind.INTRO, MediaSegment.Kind.RECAP -> vm.autoSkipIntros
+        MediaSegment.Kind.OUTRO -> vm.autoSkipCredits
+        else -> false
     }
 }
 
 /** Loads the times for what's playing (Jellyfin only) and follows the position twice a second. */
 @Composable
-fun rememberSkip(vm: AppViewModel, channel: Channel, position: () -> Long): SkipState {
+fun rememberSkip(vm: AppViewModel, channel: Channel, position: () -> Long, seekTo: (Long) -> Unit): SkipState {
     val state = remember(channel.key) { SkipState() }
     LaunchedEffect(channel.key) {
         if (!channel.isVod) return@LaunchedEffect
         state.segments = vm.mediaSegments(channel)
         if (state.segments.isEmpty()) return@LaunchedEffect
         while (true) {
-            state.segment = MediaSegment.current(state.segments, position() / 1000.0)
+            val seg = MediaSegment.current(state.segments, position() / 1000.0)
+            state.segment = seg
+            if (seg != null && state.wantsAuto(vm, seg) && state.autoSkipped.add(seg.start)) {
+                val next = seg.kind == MediaSegment.Kind.OUTRO && vm.nextEpisode() != null
+                state.perform(vm, seekTo)
+                if (next) return@LaunchedEffect
+                state.notice = if (seg.kind == MediaSegment.Kind.OUTRO) "Skipped credits" else "Skipped ${seg.kind.skipTitle.removePrefix("Skip ")}"
+            }
             delay(500)
         }
     }
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) { delay(2_500); state.notice = null }
+    }
     return state
 }
+
+/** Bottom-left note after an automatic skip. */
+@Composable
+fun SkipNotice(state: SkipState, modifier: Modifier) {
+    val text = state.notice
+    AnimatedVisibility(visible = text != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
+        Text(
+            "${text ?: ""}  ▸▸",
+            fontSize = 16.sp, color = Color.White,
+            modifier = Modifier.clip(RoundedCornerShape(percent = 50)).background(Color(0xCC121219))
+                .padding(horizontal = 18.dp, vertical = 9.dp),
+        )
+    }
+}
+
+/**
+ * End of an episode with another one next (Settings: Play next episode automatically): a card in the
+ * bottom-right corner counts down and then plays it. OK plays it now, Back stays on this one.
+ */
+@Composable
+fun UpNextCard(next: Channel, seconds: Int, modifier: Modifier, onPlay: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier
+            .width(380.dp)
+            .clip(shape)
+            .background(Color(0xF0121219))
+            .border(2.dp, AppColors.Accent, shape)
+            .clickable { onPlay() }
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+    ) {
+        Text("Next episode in $seconds", fontSize = 14.sp, color = AppColors.Accent, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(next.name, fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+            Box(Modifier.fillMaxWidth(1f - seconds / UP_NEXT_SECONDS.toFloat()).height(4.dp).background(AppColors.Accent))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("OK  Play now      BACK  Cancel", fontSize = 13.sp, color = AppColors.TextDim)
+    }
+}
+
+const val UP_NEXT_SECONDS = 10
 
 /** The pill in the bottom-right corner. OK on the remote (or a tap) skips. */
 @Composable
@@ -121,7 +187,7 @@ enum class VodControl(val label: String) {
 
 /** The buttons for this title: Next only with a season queue, Favorite/Download only for Jellyfin. */
 fun vodControls(vm: AppViewModel, channel: Channel, hasSubtitles: Boolean): List<VodControl> = buildList {
-    val episodes = vm.playQueue.size > 1
+    val episodes = vm.playQueue.size > 1 || vm.nextEpisode() != null
     add(VodControl.PREV) // also restarts the title (first press)
     add(VodControl.BACK); add(VodControl.PLAY); add(VodControl.AHEAD)
     if (episodes) add(VodControl.NEXT)
