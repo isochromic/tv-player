@@ -418,6 +418,7 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
                 bySeason.getOrPut(ep.season) { ArrayList() } += ep
                 e.userData?.let { states[ep.id] = it }
             }
+            userData(o)?.let { states[fallback.itemId] = it }
             val info = SeriesInfo(
                 seriesId = fallback.itemId,
                 name = o.str("Name") ?: fallback.name,

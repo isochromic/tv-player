@@ -1088,10 +1088,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun movieInfo(item: VodItem): MovieInfo {
-        movieInfos[item.key]?.let { return it }
         val p = vodSource ?: throw java.io.IOException("No playlist")
+        // Jellyfin: always ask again, so favorites and watched marks set in other apps show up.
+        if (!p.isJellyfin) movieInfos[item.key]?.let { return it }
         if (p.isJellyfin) {
-            val (info, ud) = jf.movieInfo(p, item)
+            val (info, ud) = try {
+                jf.movieInfo(p, item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                movieInfos[item.key]?.let { return it }
+                throw e
+            }
             ud?.let { applyServerState(p, item, null, it, info.durationSec?.toDouble()) }
             return info.also { movieInfos[item.key] = it }
         }
@@ -1099,12 +1107,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun seriesInfo(item: VodItem): SeriesInfo {
-        seriesInfos[item.key]?.let { return it }
         val p = vodSource ?: throw java.io.IOException("No playlist")
+        // Jellyfin: always ask again (watched marks and favorites change in other apps too).
+        if (!p.isJellyfin) seriesInfos[item.key]?.let { return it }
         if (p.isJellyfin) {
-            val (info, states) = jf.seriesInfo(p, item)
+            val (info, states) = try {
+                jf.seriesInfo(p, item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                seriesInfos[item.key]?.let { return it }
+                throw e
+            }
             val eps = info.episodes.values.flatten().associateBy { it.id }
-            states.forEach { (id, ud) -> eps[id]?.let { applyServerState(p, item, it, ud, it.durationSec?.toDouble()) } }
+            states.forEach { (id, ud) ->
+                val ep = eps[id]
+                if (ep != null) applyServerState(p, item, ep, ud, ep.durationSec?.toDouble())
+                else if (id == item.itemId) jfUserData = jfUserData + (id to ud) // the show's own heart
+            }
             return info.also { seriesInfos[item.key] = it }
         }
         return client.seriesInfo(p, item).also { seriesInfos[item.key] = it }

@@ -119,10 +119,10 @@ enum class VodControl(val label: String) {
     SUBTITLES("Subtitles"), FAVORITE("Favorite"), DOWNLOAD("Download"),
 }
 
-/** The buttons for this title: Previous/Next only with a season queue, Favorite/Download only for Jellyfin. */
+/** The buttons for this title: Next only with a season queue, Favorite/Download only for Jellyfin. */
 fun vodControls(vm: AppViewModel, channel: Channel, hasSubtitles: Boolean): List<VodControl> = buildList {
     val episodes = vm.playQueue.size > 1
-    if (episodes) add(VodControl.PREV)
+    add(VodControl.PREV) // also restarts the title (first press)
     add(VodControl.BACK); add(VodControl.PLAY); add(VodControl.AHEAD)
     if (episodes) add(VodControl.NEXT)
     if (hasSubtitles) add(VodControl.SUBTITLES)

@@ -35,6 +35,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -73,6 +74,7 @@ import io.github.isochromic.tv.data.VodItem
 import io.github.isochromic.tv.ui.player.PlayerIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // A show's page, laid out like Wholphin (Alex, Dec 2026): the backdrop fills the screen; the show's
 // title art (or name), facts, summary and round buttons sit top left; below are Seasons, Cast and
@@ -194,6 +196,7 @@ private fun ShowOverview(
     val jelly = vm.vodSource?.isJellyfin == true
     val playFocus = remember { FocusRequester() }
     val seasonFocus = remember(i) { i.seasons.associateWith { FocusRequester() } }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(i) {
         delay(100)
         val back = lastSeason?.let { seasonFocus[it] }
@@ -225,7 +228,11 @@ private fun ShowOverview(
                     )
                 }
                 Spacer(Modifier.height(20.dp))
-                ShowButtons(vm, item, i, jelly, playFocus)
+                // Back on the buttons: scroll all the way up so the logo and summary show again
+                // (the list only scrolled far enough to show the buttons).
+                Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) } }) {
+                    ShowButtons(vm, item, i, jelly, playFocus)
+                }
             }
         }
         if (i.seasons.isEmpty()) {
