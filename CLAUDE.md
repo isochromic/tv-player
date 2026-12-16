@@ -359,6 +359,13 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   for (re-sorted grids reused views and kept old posters). Seek bar is custom (tap anywhere or drag; seeks on release);
   `PlayerModel.seek(to:)` uses ±1.5s tolerance, ignores clock ticks until the seek completes (`seekingTo`), reloads only if
   AVPlayer reports the seek unfinished (or after 15s). Player title sits on its own row under the buttons.
+- Autoplay and auto-skip (Alex, Dec 2026; all apps): when an episode ends, an "Up next" card counts down 10s and plays the
+  next one (Settings > Movies and Shows "Play next episode automatically", key `autoplay_next`, default ON; TV: OK = play now,
+  Back = cancel). "Next" = next in the queue, else the first episode of the next season from the cached series info
+  (`nextEpisode()`/`playNextEpisode()` in AppViewModel and PlayerModel; iOS rule `SeriesInfo.episode(after:)`, tested).
+  Optional auto-skip (keys `auto_skip_intros` (intro+recap) / `auto_skip_credits`, both default OFF) uses the same Jellyfin
+  segments as the Skip button, once per segment, with a "Skipped intro" note; credits skip = next episode if any, else
+  segment end. iOS keys sync over iCloud (CloudMerge.keys).
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of
