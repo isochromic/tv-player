@@ -366,7 +366,14 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   Optional auto-skip (keys `auto_skip_intros` (intro+recap) / `auto_skip_credits`, both default OFF) uses the same Jellyfin
   segments as the Skip button, once per segment, with a "Skipped intro" note; credits skip = next episode if any, else
   segment end. iOS keys sync over iCloud (CloudMerge.keys).
-- Not built yet: Quick Connect, Next up, Jellyfin Live TV, downloading a whole season at once.
+- Download season (Alex, Dec 2026, all apps): every episode of a season at one size. Rules `SeasonDownload` (OrkaCore
+  Downloads.swift, tested; Android data/Downloads.kt): skip episodes already downloaded/downloading, optional "Only ones not
+  watched", qualities judged by the season's best file, sizes summed (converted copy capped at the file size). TV/tablets: round
+  button at the end of the season page's episode buttons → `SeasonDownloadPanel` (`vm.seasonDownloadTarget`; `DownloadCenter.enqueueAll`,
+  the service runs them one at a time in order). iPhone/iPad/Mac: toolbar button on `SeasonPageView` (`SeasonDownloadButton` /
+  `SeasonDownloadSheet`; menu to delete the season's downloads once all are there); the background session runs 2 at a time
+  (`httpMaximumConnectionsPerHost`), and a record stays "Waiting" until its first bytes.
+- Not built yet: Quick Connect, Next up, Jellyfin Live TV.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of
 Jellyfin.swift: `JellyfinClient`, `JellyfinLogin` in `Playlist.jellyfin`, kind `"jellyfin"`, `MediaSegment` + Intro Skipper
