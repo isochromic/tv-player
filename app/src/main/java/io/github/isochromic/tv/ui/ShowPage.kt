@@ -2,6 +2,7 @@ package io.github.isochromic.tv.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -29,6 +30,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -181,6 +184,7 @@ private fun shortMinutes(sec: Int?): String? = sec?.takeIf { it > 0 }?.let { s -
 
 // ---- The show's page ----------------------------------------------------------------------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShowOverview(
     vm: AppViewModel,
@@ -202,6 +206,9 @@ private fun ShowOverview(
         val back = lastSeason?.let { seasonFocus[it] }
         runCatching { (back ?: playFocus).requestFocus() }
     }
+    // Scroll only as far as needed (the TV default re-centres every focused item, so the page
+    // jumped a little moving from Play to Shuffle or Favorite).
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -279,6 +286,7 @@ private fun ShowOverview(
                 }
             }
         }
+    }
     }
 }
 
