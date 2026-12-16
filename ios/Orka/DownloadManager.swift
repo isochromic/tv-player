@@ -91,6 +91,10 @@ final class DownloadManager {
         if let session { return session }
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionId)
         config.isDiscretionary = false
+        // A whole season is handed to the system at once; it runs two at a time (the server converts each
+        // smaller copy while sending, so don't ask it for twelve at once) and starts the rest as they finish,
+        // even while Kroma is closed.
+        config.httpMaximumConnectionsPerHost = 2
         #if os(iOS)
         config.sessionSendsLaunchEvents = true
         #endif
@@ -151,7 +155,7 @@ final class DownloadManager {
         if let old = record(playlistId: p.id, itemId: itemId) { delete(old.id) }
         let container = info?.container.map { JellyfinClient.containerTag + $0 } ?? episode?.ext ?? item.ext
         let duration = info?.duration ?? episode?.duration.map { Double($0) }
-        let expected = quality == .original ? info?.size : duration.flatMap { quality.estimatedBytes(duration: $0) }
+        let expected = SeasonDownload.bytes(quality, info: info, duration: episode?.duration)
         var r = DownloadRecord(playlistId: p.id, item: item, episode: episode, quality: quality, container: container,
                                bytesExpected: expected, duration: duration, wifiOnly: wifiOnly)
         r.state = .queued
@@ -160,6 +164,15 @@ final class DownloadManager {
         try? FileManager.default.createDirectory(at: Self.folder.appendingPathComponent(p.id, isDirectory: true),
                                                  withIntermediateDirectories: true)
         begin(r.id)
+    }
+
+    /// Download season: queues every episode given (skipping ones already here) at one quality.
+    func startSeason(item: VodItem, episodes: [Episode], quality: DownloadQuality, infos: [String: JellyfinMediaInfo],
+                     playlist p: Playlist) {
+        loadIfNeeded()
+        for e in episodes where record(playlistId: p.id, itemId: e.id) == nil {
+            start(item: item, episode: e, quality: quality, info: infos[e.id], playlist: p)
+        }
     }
 
     /// Starts (or resumes) the transfer for a record.
@@ -191,7 +204,8 @@ final class DownloadManager {
         task.taskDescription = id
         if let e = r.bytesExpected, e > 0 { task.countOfBytesClientExpectsToReceive = e }
         tasks[id] = task
-        records[i].state = .downloading
+        // "Waiting" until bytes arrive (the session may hold it behind other downloads).
+        records[i].state = .queued
         records[i].error = nil
         save()
         task.resume()

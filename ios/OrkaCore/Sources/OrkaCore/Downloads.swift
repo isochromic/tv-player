@@ -192,6 +192,44 @@ public enum DownloadRules {
     }
 }
 
+/// "Download season": every episode of a season at one quality (Alex, Dec 2026). Same rules as Android's
+/// `SeasonDownload` in data/Downloads.kt.
+public enum SeasonDownload {
+    /// The episodes still to download, in order: ones already downloaded or downloading are left out, and
+    /// with `unwatchedOnly` so are watched ones.
+    public static func pick(_ episodes: [Episode], already: Set<String>, watched: Set<String>, unwatchedOnly: Bool) -> [Episode] {
+        var seen = Set<String>()
+        return episodes
+            .filter { seen.insert($0.id).inserted }
+            .filter { !already.contains($0.id) && !(unwatchedOnly && watched.contains($0.id)) }
+            .sorted { $0.number < $1.number }
+    }
+
+    /// The qualities to offer: judged by the season's best file, so a mixed season still gets 1080p.
+    public static func offered(_ infos: [JellyfinMediaInfo?]) -> [DownloadQuality] {
+        DownloadRules.offered(originalHeight: infos.compactMap { $0?.height }.max(),
+                              originalBitrate: infos.compactMap { $0?.bitrate }.max())
+    }
+
+    /// One episode's size: the real size for the original; a converted copy is never bigger than the file.
+    public static func bytes(_ quality: DownloadQuality, info: JellyfinMediaInfo?, duration: Int?) -> Int64? {
+        if quality == .original { return info?.size }
+        guard let d = info?.duration ?? duration.map(Double.init), let est = quality.estimatedBytes(duration: d) else { return nil }
+        if let o = info?.size, o > 0 { return min(est, o) }
+        return est
+    }
+
+    /// All of them together, and whether some sizes were unknown (then it's "at least").
+    public static func total(_ quality: DownloadQuality, episodes: [Episode], infos: [String: JellyfinMediaInfo]) -> (bytes: Int64, unknown: Bool) {
+        var sum: Int64 = 0
+        var unknown = false
+        for e in episodes {
+            if let b = bytes(quality, info: infos[e.id], duration: e.duration) { sum += b } else { unknown = true }
+        }
+        return (sum, unknown)
+    }
+}
+
 /// A watch update (where a downloaded title was left, or that it was finished) that couldn't reach the
 /// server; sent the next time the server answers. One per title: the newest wins.
 public struct PendingWatchUpdate: Codable, Hashable, Sendable {

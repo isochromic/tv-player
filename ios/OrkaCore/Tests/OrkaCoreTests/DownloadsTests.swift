@@ -105,4 +105,29 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(ByteText.string(1_200_000_000), "1.2 GB")
         XCTAssertEqual(ByteText.string(730_000_000), "730 MB")
     }
+
+    func testSeasonPickSkipsDownloadedAndWatched() {
+        let eps = [3, 1, 2, 4].map { Episode(id: "e\($0)", season: 1, number: $0, title: "E\($0)", ext: nil, duration: 1200) }
+        let all = SeasonDownload.pick(eps, already: ["e2"], watched: ["e1"], unwatchedOnly: false)
+        XCTAssertEqual(all.map(\.id), ["e1", "e3", "e4"])
+        let fresh = SeasonDownload.pick(eps, already: ["e2"], watched: ["e1"], unwatchedOnly: true)
+        XCTAssertEqual(fresh.map(\.id), ["e3", "e4"])
+    }
+
+    func testSeasonSizes() {
+        let eps = [1, 2, 3].map { Episode(id: "e\($0)", season: 1, number: $0, title: "E\($0)", ext: nil, duration: $0 == 3 ? nil : 1200) }
+        let small = JellyfinMediaInfo(size: 200_000_000, bitrate: 1_300_000, height: 720, container: "mkv", duration: 1200)
+        let big = JellyfinMediaInfo(size: 3_000_000_000, bitrate: 20_000_000, height: 2160, container: "mkv", duration: 1200)
+        let infos = ["e1": small, "e2": big]
+        // Original: e3's size is unknown.
+        let o = SeasonDownload.total(.original, episodes: eps, infos: infos)
+        XCTAssertEqual(o.bytes, 3_200_000_000)
+        XCTAssertTrue(o.unknown)
+        // 720p: e1 is capped at its own file size; e2 is the estimate; e3 has no length.
+        let m = SeasonDownload.total(.medium, episodes: eps, infos: infos)
+        XCTAssertEqual(m.bytes, 200_000_000 + DownloadQuality.medium.estimatedBytes(duration: 1200)!)
+        XCTAssertTrue(m.unknown)
+        // The 4K episode decides what's offered.
+        XCTAssertTrue(SeasonDownload.offered([small, big]).contains(.high))
+    }
 }

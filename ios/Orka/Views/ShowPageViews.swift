@@ -423,6 +423,13 @@ struct SeasonPageView: View {
         .background(OrkaBackground())
         .navigationTitle(info.seasonName(current))
         .inlineNavigationTitle()
+        .toolbar {
+            if jellyfin != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    SeasonDownloadButton(item: item, seasonName: info.seasonName(current), episodes: eps.filter(\.playsOnApple))
+                }
+            }
+        }
         .onAppear { if selected == nil { selected = startEpisode(eps)?.id } }
     }
 

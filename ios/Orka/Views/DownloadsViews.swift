@@ -468,6 +468,198 @@ struct DownloadSheet: View {
     }
 }
 
+// MARK: - Download season
+
+/// The season page's toolbar button: opens the Download season sheet; once every episode is here, a menu
+/// to delete them.
+struct SeasonDownloadButton: View {
+    @Environment(AppModel.self) private var model
+    let item: VodItem
+    let seasonName: String
+    let episodes: [Episode]
+    @State private var choosing = false
+    @State private var confirmDelete = false
+
+    var body: some View {
+        if let p = model.vodSource, p.isJellyfin, !episodes.isEmpty {
+            let dl = model.vod.downloads
+            let mine = episodes.compactMap { dl.record(playlistId: p.id, itemId: $0.id) }
+            let done = mine.filter { $0.state == .done }
+            Group {
+                if mine.count >= episodes.count {
+                    Menu {
+                        Text(done.count == mine.count ? "\(seasonName) is downloaded" : "\(done.count) of \(episodes.count) downloaded")
+                        Button(role: .destructive) { confirmDelete = true } label: {
+                            Label("Delete \(seasonName) downloads", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: done.count == mine.count ? "checkmark.circle.fill" : "arrow.down.circle.dotted")
+                            .foregroundStyle(model.accent)
+                    }
+                    .accessibilityLabel("\(seasonName) downloads")
+                } else {
+                    Button { choosing = true } label: {
+                        Label(mine.isEmpty ? "Download \(seasonName)" : "Download the rest of \(seasonName)",
+                              systemImage: "square.and.arrow.down.on.square")
+                    }
+                }
+            }
+            .sheet(isPresented: $choosing) {
+                SeasonDownloadSheet(item: item, seasonName: seasonName, episodes: episodes, playlist: p)
+            }
+            .confirmationDialog("Delete \(seasonName) downloads?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete \(mine.count) episode\(mine.count == 1 ? "" : "s")", role: .destructive) {
+                    for r in mine { dl.delete(r.id) }
+                }
+            } message: {
+                Text("They can be downloaded again from your server.")
+            }
+            .task { dl.loadIfNeeded() }
+        }
+    }
+}
+
+/// Every episode of a season at one size. Episodes already here (or on the way) are skipped; "Only ones not
+/// watched" skips watched ones. The downloads run two at a time and keep going with Kroma closed.
+struct SeasonDownloadSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let item: VodItem
+    let seasonName: String
+    let episodes: [Episode]
+    let playlist: Playlist
+    @State private var infos: [String: JellyfinMediaInfo]?
+    @State private var choice: DownloadQuality = .high
+    @State private var unwatchedOnly = false
+
+    var body: some View {
+        @Bindable var dl = model.vod.downloads
+        let already = Set(episodes.compactMap { dl.record(playlistId: playlist.id, itemId: $0.id)?.itemId })
+        let watched = Set(episodes.filter { model.vod.isWatched(item, $0) }.map(\.id))
+        let remaining = SeasonDownload.pick(episodes, already: already, watched: [], unwatchedOnly: false)
+        let eps = SeasonDownload.pick(episodes, already: already, watched: watched, unwatchedOnly: unwatchedOnly)
+        let offered = SeasonDownload.offered(eps.map { infos?[$0.id] })
+        NavigationStack {
+            List {
+                Section {
+                    Text("Every episode downloads to this \(vodDeviceName) and plays without a connection.\(already.isEmpty ? "" : " \(already.count) already here or on the way, so they're skipped.")\(dl.freeBytes.map { " \(ByteText.string($0)) free." } ?? "")")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                if remaining.contains(where: { watched.contains($0.id) }) {
+                    Section {
+                        Toggle("Only ones not watched", isOn: $unwatchedOnly)
+                    }
+                }
+                Section {
+                    ForEach(offered, id: \.self) { q in
+                        Button { choice = q } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(q.title).font(.body.weight(.semibold))
+                                    Text(detail(q)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if let size = size(q, eps) {
+                                    Text(size).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Image(systemName: choice == q ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(choice == q ? model.accent : .secondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canPlay(q, eps))
+                    }
+                } footer: {
+                    if infos == nil { Text("Asking the server about \(remaining.count) episode\(remaining.count == 1 ? "" : "s")…") }
+                    else if eps.isEmpty { Text("Nothing left to download in \(seasonName).") }
+                }
+                #if os(iOS)
+                Section {
+                    Toggle("Only on Wi-Fi", isOn: $dl.wifiOnly)
+                }
+                #endif
+            }
+            .scrollContentBackground(.hidden)
+            .background(OrkaBackground())
+            .navigationTitle("\(item.name) · \(seasonName)")
+            .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    dl.startSeason(item: item, episodes: eps, quality: choice, infos: infos ?? [:], playlist: playlist)
+                    dismiss()
+                } label: {
+                    Text("Download \(eps.count) episode\(eps.count == 1 ? "" : "s")\(size(choice, eps).map { " · \($0)" } ?? "")")
+                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(model.accent)
+                .disabled(infos == nil || eps.isEmpty || !canPlay(choice, eps))
+                .padding(16)
+            }
+        }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        #else
+        .frame(minWidth: 460, minHeight: 480)
+        #endif
+        .task {
+            let todo = remaining
+            let client = model.vod.jellyfin
+            let p = playlist
+            var found: [String: JellyfinMediaInfo] = [:]
+            // Four questions at a time.
+            await withTaskGroup(of: (String, JellyfinMediaInfo?).self) { group in
+                var next = 0
+                while next < min(4, todo.count) {
+                    let id = todo[next].id
+                    group.addTask { (id, try? await client.mediaInfo(p, itemId: id)) }
+                    next += 1
+                }
+                for await (id, info) in group {
+                    if let info { found[id] = info }
+                    if next < todo.count {
+                        let nextId = todo[next].id
+                        group.addTask { (nextId, try? await client.mediaInfo(p, itemId: nextId)) }
+                        next += 1
+                    }
+                }
+            }
+            infos = found
+            let offered = SeasonDownload.offered(todo.map { found[$0.id] })
+            if !offered.contains(choice) { choice = offered.first { $0 != .original } ?? .original }
+        }
+    }
+
+    /// The originals play here when they're MP4/MOV, or when AetherEngine is in the app.
+    private func canPlay(_ q: DownloadQuality, _ eps: [Episode]) -> Bool {
+        guard q == .original, !VodFormat.ffmpegAvailable else { return true }
+        return eps.allSatisfy { e in
+            let c = (infos?[e.id]?.container ?? JellyfinClient.untag(e.ext) ?? "").lowercased()
+            return c.contains("mp4") || c.contains("mov") || c.contains("m4v")
+        }
+    }
+
+    private func detail(_ q: DownloadQuality) -> String {
+        switch q {
+        case .original: return "The files as they are · best picture"
+        default:
+            let mbps = Double(q.videoBitrate ?? 0) / 1_000_000
+            return "Converted by your server · \(mbps == mbps.rounded() ? String(Int(mbps)) : String(format: "%.1f", mbps)) Mbps"
+        }
+    }
+
+    private func size(_ q: DownloadQuality, _ eps: [Episode]) -> String? {
+        guard let infos, !eps.isEmpty else { return nil }
+        let t = SeasonDownload.total(q, episodes: eps, infos: infos)
+        guard t.bytes > 0 else { return nil }
+        return (t.unknown ? "≥ " : q == .original ? "" : "≈ ") + ByteText.string(t.bytes)
+    }
+}
+
 // MARK: - Settings > Downloads
 
 struct DownloadsSettingsSection: View {
