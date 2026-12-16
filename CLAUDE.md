@@ -537,6 +537,10 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
 - Playlists can be edited (Settings → Edit; same screen as Add, prefilled; type is fixed). Saving
   re-checks the login or re-downloads the M3U, keeps the playlist id (favorites/hidden groups stay),
   and reloads it if it's the one in use. Same on iPhone (Settings → swipe or ⓘ → Edit).
+- Tablet menu (Alex, Dec 2026, v0.1.37): Settings > Appearance > Menu "Tablet (always open)" / "TV". Prefs `tablet_menu`
+  (unset = on for touch tablets via `isTouchDevice()`, off on TVs), `vm.tabletMenu`. On: the side menu is always shown
+  open (`pinned` in `MainScreen`/`Sidebar`, no dim, never slides off in the guide), screens start to its right
+  (`SIDEBAR_EXPANDED` padding; Home's own `startPad` drops the icon room), items ~48dp tall with 10dp gaps.
 - Hold OK on a channel = toggle favorite.
 - Settings: multiple playlists, TS/HLS format, compact list, show/hide scores, my teams.
 
