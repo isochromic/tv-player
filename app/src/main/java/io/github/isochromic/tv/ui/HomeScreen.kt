@@ -861,7 +861,7 @@ private fun timeRange(p: Program): String {
 
 /** Watch: the accent-colored button on a Spotlight slide. */
 @Composable
-private fun WatchButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun WatchButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(percent = 50)
     val accent = AppColors.Accent
     Surface(

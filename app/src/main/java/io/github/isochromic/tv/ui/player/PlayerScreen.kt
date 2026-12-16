@@ -132,6 +132,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     var ended by remember { mutableStateOf(false) }
     // Movies and episodes on the TV: the button the remote is on in the control row (null = row not in use).
     var rowFocus by remember { mutableStateOf<VodControl?>(null) }
+    // Movies and episodes on the TV: the remote is on the time bar (◀▶ scrub, ▼ goes to the control row).
+    var barFocus by remember { mutableStateOf(false) }
     // Subtitles: the tracks in the file, and the list above the Subtitles button (open = row in it).
     var tracks by remember { mutableStateOf(Tracks.EMPTY) }
     var subsFocus by remember { mutableStateOf<Int?>(null) }
@@ -287,7 +289,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         delay(5_000)
         if (!failed && !paused) showInfo = false
     }
-    LaunchedEffect(showInfo) { if (!showInfo) { rowFocus = null; subsFocus = null } }
+    LaunchedEffect(showInfo) { if (!showInfo) { rowFocus = null; subsFocus = null; barFocus = false } }
     // The Download picker opened from the control row hands the remote back when it closes.
     LaunchedEffect(vm.downloadTarget == null) {
         if (vm.downloadTarget == null && !mini) runCatching { focus.requestFocus() }
@@ -315,9 +317,14 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    // Previous: back to the start of this episode first; pressed again near the start, the episode before.
+    fun previousOrRestart() {
+        if (player.currentPosition > 5_000 || vm.playIndex <= 0) seekBy(-player.currentPosition) else vm.zap(-1)
+    }
+
     fun activate(c: VodControl) {
         when (c) {
-            VodControl.PREV -> vm.zap(-1)
+            VodControl.PREV -> previousOrRestart()
             VodControl.NEXT -> vm.zap(1)
             VodControl.BACK -> seekBy(-10_000)
             VodControl.AHEAD -> seekBy(10_000)
@@ -365,7 +372,9 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     return@onPreviewKeyEvent true
                 }
                 if (channel.isVod) {
-                    // Movies and episodes: ◀▶ skip 10s, ▲▼ move between episodes, OK pauses (or plays again at the end).
+                    // Movies and episodes (Alex, Dec 2026, like Wholphin): ▼ goes to the time bar, ▼ again to the
+                    // control row, ▲ back up; ◀▶ scrub on the time bar (10s, faster while held) or move along the
+                    // row; OK pauses. CH+/CH− (and the remote's ⏮⏭ keys) change episode.
                     val handled = when (code) {
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                             if (isDown) {
@@ -377,21 +386,37 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                                     val at = list.indexOf(rf).coerceAtLeast(0)
                                     rowFocus = list[(at + if (left) -1 else 1).coerceIn(0, list.size - 1)]
                                     showOverlay()
-                                } else seekBy(if (left) -10_000 else 10_000)
+                                } else {
+                                    val step = if (e.nativeKeyEvent.repeatCount > 4) 30_000L else 10_000L
+                                    seekBy(if (left) -step else step)
+                                    if (!touch) barFocus = true
+                                }
                             }
                             true
                         }
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (isDown) {
+                                val down = code == KeyEvent.KEYCODE_DPAD_DOWN
+                                val inRow = !touch && rowFocus != null && showInfo
+                                val onBar = barFocus && showInfo
+                                when {
+                                    down && inRow -> {}
+                                    down && onBar && !touch -> { barFocus = false; rowFocus = VodControl.PLAY }
+                                    !down && inRow -> { rowFocus = null; barFocus = true }
+                                    !down && onBar -> { barFocus = false; showInfo = false }
+                                    else -> { rowFocus = null; barFocus = true }
+                                }
+                                if (showInfo || !onBar || down) showOverlay()
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (isDown) previousOrRestart(); true }
+                        KeyEvent.KEYCODE_MEDIA_NEXT -> { if (isDown && vm.playIndex < vm.playQueue.size - 1) vm.zap(1); true }
                         KeyEvent.KEYCODE_MEDIA_REWIND -> { if (isDown) seekBy(-10_000); true }
                         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (isDown) seekBy(10_000); true }
-                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                        KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
                             if (isDown) {
-                                if (vm.playQueue.size > 1) {
-                                    val next = code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_CHANNEL_UP
-                                    vm.zap(if (next) 1 else -1)
-                                } else {
-                                    showOverlay()
-                                    if (!touch && code == KeyEvent.KEYCODE_DPAD_DOWN) rowFocus = VodControl.PLAY
-                                }
+                                if (vm.playQueue.size > 1) vm.zap(if (code == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1) else showOverlay()
                             }
                             true
                         }
@@ -407,8 +432,11 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                                     ended -> { player.seekTo(0); ended = false; status = ""; setPaused(false) }
                                     else -> setPaused(!paused)
                                 }
-                                // OK brings up the control row, on Play/Pause.
-                                if (rf == null && !touch && code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) rowFocus = VodControl.PLAY
+                                // OK brings up the control row, on Play/Pause (on the time bar it stays there).
+                                if (rf == null && !touch && code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && !(barFocus && showInfo)) {
+                                    rowFocus = VodControl.PLAY
+                                    barFocus = false
+                                }
                             }
                             true
                         }
@@ -550,7 +578,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             ).joinToString("  ·  ")
                             if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = if (failed) AppColors.Danger else AppColors.TextDim)
                             Spacer(Modifier.height(10.dp))
-                            VodTimeBar({ vodPos }, { vodDur })
+                            VodTimeBar({ vodPos }, { vodDur }, focused = barFocus && rowFocus == null && !touch)
                             if (!touch) {
                                 Spacer(Modifier.height(18.dp))
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -693,15 +721,24 @@ private fun TouchButton(
 /** Position, a progress line and the length, for movies and episodes. Reads the position itself,
  *  so only this redraws each second. */
 @Composable
-private fun VodTimeBar(position: () -> Long, duration: () -> Long) {
+private fun VodTimeBar(position: () -> Long, duration: () -> Long, focused: Boolean = false) {
     val pos = position()
     val dur = duration()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(clockTime(pos), fontSize = 14.sp, color = Color.White)
         Spacer(Modifier.width(12.dp))
-        Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x40FFFFFF))) {
-            val f = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
-            Box(Modifier.fillMaxWidth(f).height(5.dp).background(AppColors.Accent))
+        val f = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+        if (focused) {
+            // On the time bar: thicker, with a knob at the playing spot.
+            Row(Modifier.weight(1f).height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(f.coerceAtLeast(0.0001f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(AppColors.Accent))
+                Box(Modifier.size(18.dp).clip(RoundedCornerShape(9.dp)).background(Color.White))
+                Box(Modifier.weight((1f - f).coerceAtLeast(0.0001f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x40FFFFFF)))
+            }
+        } else {
+            Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x40FFFFFF))) {
+                Box(Modifier.fillMaxWidth(f).height(5.dp).background(AppColors.Accent))
+            }
         }
         Spacer(Modifier.width(12.dp))
         Text(if (dur > 0) clockTime(dur) else "--:--", fontSize = 14.sp, color = AppColors.TextDim)

@@ -52,6 +52,12 @@ import io.github.isochromic.tv.data.JellyfinClient
 import io.github.isochromic.tv.data.JellyfinException
 import io.github.isochromic.tv.data.JellyfinMediaInfo
 import io.github.isochromic.tv.data.JellyfinUserData
+import io.github.isochromic.tv.data.JellyfinEntry
+import io.github.isochromic.tv.data.JellyfinFilterOptions
+import io.github.isochromic.tv.data.JellyfinLibraryQuery
+import io.github.isochromic.tv.data.JellyfinSort
+import io.github.isochromic.tv.data.DownloadState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import io.github.isochromic.tv.data.MediaSegment
 import io.github.isochromic.tv.data.PendingWatchUpdate
 import kotlinx.coroutines.delay
@@ -893,6 +899,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         seriesInfos.clear()
         vodListStates.clear()
         vodRowStates.clear()
+        vodGridStates.clear()
+        vodGrids = emptyMap()
+        vodGridPanel = null
         vodDetail = null
         vodPanel = null
         jfResume = emptyList()
@@ -1079,10 +1088,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun movieInfo(item: VodItem): MovieInfo {
-        movieInfos[item.key]?.let { return it }
         val p = vodSource ?: throw java.io.IOException("No playlist")
+        // Jellyfin: always ask again, so favorites and watched marks set in other apps show up.
+        if (!p.isJellyfin) movieInfos[item.key]?.let { return it }
         if (p.isJellyfin) {
-            val (info, ud) = jf.movieInfo(p, item)
+            val (info, ud) = try {
+                jf.movieInfo(p, item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                movieInfos[item.key]?.let { return it }
+                throw e
+            }
             ud?.let { applyServerState(p, item, null, it, info.durationSec?.toDouble()) }
             return info.also { movieInfos[item.key] = it }
         }
@@ -1090,12 +1107,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun seriesInfo(item: VodItem): SeriesInfo {
-        seriesInfos[item.key]?.let { return it }
         val p = vodSource ?: throw java.io.IOException("No playlist")
+        // Jellyfin: always ask again (watched marks and favorites change in other apps too).
+        if (!p.isJellyfin) seriesInfos[item.key]?.let { return it }
         if (p.isJellyfin) {
-            val (info, states) = jf.seriesInfo(p, item)
+            val (info, states) = try {
+                jf.seriesInfo(p, item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                seriesInfos[item.key]?.let { return it }
+                throw e
+            }
             val eps = info.episodes.values.flatten().associateBy { it.id }
-            states.forEach { (id, ud) -> eps[id]?.let { applyServerState(p, item, it, ud, it.durationSec?.toDouble()) } }
+            states.forEach { (id, ud) ->
+                val ep = eps[id]
+                if (ep != null) applyServerState(p, item, ep, ud, ep.durationSec?.toDouble())
+                else if (id == item.itemId) jfUserData = jfUserData + (id to ud) // the show's own heart
+            }
             return info.also { seriesInfos[item.key] = it }
         }
         return client.seriesInfo(p, item).also { seriesInfos[item.key] = it }
@@ -1262,6 +1291,114 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val jfSessions = HashMap<String, JfSession>()
 
+    // ---- Jellyfin grid view (Movies/Shows; port of the iPhone's) ----
+
+    enum class VodLayout { ROWS, GRID }
+    /** Which list the grid's side panel shows. */
+    enum class GridPanel { GENRES, YEARS, TAGS, SORT }
+
+    data class GridState(
+        val playlistId: String,
+        val entries: List<JellyfinEntry> = emptyList(),
+        val total: Int? = null,
+        val loading: Boolean = false,
+        val error: String? = null,
+        val loadedAtMs: Long = 0,
+    ) {
+        val done: Boolean get() = total?.let { entries.size >= it } ?: false
+    }
+
+    private var vodLayouts by mutableStateOf<Map<VodKind, VodLayout>>(emptyMap())
+
+    /** Rows (shelves) or grid, per screen; saved on this box. Only Jellyfin servers have the grid. */
+    fun vodLayout(kind: VodKind): VodLayout =
+        vodLayouts[kind] ?: (if (prefs.string("vod_layout_${kind.key}") == "grid") VodLayout.GRID else VodLayout.ROWS)
+
+    fun showsGrid(kind: VodKind): Boolean = vodSource?.isJellyfin == true && vodLayout(kind) == VodLayout.GRID
+
+    fun setVodLayout(kind: VodKind, layout: VodLayout) {
+        vodLayouts = vodLayouts + (kind to layout)
+        prefs.putString("vod_layout_${kind.key}", layout.name.lowercase())
+    }
+
+    var vodGrids by mutableStateOf<Map<VodKind, GridState>>(emptyMap())
+        private set
+    var vodGridQueries by mutableStateOf<Map<VodKind, JellyfinLibraryQuery>>(emptyMap())
+        private set
+    var vodFilterChoices by mutableStateOf<Map<String, JellyfinFilterOptions>>(emptyMap())
+        private set
+    /** The grid's open side panel (Genres, Years, Tags or Sort by), with its screen. */
+    var vodGridPanel by mutableStateOf<Pair<VodKind, GridPanel>?>(null)
+    /** Grid scroll positions, kept while you open a title and come back. */
+    val vodGridStates = HashMap<VodKind, LazyGridState>()
+    private val gridGeneration = HashMap<VodKind, Int>()
+
+    fun gridQuery(kind: VodKind): JellyfinLibraryQuery = vodGridQueries[kind] ?: JellyfinLibraryQuery()
+
+    fun filterOptions(kind: VodKind): JellyfinFilterOptions? {
+        val p = vodSource ?: return null
+        return vodFilterChoices["${p.id}|${kind.key}"]
+    }
+
+    /** The grid on screen: loads the first page (again after a minute, so watched marks catch up) and the filter choices. */
+    fun openGrid(kind: VodKind) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val key = "${p.id}|${kind.key}"
+        if (vodFilterChoices[key] == null) viewModelScope.launch {
+            runCatching { jf.filterOptions(p, kind) }.getOrNull()?.let { vodFilterChoices = vodFilterChoices + (key to it) }
+        }
+        val g = vodGrids[kind]
+        if (g != null && g.playlistId == p.id && (g.loading || System.currentTimeMillis() - g.loadedAtMs < 60_000)) return
+        loadGrid(kind, p, reset = true)
+    }
+
+    fun setGridQuery(kind: VodKind, query: JellyfinLibraryQuery) {
+        vodGridQueries = vodGridQueries + (kind to query)
+        vodGridStates.remove(kind)
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        loadGrid(kind, p, reset = true)
+    }
+
+    /** The next page, when the last posters come into view. */
+    fun loadMoreGrid(kind: VodKind) {
+        val p = vodSource ?: return
+        val g = vodGrids[kind] ?: return
+        if (g.playlistId != p.id || g.loading || g.done || g.error != null || gridQuery(kind).sort == JellyfinSort.RANDOM) return
+        loadGrid(kind, p, reset = false)
+    }
+
+    private fun loadGrid(kind: VodKind, p: Playlist, reset: Boolean) {
+        val gen = (gridGeneration[kind] ?: 0) + 1
+        gridGeneration[kind] = gen
+        val old = vodGrids[kind]?.takeIf { it.playlistId == p.id } ?: GridState(p.id)
+        val start = if (reset) 0 else old.entries.size
+        vodGrids = vodGrids + (kind to old.copy(loading = true, error = null))
+        val query = gridQuery(kind)
+        val ids = DownloadCenter.records
+            .filter { it.playlistId == p.id && it.state == DownloadState.DONE }
+            .map { it.item.itemId }.distinct()
+        val limit = if (query.sort == JellyfinSort.RANDOM) 300 else 120
+        viewModelScope.launch {
+            try {
+                val (entries, total) = jf.libraryPage(p, kind, query, ids, start, limit)
+                if (gridGeneration[kind] != gen) return@launch
+                val g = vodGrids[kind]?.takeIf { it.playlistId == p.id } ?: GridState(p.id)
+                val all = if (reset) entries else g.entries + entries
+                vodGrids = vodGrids + (kind to g.copy(
+                    entries = all,
+                    total = if (query.sort == JellyfinSort.RANDOM) all.size else total,
+                    loading = false,
+                    loadedAtMs = if (reset) System.currentTimeMillis() else g.loadedAtMs,
+                ))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gridGeneration[kind] != gen) return@launch
+                vodGrids[kind]?.let { vodGrids = vodGrids + (kind to it.copy(loading = false, error = friendly(e))) }
+            }
+        }
+    }
+
     private fun openJellyfin(p: Playlist, kind: VodKind) {
         viewModelScope.launch {
             try {
@@ -1354,6 +1491,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (gone.isNotEmpty()) { vodResumes = vodResumes - gone; saveVodResumes() }
         jfResume = jfResume.filterNot { (it.episode?.id ?: it.item.itemId) == itemId }
         viewModelScope.launch { runCatching { jf.setPlayed(p, itemId, played) } }
+    }
+
+    /** Marks every episode of a show watched or not (one request for the show; the server marks each). */
+    fun setShowPlayed(item: VodItem, info: SeriesInfo, played: Boolean) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val ids = info.episodes.values.flatten().map { it.id } + item.itemId
+        val next = jfUserData.toMutableMap()
+        for (id in ids) {
+            val old = next[id] ?: JellyfinUserData(0.0, false, false, null)
+            next[id] = old.copy(played = played, position = 0.0)
+        }
+        jfUserData = next
+        loadVodResumes(p.id)
+        val gone = vodResumes.filterValues { it.item.key == item.key }.keys
+        if (gone.isNotEmpty()) { vodResumes = vodResumes - gone; saveVodResumes() }
+        jfResume = jfResume.filterNot { it.item.key == item.key }
+        viewModelScope.launch { runCatching { jf.setPlayed(p, item.itemId, played) } }
+    }
+
+    /** An episode's own server favorite (the show keeps its own). */
+    fun setJellyfinItemFavorite(itemId: String, favorite: Boolean) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val old = jfUserData[itemId] ?: JellyfinUserData(0.0, false, false, null)
+        jfUserData = jfUserData + (itemId to old.copy(favorite = favorite))
+        viewModelScope.launch { runCatching { jf.setFavorite(p, itemId, favorite) } }
+    }
+
+    /** "More like this" on a show's page (Jellyfin only; IPTV providers don't say). */
+    suspend fun similarTitles(item: VodItem): List<VodItem> {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return emptyList()
+        return runCatching { jf.similar(p, item) }.getOrDefault(emptyList())
     }
 
     /** The movie or episode behind a player channel, when it comes from a Jellyfin server. */
