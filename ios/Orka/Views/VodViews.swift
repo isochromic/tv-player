@@ -498,10 +498,19 @@ struct VodDetailView: View {
     @State private var season: Int?
 
     var body: some View {
+        if item.kind == .series {
+            // Shows have their own Wholphin-style page (ShowPageViews.swift).
+            ShowPageView(item: item)
+        } else {
+            moviePage
+        }
+    }
+
+    private var moviePage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
-                if item.kind == .movies { movieSection } else { seriesSection }
+                movieSection
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -647,15 +656,6 @@ struct VodDetailView: View {
         }
     }
 
-    /// Every episode of every season, in random order, as one queue (Next in the player goes on to another
-    /// random episode). Each starts from the beginning.
-    private func shuffle(_ episodes: [Episode]) {
-        guard let p = model.vodSource else { return }
-        let channels = episodes.shuffled().compactMap { model.vod.channel(for: item, episode: $0, playlist: p) }
-        guard !channels.isEmpty else { return }
-        model.playVod(channels, index: 0, fromStart: true)
-    }
-
     /// Jellyfin keeps favorites on the server (the Favorites shelf and Jellyfin's other apps show them).
     private var jellyfinSource: Playlist? {
         model.vodSource.flatMap { $0.isJellyfin ? $0 : nil }
@@ -676,150 +676,6 @@ struct VodDetailView: View {
             .buttonStyle(.glass)
             .accessibilityLabel(fav ? "Remove from favorites" : "Add to favorites")
         }
-    }
-
-    // MARK: Show
-
-    @ViewBuilder
-    private var seriesSection: some View {
-        if let s = series {
-            let last = model.vod.lastEpisode(of: item)
-            if let last, let ep = last.episode, let eps = s.episodes[ep.season] {
-                Button {
-                    play(item, episode: ep, queue: eps, fromStart: false)
-                } label: {
-                    Label("Resume S\(ep.season) · E\(ep.number)", systemImage: "play.fill")
-                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(model.accent)
-            } else if let first = s.seasons.first, let ep = s.episodes[first]?.first(where: \.playsOnApple) {
-                Button {
-                    play(item, episode: ep, queue: s.episodes[first], fromStart: false)
-                } label: {
-                    Label("Play S\(ep.season) · E\(ep.number)", systemImage: "play.fill")
-                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(model.accent)
-            }
-            let all = s.seasons.flatMap { s.episodes[$0] ?? [] }.filter(\.playsOnApple)
-            if all.count > 1 || jellyfinSource != nil {
-                HStack(spacing: 10) {
-                    if all.count > 1 {
-                        Button {
-                            shuffle(all)
-                        } label: {
-                            Label("Shuffle", systemImage: "shuffle")
-                                .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 4)
-                        }
-                        .buttonStyle(.glass)
-                    }
-                    favoriteButton
-                }
-            }
-            if let plot = s.plot {
-                Text(plot).font(.body).foregroundStyle(.primary.opacity(0.9))
-            }
-            if s.seasons.count > 1 {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(s.seasons, id: \.self) { n in
-                            Button { season = n } label: {
-                                Text("Season \(n)")
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 14).padding(.vertical, 7)
-                                    .foregroundStyle(season == n ? Color.black : Color.primary)
-                                    .background(season == n ? model.accent : Color.white.opacity(0.08), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-            }
-            let list = s.episodes[season ?? s.seasons.first ?? 1] ?? []
-            LazyVStack(spacing: 12) {
-                ForEach(list) { ep in
-                    episodeRow(ep, list: list)
-                }
-            }
-            if s.seasons.isEmpty {
-                Text("Your provider didn't list any episodes for this show.").foregroundStyle(.secondary)
-            }
-        } else if error == nil {
-            ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
-        }
-    }
-
-    private func episodeRow(_ ep: Episode, list: [Episode]) -> some View {
-        HStack(spacing: 8) {
-            episodeButton(ep, list: list)
-                .contextMenu {
-                    if let p = jellyfinSource {
-                        let fav = model.vod.isFavorite(ep, playlistId: p.id)
-                        Button {
-                            model.vod.toggleFavorite(ep, playlist: p)
-                        } label: {
-                            Label(fav ? "Remove from favorites" : "Add to favorites", systemImage: fav ? "heart.slash" : "heart")
-                        }
-                    }
-                    if ep.playsOnApple {
-                        Button { play(item, episode: ep, queue: list, fromStart: true) } label: {
-                            Label("Play from the start", systemImage: "arrow.counterclockwise")
-                        }
-                    }
-                }
-            if ep.playsOnApple { DownloadButton(item: item, episode: ep, compact: true) }
-        }
-    }
-
-    private func episodeButton(_ ep: Episode, list: [Episode]) -> some View {
-        let r = model.vod.resumes[VodModel.streamId(item, ep)]
-        return Button {
-            if ep.playsOnApple { play(item, episode: ep, queue: list, fromStart: false) }
-        } label: {
-            HStack(spacing: 12) {
-                // Every thumbnail is the same 16:9 box; the progress bar sits inside it (as an overlay it
-                // can't widen the row, which is what made the pictures look uneven).
-                RemoteImage(url: (ep.image ?? item.poster).flatMap(URL.init(string:)), fill: true) {
-                    Color.white.opacity(0.06)
-                }
-                .frame(width: 128, height: 72)
-                .clipped()
-                .overlay(alignment: .bottom) {
-                    if let r { ProgressBar(value: r.fraction).padding(.horizontal, 6).padding(.bottom, 6) }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .frame(width: 128, height: 72)
-                .opacity(ep.playsOnApple ? 1 : 0.5)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("E\(ep.number) · \(ep.title)").font(.subheadline.weight(.semibold)).lineLimit(2)
-                        if let p = jellyfinSource, model.vod.isFavorite(ep, playlistId: p.id) {
-                            Image(systemName: "heart.fill").font(.caption2).foregroundStyle(Brand.live)
-                                .accessibilityLabel("Favorite")
-                        }
-                    }
-                    Group {
-                        if !ep.playsOnApple {
-                            Text("Can't play on \(vodDeviceName) (\((ep.ext ?? "?").uppercased()))")
-                        } else if let r, r.finished {
-                            Text("Watched")
-                        } else if let r {
-                            Text("\(clockText(r.duration - r.position)) left")
-                        } else if let d = ep.duration, d > 0 {
-                            Text(durationText(d))
-                        }
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!ep.playsOnApple)
     }
 }
 

@@ -62,7 +62,7 @@ import io.github.isochromic.tv.data.VodKind
 import kotlinx.coroutines.delay
 
 // The grid view of Movies and Shows on a Jellyfin server (the iPhone app's, made for the remote):
-// six posters across, Genres / Years / Sort by / Tags chips, and a side panel to pick from.
+// six posters across, Genres / Years / Sort by chips, and a side panel to pick from.
 
 /** Rows | Grid switch beside the Movies/Shows title (Jellyfin servers). */
 @Composable
@@ -157,9 +157,7 @@ fun VodGridBody(vm: AppViewModel, kind: VodKind) {
             GridChip(chipLabel("Genres", q.genres), on = q.genres.isNotEmpty(), focus = chipFocus.getValue(GridPanel.GENRES)) { vm.vodGridPanel = kind to GridPanel.GENRES }
             GridChip(chipLabel("Years", q.years.map { it.toString() }), on = q.years.isNotEmpty(), focus = chipFocus.getValue(GridPanel.YEARS)) { vm.vodGridPanel = kind to GridPanel.YEARS }
             GridChip("Sort by", on = q.sortChanged || q.unwatched || q.favorites || q.downloaded, focus = chipFocus.getValue(GridPanel.SORT)) { vm.vodGridPanel = kind to GridPanel.SORT }
-            if (!options?.tags.isNullOrEmpty() || q.tags.isNotEmpty()) {
-                GridChip(chipLabel("Tags", q.tags), on = q.tags.isNotEmpty(), focus = chipFocus.getValue(GridPanel.TAGS)) { vm.vodGridPanel = kind to GridPanel.TAGS }
-            }
+            // No Tags chip (Alex, Dec 2026: it added nothing).
         }
         when {
             g == null || (g.entries.isEmpty() && g.loading) -> DimText("Loading ${kind.noun}…", Modifier.padding(top = 16.dp))

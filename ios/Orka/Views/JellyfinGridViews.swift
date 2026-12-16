@@ -118,7 +118,7 @@ struct JellyfinGridView: View {
     }
 
     private func filterBar(_ query: JellyfinLibraryQuery) -> some View {
-        let options = model.vod.filterOptions(kind, playlist: model.vodSource)
+        _ = model.vod.filterOptions(kind, playlist: model.vodSource)
         return ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 if !query.isDefault {
@@ -137,9 +137,7 @@ struct JellyfinGridView: View {
                 chip(label("Genres", query.genres), on: !query.genres.isEmpty) { sheet = .genres }
                 chip(label("Years", query.years.map { String($0) }), on: !query.years.isEmpty) { sheet = .years }
                 chip("Sort by", on: query.sortChanged || query.unwatched || query.favorites || query.downloaded) { sheet = .sort }
-                if !(options?.tags.isEmpty ?? true) || !query.tags.isEmpty {
-                    chip(label("Tags", query.tags), on: !query.tags.isEmpty) { sheet = .tags }
-                }
+                // No Tags chip (Alex, Dec 2026: it added nothing).
             }
             .padding(.horizontal, 16)
         }

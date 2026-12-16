@@ -220,7 +220,7 @@ fun HomeScreen(vm: AppViewModel) {
 
 /** Scrolls just enough to show the focused item (the phone behavior), instead of the TV's pivot. */
 @OptIn(ExperimentalFoundationApi::class)
-private val MinimalScroll = object : BringIntoViewSpec {
+internal val MinimalScroll = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         // A little room at the edges, so a focused card's grown size and outline stay on screen.
         val margin = minOf(48f, containerSize / 10)

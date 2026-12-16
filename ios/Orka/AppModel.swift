@@ -101,7 +101,18 @@ final class AppModel {
 
     // MARK: Navigation
     var tab: AppTab = .home
-    var showPlayer = false
+    var showPlayer = false {
+        didSet {
+            // Movies and episodes don't keep playing in the mini player (Alex, Dec 2026): closing the player
+            // stops them and saves the spot, so the title's page shows again. Live TV keeps the mini player;
+            // picture in picture and Chromecast keep playing too.
+            guard oldValue, !showPlayer, player.isVod, !player.isPictureInPictureActive else { return }
+            #if os(iOS) && canImport(GoogleCast)
+            if CastController.shared.isCasting { return }
+            #endif
+            player.stop()
+        }
+    }
     var showSettings = false
     /// Set when the TV's QR code was opened from the Camera app: shows Send to TV for that TV.
     var sendToTVTarget: TVTransfer.Target?
