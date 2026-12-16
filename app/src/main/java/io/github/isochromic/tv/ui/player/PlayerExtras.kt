@@ -142,7 +142,7 @@ private fun playerIcon(name: String, stroke: List<String>, fill: List<String> = 
     return b.build()
 }
 
-private object PlayerIcons {
+internal object PlayerIcons {
     val Prev = playerIcon("Prev", listOf("M6,5 V19", "M19,5 L9,12 L19,19 Z"))
     val Next = playerIcon("Next", listOf("M18,5 V19", "M5,5 L15,12 L5,19 Z"))
     val Back = playerIcon("Back10", listOf("M4,12 A8,8 0 1 0 6.4,6.3", "M4,4 V8 H8"))
@@ -157,6 +157,15 @@ private object PlayerIcons {
         "M10.5,10.2 A2.2,2.2 0 1 0 10.5,13.8", "M17,10.2 A2.2,2.2 0 1 0 17,13.8",
     ))
     val Done = playerIcon("Done", listOf("M5,12.5 L10,17.5 L19,7"))
+    val Shuffle = playerIcon("Shuffle", listOf(
+        "M3.5,7 H7 C11,7 13,17 17,17 H20", "M3.5,17 H7 C11,17 13,7 17,7 H20",
+        "M17.5,4.5 L20,7 L17.5,9.5", "M17.5,14.5 L20,17 L17.5,19.5",
+    ))
+    val Eye = playerIcon("Eye", listOf(
+        "M2.5,12 C5,7 8.5,5 12,5 C15.5,5 19,7 21.5,12 C19,17 15.5,19 12,19 C8.5,19 5,17 2.5,12 Z",
+        "M12,9 A3,3 0 1 1 11.99,9 Z",
+    ))
+    val Restart = playerIcon("Restart", listOf("M4,12 A8,8 0 1 0 6.4,6.3", "M4,4 V8 H8"))
 }
 
 /** One row of round buttons under the time bar. [focused] is the one the remote is on. */

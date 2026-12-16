@@ -14,6 +14,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Locale
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -192,7 +194,21 @@ data class Episode(
     val plot: String?,
     val durationSec: Int?,
     val image: String?,
+    /** "Dec 7, 2021". */
+    val airDate: String? = null,
+    /** The file's picture: "1080p", "AV1", "HDR". */
+    val videoTags: List<String> = emptyList(),
+    /** "English DD+ 5.1 (+1)". */
+    val audio: String? = null,
+    /** "English SRT (+21)". */
+    val subtitle: String? = null,
 )
+
+/** Someone in a show's cast (photo from the server when there is one). */
+data class Person(val name: String, val role: String?, val image: String?)
+
+/** A season's own poster and name, when the source has them. */
+data class SeasonInfo(val number: Int, val name: String?, val poster: String?)
 
 data class SeriesInfo(
     val seriesId: String,
@@ -203,7 +219,106 @@ data class SeriesInfo(
     val backdrop: String?,
     val seasons: List<Int>,
     val episodes: Map<Int, List<Episode>>,
+    /** The show's title art (Jellyfin "Logo"), drawn in place of the name. */
+    val logo: String? = null,
+    /** "2021 - Present". */
+    val years: String? = null,
+    /** "TV-PG". */
+    val officialRating: String? = null,
+    /** Network: "ABC (US)". */
+    val studio: String? = null,
+    val runtimeMin: Int? = null,
+    val people: List<Person> = emptyList(),
+    val seasonInfo: Map<Int, SeasonInfo> = emptyMap(),
 )
+
+/** Short labels for a file's picture, sound and subtitles (show pages). Same words for every source. */
+object MediaLabels {
+    private val out = SimpleDateFormat("MMM d, yyyy", Locale.US)
+
+    /** "2021-12-07..." -> "Dec 7, 2021". */
+    fun date(s: String?): String? {
+        if (s == null || s.length < 10) return null
+        return runCatching {
+            val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(s.substring(0, 10)) ?: return null
+            synchronized(out) { out.format(d) }
+        }.getOrNull()
+    }
+
+    fun resolution(width: Int?, height: Int?): String? {
+        val w = width ?: 0
+        val h = height ?: 0
+        return when {
+            w >= 3200 || h >= 2000 -> "4K"
+            w >= 1800 || h >= 1000 -> "1080p"
+            w >= 1200 || h >= 700 -> "720p"
+            h > 0 -> "${h}p"
+            w > 0 -> "SD"
+            else -> null
+        }
+    }
+
+    fun videoCodec(c: String?): String? = when (val k = c?.lowercase()) {
+        null, "" -> null
+        "hevc", "h265" -> "HEVC"
+        "h264", "avc" -> "H.264"
+        "mpeg2video" -> "MPEG-2"
+        "mpeg4" -> "MPEG-4"
+        else -> k.uppercase()
+    }
+
+    fun language(code: String?): String? {
+        val c = code?.trim()?.lowercase()
+        if (c.isNullOrEmpty() || c == "und" || c == "unknown") return null
+        val name = runCatching { Locale(c).getDisplayLanguage(Locale.US) }.getOrNull()
+        return if (name.isNullOrEmpty() || name.equals(c, ignoreCase = true)) c.uppercase() else name
+    }
+
+    private fun audioCodec(c: String?, profile: String?): String? = when (c?.lowercase()) {
+        null, "" -> null
+        "eac3" -> if (profile?.contains("Atmos", true) == true) "DD+ Atmos" else "DD+"
+        "ac3" -> "DD"
+        "truehd" -> if (profile?.contains("Atmos", true) == true) "TrueHD Atmos" else "TrueHD"
+        "dts" -> if (profile?.contains("MA", false) == true || profile?.contains("HD", false) == true) "DTS-HD" else "DTS"
+        "aac" -> "AAC"
+        "opus" -> "Opus"
+        "flac" -> "FLAC"
+        "mp3" -> "MP3"
+        "vorbis" -> "Vorbis"
+        else -> c.uppercase()
+    }
+
+    private fun channels(n: Int?): String? = when (n) {
+        null, 0 -> null
+        1 -> "Mono"
+        2 -> "Stereo"
+        6 -> "5.1"
+        8 -> "7.1"
+        else -> "${n}ch"
+    }
+
+    /** "English DD+ 5.1 (+1)": the default track, plus how many others there are. */
+    fun audio(lang: String?, codec: String?, profile: String?, channels: Int?, others: Int): String? {
+        val parts = listOfNotNull(language(lang), audioCodec(codec, profile), channels(channels))
+        if (parts.isEmpty()) return null
+        return parts.joinToString(" ") + if (others > 0) " (+$others)" else ""
+    }
+
+    fun subtitle(lang: String?, codec: String?, others: Int): String? {
+        val kind = when (codec?.lowercase()) {
+            null, "" -> null
+            "subrip", "srt" -> "SRT"
+            "ass", "ssa" -> "ASS"
+            "pgssub", "hdmv_pgs_subtitle" -> "PGS"
+            "dvdsub", "dvd_subtitle" -> "VobSub"
+            "webvtt", "vtt" -> "VTT"
+            "mov_text" -> "Text"
+            else -> codec.uppercase()
+        }
+        val parts = listOfNotNull(language(lang) ?: "Unknown", kind)
+        return parts.joinToString(" ") + if (others > 0) " (+$others)" else ""
+    }
+}
 
 /** Movie and show pages (fetched when opened, never in bulk). Same rules as the iPhone app. */
 internal fun VodParser.parseMovieInfo(raw: String, item: VodItem): MovieInfo? {
@@ -248,9 +363,29 @@ internal fun VodParser.parseSeriesInfo(raw: String, item: VodItem): SeriesInfo? 
                 plot = ei?.str("plot"),
                 durationSec = ei?.str("duration_secs")?.toIntOrNull(),
                 image = ei?.str("movie_image")?.takeIf { it.startsWith("http") },
+                airDate = MediaLabels.date(ei?.str("releasedate") ?: ei?.str("air_date")),
+                videoTags = ei?.optJSONObject("video")?.let { v ->
+                    listOfNotNull(
+                        MediaLabels.resolution(v.str("width")?.toIntOrNull(), v.str("height")?.toIntOrNull()),
+                        MediaLabels.videoCodec(v.str("codec_name")),
+                    )
+                }.orEmpty(),
+                audio = ei?.optJSONObject("audio")?.let { a ->
+                    MediaLabels.audio(a.optJSONObject("tags")?.str("language"), a.str("codec_name"), a.str("profile"), a.str("channels")?.toIntOrNull(), 0)
+                },
             )
         }
     }
+    val seasonInfo = HashMap<Int, SeasonInfo>()
+    root.optJSONArray("seasons")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val n = o.str("season_number")?.toIntOrNull() ?: continue
+            val cover = (o.str("cover_big") ?: o.str("cover"))?.takeIf { it.startsWith("http") }
+            seasonInfo[n] = SeasonInfo(n, o.str("name"), cover)
+        }
+    }
+    val cast = info?.str("cast")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(20).orEmpty()
     return SeriesInfo(
         seriesId = item.itemId,
         name = info?.str("name") ?: item.name,
@@ -260,6 +395,10 @@ internal fun VodParser.parseSeriesInfo(raw: String, item: VodItem): SeriesInfo? 
         backdrop = info?.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") },
         seasons = bySeason.keys.sorted(),
         episodes = bySeason.mapValues { (_, v) -> v.sortedBy { it.number } },
+        years = (info?.str("releaseDate") ?: info?.str("releasedate"))?.take(4)?.takeIf { y -> y.all { it.isDigit() } },
+        runtimeMin = info?.str("episode_run_time")?.toIntOrNull()?.takeIf { it > 0 },
+        people = cast.map { Person(it, null, null) },
+        seasonInfo = seasonInfo,
     )
 }
 

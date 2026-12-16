@@ -1473,6 +1473,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { jf.setPlayed(p, itemId, played) } }
     }
 
+    /** Marks every episode of a show watched or not (one request for the show; the server marks each). */
+    fun setShowPlayed(item: VodItem, info: SeriesInfo, played: Boolean) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val ids = info.episodes.values.flatten().map { it.id } + item.itemId
+        val next = jfUserData.toMutableMap()
+        for (id in ids) {
+            val old = next[id] ?: JellyfinUserData(0.0, false, false, null)
+            next[id] = old.copy(played = played, position = 0.0)
+        }
+        jfUserData = next
+        loadVodResumes(p.id)
+        val gone = vodResumes.filterValues { it.item.key == item.key }.keys
+        if (gone.isNotEmpty()) { vodResumes = vodResumes - gone; saveVodResumes() }
+        jfResume = jfResume.filterNot { it.item.key == item.key }
+        viewModelScope.launch { runCatching { jf.setPlayed(p, item.itemId, played) } }
+    }
+
+    /** An episode's own server favorite (the show keeps its own). */
+    fun setJellyfinItemFavorite(itemId: String, favorite: Boolean) {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val old = jfUserData[itemId] ?: JellyfinUserData(0.0, false, false, null)
+        jfUserData = jfUserData + (itemId to old.copy(favorite = favorite))
+        viewModelScope.launch { runCatching { jf.setFavorite(p, itemId, favorite) } }
+    }
+
+    /** "More like this" on a show's page (Jellyfin only; IPTV providers don't say). */
+    suspend fun similarTitles(item: VodItem): List<VodItem> {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return emptyList()
+        return runCatching { jf.similar(p, item) }.getOrDefault(emptyList())
+    }
+
     /** The movie or episode behind a player channel, when it comes from a Jellyfin server. */
     fun jellyfinItemId(ch: Channel): String? = jfSessions[ch.streamId]?.itemId
 

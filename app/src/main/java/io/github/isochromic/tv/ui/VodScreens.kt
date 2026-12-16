@@ -325,7 +325,7 @@ fun VodSearchRow(vm: AppViewModel, query: String) {
 
 /** Poster with the title under it. OK opens the movie's or show's page. */
 @Composable
-private fun PosterCard(vm: AppViewModel, item: VodItem, rowKey: String, subtitle: String? = null, progress: Float? = null) {
+internal fun PosterCard(vm: AppViewModel, item: VodItem, rowKey: String, subtitle: String? = null, progress: Float? = null) {
     val focusKey = "$rowKey|${item.key}"
     val fr = remember { FocusRequester() }
     if (vm.vodFocusKey == focusKey) {
@@ -460,6 +460,14 @@ fun VodSyncPanel(vm: AppViewModel, kind: VodKind) {
 fun VodDetailScreen(vm: AppViewModel) {
     val item = vm.vodDetail ?: return
     BackHandler { vm.vodDetail = null }
+    if (item.kind == VodKind.SERIES) {
+        // Shows have their own Wholphin-style page (ShowPage.kt).
+        Box(Modifier.fillMaxSize()) {
+            ShowPage(vm, item)
+            if (vm.currentChannel == null || vm.playerMini) vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
+        }
+        return
+    }
     var backdrop by remember(item.key) { mutableStateOf<String?>(null) }
     val endPad = if (vm.miniPlayerShowing) (MINI_PLAYER_WIDTH + MINI_PLAYER_MARGIN + 20).dp else 56.dp
     Box(Modifier.fillMaxSize()) {
@@ -489,10 +497,7 @@ fun VodDetailScreen(vm: AppViewModel) {
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(8.dp))
-                when (item.kind) {
-                    VodKind.MOVIES -> MovieBody(vm, item) { backdrop = it }
-                    VodKind.SERIES -> ShowBody(vm, item) { backdrop = it }
-                }
+                MovieBody(vm, item) { backdrop = it }
             }
         }
         // While the player is full screen, it shows the picker itself.
@@ -573,168 +578,5 @@ private fun MovieBody(vm: AppViewModel, item: VodItem, onBackdrop: (String) -> U
         }
         error != null -> DimText("Couldn't load the details: $error")
         else -> DimText("Loading details…")
-    }
-}
-
-@Composable
-private fun ColumnScope.ShowBody(vm: AppViewModel, item: VodItem, onBackdrop: (String) -> Unit) {
-    var info by remember(item.key) { mutableStateOf<SeriesInfo?>(null) }
-    var error by remember(item.key) { mutableStateOf<String?>(null) }
-    var season by remember(item.key) { mutableStateOf<Int?>(null) }
-    val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(item.key) {
-        try {
-            val loaded = vm.seriesInfo(item)
-            season = vm.lastEpisode(item)?.episode?.season?.takeIf { it in loaded.seasons } ?: loaded.seasons.firstOrNull()
-            info = loaded
-            loaded.backdrop?.let(onBackdrop)
-            delay(100)
-            runCatching { firstFocus.requestFocus() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = vm.vodErrorText(e)
-        }
-    }
-    val i = info
-    Text(
-        metaLine(
-            item.year?.toString(), i?.genre,
-            i?.seasons?.size?.let { if (it == 1) "1 season" else "$it seasons" },
-            (i?.rating ?: item.rating)?.let { "★ %.1f".format(it) },
-        ),
-        fontSize = 15.sp, color = AppColors.TextDim,
-    )
-    i?.plot?.let {
-        Spacer(Modifier.height(12.dp))
-        Text(it, fontSize = 15.sp, color = AppColors.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    }
-    Spacer(Modifier.height(18.dp))
-    if (i == null) {
-        DimText(error?.let { "Couldn't load the episodes: $it" } ?: "Loading episodes…")
-        return
-    }
-    if (i.seasons.isEmpty()) {
-        DimText("No episodes yet.")
-        return
-    }
-    val last = vm.lastEpisode(item)
-    val resumeEp = last?.episode
-    val watchAgain = last?.finished == true
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (resumeEp != null) {
-            TvButton(
-                "${if (watchAgain) "Watch again" else "Resume"} S${resumeEp.season} E${resumeEp.number}",
-                onClick = {
-                    val eps = i.episodes[resumeEp.season].orEmpty().distinctBy { it.id }
-                    val queue = eps.mapNotNull { vm.vodChannel(item, it) }
-                    val idx = eps.indexOfFirst { it.id == resumeEp.id }
-                    if (idx >= 0) vm.playVod(queue, idx)
-                },
-                modifier = Modifier.focusRequester(firstFocus),
-            )
-        }
-        // Shuffle (Alex): every episode of every season, in random order, from the start of each.
-        TvButton(
-            "⤨  Shuffle",
-            onClick = {
-                val all = i.seasons.flatMap { s -> i.episodes[s].orEmpty() }.distinctBy { it.id }.shuffled()
-                val queue = all.mapNotNull { vm.vodChannel(item, it) }
-                if (queue.isNotEmpty()) vm.playVod(queue, 0, fromStart = true)
-            },
-            modifier = if (resumeEp == null) Modifier.focusRequester(firstFocus) else Modifier,
-        )
-        if (vm.vodSource?.isJellyfin == true) {
-            val fav = vm.isJellyfinFavorite(item.itemId)
-            TvButton(if (fav) "♥" else "♡", onClick = { vm.setJellyfinFavorite(item, !fav) })
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
-            itemsIndexed(i.seasons) { idx, s ->
-                SeasonChip("Season $s", selected = s == season, onClick = { season = s })
-            }
-        }
-    }
-    Spacer(Modifier.height(14.dp))
-    val eps = remember(i, season) { i.episodes[season].orEmpty().distinctBy { it.id } }
-    val queue = remember(eps) { eps.mapNotNull { vm.vodChannel(item, it) } }
-    val jelly = vm.vodSource?.isJellyfin == true
-    var menuFor by remember(item.key) { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(vertical = 4.dp)) {
-        itemsIndexed(eps, key = { _, e -> e.id }) { idx, e ->
-            val r = vm.vodResumes["vod.e.${e.id}"]
-            val dl = if (jelly) DownloadCenter.records.firstOrNull { it.playlistId == vm.vodSource?.id && it.itemId == e.id } else null
-            val watched = jelly && vm.isJellyfinPlayed(e.id)
-            Column {
-            TvRow(
-                onClick = { menuFor = null; vm.playVod(queue, idx) },
-                // Hold OK: Download / Mark watched (Jellyfin).
-                onLongClick = if (jelly) ({ menuFor = if (menuFor == e.id) null else e.id }) else null,
-            ) {
-                EpisodeThumb(e.image ?: i.backdrop, e.number)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("${e.number}. ${e.title}", fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    e.plot?.let { Text(it, fontSize = 13.sp, color = AppColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    if (r != null) {
-                        Spacer(Modifier.height(5.dp))
-                        ProgressLine(r.fraction, Modifier.width(220.dp), 3.dp)
-                    }
-                }
-                when {
-                    dl != null -> Text(
-                        if (dl.state == DownloadState.DONE) "↓ Downloaded · ${dl.quality.shortTitle}" else "↓ ${downloadStatus(dl)}",
-                        fontSize = 13.sp, color = AppColors.Accent, maxLines = 1,
-                    )
-                    watched -> Text("✓ Watched", fontSize = 13.sp, color = AppColors.Highlight)
-                    else -> minutes(e.durationSec)?.let { Text(it, fontSize = 14.sp, color = AppColors.TextDim) }
-                }
-            }
-            if (menuFor == e.id) {
-                Row(Modifier.padding(start = 160.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (dl == null) TvButton("↓  Download", onClick = { menuFor = null; vm.downloadTarget = item to e })
-                    else if (dl.state == DownloadState.DONE) TvButton("Delete download", onClick = { menuFor = null; DownloadCenter.remove(dl.id) }, danger = true)
-                    TvButton(if (watched) "Mark unwatched" else "Mark watched", onClick = { menuFor = null; vm.setJellyfinPlayed(e.id, !watched) })
-                }
-            }
-            }
-        }
-    }
-    if (jelly) DimText("Hold OK on an episode to download it or mark it watched.", Modifier.padding(top = 6.dp), size = 13)
-}
-
-/** A 16:9 still for an episode row (the episode's own image, else the show's backdrop, else its number). */
-@Composable
-private fun EpisodeThumb(url: String?, number: Int) {
-    Box(
-        Modifier.size(width = 128.dp, height = 72.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Card),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("E$number", fontSize = 15.sp, color = AppColors.TextDim)
-        if (url != null) {
-            val ctx = LocalContext.current
-            val req = remember(url) { ImageRequest.Builder(ctx).data(url).size(256, 144).crossfade(true).build() }
-            AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-    }
-}
-
-@Composable
-private fun SeasonChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(percent = 50)
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        onClick = onClick,
-        modifier = modifier.onFocusChanged { focused = it.isFocused },
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = glassColors(if (selected) AppColors.Accent.copy(alpha = 0.28f) else AppColors.Card),
-        border = glassBorder(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-    ) {
-        Text(
-            text,
-            modifier = Modifier.glassSheen(focused, shape).padding(horizontal = 18.dp, vertical = 8.dp),
-            fontSize = 15.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        )
     }
 }

@@ -304,7 +304,8 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
                         plot = o.str("Overview"),
                         durationSec = duration?.toInt(),
                         image = primaryTag(o)?.let { imageUrl(server, id, "Primary", it, 640) },
-                    )
+                        airDate = MediaLabels.date(o.str("PremiereDate")),
+                    ).withStreams(o)
                     JellyfinEntry(show, ep, ud, duration)
                 }
                 "Movie", "Series", "Video", "" -> {
@@ -331,6 +332,52 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
                 o.str("ParentBackdropItemId")?.let { return imageUrl(server, it, "Backdrop", tag, 1280) }
             }
             return null
+        }
+
+        private fun streams(o: JSONObject): List<JSONObject> {
+            val arr = o.optJSONArray("MediaSources")?.optJSONObject(0)?.optJSONArray("MediaStreams")
+                ?: o.optJSONArray("MediaStreams") ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+        }
+
+        /** Picture, sound and subtitle labels from the file's streams (only when the list asked for them). */
+        private fun Episode.withStreams(o: JSONObject): Episode {
+            val all = streams(o)
+            if (all.isEmpty()) return this
+            val video = all.firstOrNull { it.str("Type") == "Video" }
+            val tags = video?.let { v ->
+                listOfNotNull(
+                    MediaLabels.resolution(int(v, "Width"), int(v, "Height")),
+                    MediaLabels.videoCodec(v.str("Codec")),
+                    when (v.str("VideoRangeType")?.uppercase()) {
+                        null, "", "SDR", "UNKNOWN" -> if (v.str("VideoRange") == "HDR") "HDR" else null
+                        "DOVI", "DOVIWITHHDR10", "DOVIWITHHLG", "DOVIWITHSDR" -> "Dolby Vision"
+                        "HDR10PLUS" -> "HDR10+"
+                        else -> "HDR"
+                    },
+                )
+            }.orEmpty()
+            val audios = all.filter { it.str("Type") == "Audio" }
+            val a = audios.firstOrNull { it.optBoolean("IsDefault") } ?: audios.firstOrNull()
+            val subs = all.filter { it.str("Type") == "Subtitle" }
+            val sub = subs.firstOrNull { it.optBoolean("IsDefault") } ?: subs.firstOrNull()
+            return copy(
+                videoTags = tags,
+                audio = a?.let { MediaLabels.audio(it.str("Language"), it.str("Codec"), it.str("Profile"), int(it, "Channels"), audios.size - 1) },
+                subtitle = sub?.let { MediaLabels.subtitle(it.str("Language"), it.str("Codec"), subs.size - 1) },
+            )
+        }
+
+        /** Cast with photos: actors first, then guest stars (show pages). */
+        private fun peopleList(o: JSONObject, server: String): List<Person> {
+            val list = o.optJSONArray("People") ?: return emptyList()
+            val all = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            val order = listOf("Actor", "GuestStar")
+            return all.filter { it.str("Type") in order }.sortedBy { order.indexOf(it.str("Type")) }.take(24).mapNotNull { p ->
+                val name = p.str("Name") ?: return@mapNotNull null
+                val img = p.str("Id")?.let { id -> p.str("PrimaryImageTag")?.let { imageUrl(server, id, "Primary", it, 200) } }
+                Person(name, p.str("Role")?.takeIf { it.isNotBlank() }, img)
+            }
         }
 
         private fun people(o: JSONObject, type: String): String? {
@@ -362,7 +409,7 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
             return info to userData(o)
         }
 
-        fun seriesInfo(o: JSONObject, episodes: List<JellyfinEntry>, server: String, fallback: VodItem):
+        fun seriesInfo(o: JSONObject, episodes: List<JellyfinEntry>, server: String, fallback: VodItem, seasonList: List<JSONObject> = emptyList()):
             Pair<SeriesInfo, Map<String, JellyfinUserData>> {
             val bySeason = HashMap<Int, MutableList<Episode>>()
             val states = HashMap<String, JellyfinUserData>()
@@ -381,6 +428,25 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
                 // Specials (season 0) go last.
                 seasons = bySeason.keys.sortedBy { if (it == 0) Int.MAX_VALUE else it },
                 episodes = bySeason.mapValues { (_, v) -> v.sortedBy { it.number } },
+                logo = o.optJSONObject("ImageTags")?.str("Logo")?.let { tag -> o.str("Id")?.let { imageUrl(server, it, "Logo", tag, 600) } },
+                years = int(o, "ProductionYear")?.let { start ->
+                    val end = MediaLabels.date(o.str("EndDate"))?.takeLast(4)?.toIntOrNull()
+                    when {
+                        o.str("Status") == "Continuing" -> "$start - Present"
+                        end != null && end != start -> "$start - $end"
+                        else -> "$start"
+                    }
+                },
+                officialRating = o.str("OfficialRating"),
+                studio = o.optJSONArray("Studios")?.optJSONObject(0)?.str("Name"),
+                runtimeMin = seconds(o.opt("RunTimeTicks"))?.let { (it / 60).toInt() }?.takeIf { it > 0 },
+                people = peopleList(o, server),
+                seasonInfo = seasonList.mapNotNull { s ->
+                    val n = int(s, "IndexNumber") ?: return@mapNotNull null
+                    val id = s.str("Id")
+                    val poster = id?.let { sid -> primaryTag(s)?.let { imageUrl(server, sid, "Primary", it, 400) } }
+                    n to SeasonInfo(n, s.str("Name"), poster)
+                }.toMap(),
             )
             return info to states
         }
@@ -681,10 +747,24 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
     suspend fun seriesInfo(p: Playlist, item: VodItem): Pair<SeriesInfo, Map<String, JellyfinUserData>> = coroutineScope {
         val eps = async {
             get(p, listOf("/Shows/${item.itemId}/Episodes"), mapOf("userId" to (p.jellyfin?.userId ?: ""),
-                "Fields" to "Overview,MediaSources", "EnableImageTypes" to "Primary,Thumb", "ImageTypeLimit" to "1"))
+                "Fields" to "Overview,MediaSources,MediaStreams", "EnableImageTypes" to "Primary,Thumb", "ImageTypeLimit" to "1"))
+        }
+        // Season posters (optional: an older server or a failure just shows the show's poster).
+        val seasons = async {
+            runCatching {
+                parseList(get(p, listOf("/Shows/${item.itemId}/Seasons"), mapOf("userId" to (p.jellyfin?.userId ?: ""),
+                    "EnableImageTypes" to "Primary", "ImageTypeLimit" to "1")))
+            }.getOrDefault(emptyList())
         }
         val o = fetchItem(p, item.itemId)
-        seriesInfo(o, parseEntries(eps.await(), p.server), p.server, item)
+        seriesInfo(o, parseEntries(eps.await(), p.server), p.server, item, seasons.await())
+    }
+
+    /** "More like this" under a show or movie. */
+    suspend fun similar(p: Playlist, item: VodItem, limit: Int = 16): List<VodItem> {
+        val raw = get(p, listOf("/Items/${item.itemId}/Similar"), mapOf("userId" to (p.jellyfin?.userId ?: ""),
+            "Limit" to "$limit", "Fields" to LIST_FIELDS, "EnableImageTypes" to "Primary", "ImageTypeLimit" to "1"))
+        return parseEntries(raw, p.server).filter { it.episode == null && it.item.kind == item.kind }.map { it.item }
     }
 
     suspend fun userState(p: Playlist, itemId: String): JellyfinUserData? = userData(fetchItem(p, itemId))
