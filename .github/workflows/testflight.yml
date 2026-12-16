@@ -36,7 +36,7 @@ jobs:
             # kept in the archive; the upload step re-signs it for the App Store.
             archive_signing: CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER=
     name: Upload ${{ matrix.app }}
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
