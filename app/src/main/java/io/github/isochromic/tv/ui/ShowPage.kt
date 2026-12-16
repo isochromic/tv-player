@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -521,6 +522,7 @@ private fun SeasonPage(
 }
 
 /** Season 1 · Season 2 ...: moving onto a tab opens that season. Coming up from the episodes lands on the open one. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SeasonTabs(i: SeriesInfo, season: Int, focus: Map<Int, FocusRequester>, modifier: Modifier, onSeason: (Int) -> Unit) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (i.seasons.indexOf(season) - 2).coerceAtLeast(0))
