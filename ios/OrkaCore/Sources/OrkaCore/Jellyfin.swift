@@ -444,11 +444,26 @@ public struct JellyfinClient: Sendable {
     /// A show's page: details plus every episode (one request), and the watch state of each episode.
     public func seriesInfo(_ p: Playlist, item: VodItem) async throws -> (SeriesInfo, [String: JellyfinUserData]) {
         async let episodes = get(p, ["/Shows/\(item.itemId)/Episodes"], query: [
-            "userId": p.jellyfin?.userId ?? "", "Fields": "Overview", "EnableImageTypes": "Primary,Thumb", "ImageTypeLimit": "1",
+            "userId": p.jellyfin?.userId ?? "", "Fields": "Overview,MediaSources,MediaStreams",
+            "EnableImageTypes": "Primary,Thumb", "ImageTypeLimit": "1",
+        ])
+        // Season posters are optional: an older server or a failure just shows the show's poster.
+        async let seasons = try? get(p, ["/Shows/\(item.itemId)/Seasons"], query: [
+            "userId": p.jellyfin?.userId ?? "", "EnableImageTypes": "Primary", "ImageTypeLimit": "1",
         ])
         let o = try await fetchItem(p, id: item.itemId)
         let eps = Self.parseEntries(try await episodes, server: p.server)
-        return Self.seriesInfo(o, episodes: eps, server: p.server, fallback: item)
+        let seasonList = (await seasons).map { Self.parseList($0) } ?? []
+        return Self.seriesInfo(o, episodes: eps, server: p.server, fallback: item, seasons: seasonList)
+    }
+
+    /// "More like this" under a show or movie.
+    public func similar(_ p: Playlist, item: VodItem, limit: Int = 16) async throws -> [VodItem] {
+        let data = try await get(p, ["/Items/\(item.itemId)/Similar"], query: [
+            "userId": p.jellyfin?.userId ?? "", "Limit": String(limit), "Fields": Self.listFields,
+            "EnableImageTypes": "Primary", "ImageTypeLimit": "1",
+        ])
+        return Self.parseEntries(data, server: p.server).filter { $0.episode == nil && $0.item.kind == item.kind }.map(\.item)
     }
 
     // MARK: Watch state
@@ -677,7 +692,7 @@ public struct JellyfinClient: Sendable {
         return comps.url
     }
 
-    public enum ImageKind: String, Sendable { case primary = "Primary", backdrop = "Backdrop", thumb = "Thumb" }
+    public enum ImageKind: String, Sendable { case primary = "Primary", backdrop = "Backdrop", thumb = "Thumb", logo = "Logo" }
 
     public static func imageURL(_ server: String, itemId: String, kind: ImageKind, tag: String?, maxWidth: Int) -> String {
         let index = kind == .backdrop ? "/0" : ""
@@ -788,9 +803,11 @@ public struct JellyfinClient: Sendable {
             } else {
                 still = nil
             }
-            let ep = Episode(id: id, season: (o["ParentIndexNumber"] as? NSNumber)?.intValue ?? 1,
+            var ep = Episode(id: id, season: (o["ParentIndexNumber"] as? NSNumber)?.intValue ?? 1,
                              number: (o["IndexNumber"] as? NSNumber)?.intValue ?? 0, title: name,
-                             ext: container(o), plot: o.str("Overview"), duration: duration.map { Int($0) }, image: still)
+                             ext: container(o), plot: o.str("Overview"), duration: duration.map { Int($0) }, image: still,
+                             airDate: MediaLabels.date(o.str("PremiereDate")))
+            addStreams(&ep, o)
             return JellyfinEntry(item: show, episode: ep, userData: ud, duration: duration)
         case "Movie", "Series", "Video", "":
             let kind: ContentKind = type == "Series" ? .series : .movies
@@ -813,6 +830,52 @@ public struct JellyfinClient: Sendable {
             return imageURL(server, itemId: pid, kind: .backdrop, tag: tag, maxWidth: 1280)
         }
         return nil
+    }
+
+    static func streams(_ o: [String: Any]) -> [[String: Any]] {
+        if let sources = o["MediaSources"] as? [[String: Any]], let list = sources.first?["MediaStreams"] as? [[String: Any]] { return list }
+        return o["MediaStreams"] as? [[String: Any]] ?? []
+    }
+
+    /// Picture, sound and subtitle labels from the file's streams (only when the list asked for them).
+    static func addStreams(_ ep: inout Episode, _ o: [String: Any]) {
+        let all = streams(o)
+        guard !all.isEmpty else { return }
+        func int(_ d: [String: Any], _ k: String) -> Int? { (d[k] as? NSNumber)?.intValue }
+        if let v = all.first(where: { $0.str("Type") == "Video" }) {
+            var tags = [MediaLabels.resolution(width: int(v, "Width"), height: int(v, "Height")), MediaLabels.videoCodec(v.str("Codec"))]
+            switch v.str("VideoRangeType")?.uppercased() ?? "" {
+            case "", "SDR", "UNKNOWN": tags.append(v.str("VideoRange") == "HDR" ? "HDR" : nil)
+            case "DOVI", "DOVIWITHHDR10", "DOVIWITHHLG", "DOVIWITHSDR": tags.append("Dolby Vision")
+            case "HDR10PLUS": tags.append("HDR10+")
+            default: tags.append("HDR")
+            }
+            ep.videoTags = tags.compactMap { $0 }
+        }
+        let audios = all.filter { $0.str("Type") == "Audio" }
+        if let a = audios.first(where: { ($0["IsDefault"] as? Bool) == true }) ?? audios.first {
+            ep.audio = MediaLabels.audio(language: a.str("Language"), codec: a.str("Codec"), profile: a.str("Profile"),
+                                         channels: int(a, "Channels"), others: audios.count - 1)
+        }
+        let subs = all.filter { $0.str("Type") == "Subtitle" }
+        if let t = subs.first(where: { ($0["IsDefault"] as? Bool) == true }) ?? subs.first {
+            ep.subtitle = MediaLabels.subtitle(language: t.str("Language"), codec: t.str("Codec"), others: subs.count - 1)
+        }
+    }
+
+    /// Cast with photos: actors first, then guest stars (show pages).
+    static func peopleList(_ o: [String: Any], server: String) -> [Person] {
+        guard let list = o["People"] as? [[String: Any]] else { return [] }
+        let order = ["Actor", "GuestStar"]
+        return list.filter { order.contains($0.str("Type") ?? "") }
+            .sorted { (order.firstIndex(of: $0.str("Type") ?? "") ?? 9) < (order.firstIndex(of: $1.str("Type") ?? "") ?? 9) }
+            .prefix(24)
+            .compactMap { p in
+                guard let name = p.str("Name") else { return nil }
+                var img: String?
+                if let id = p.str("Id"), let tag = p.str("PrimaryImageTag") { img = imageURL(server, itemId: id, kind: .primary, tag: tag, maxWidth: 200) }
+                return Person(name: name, role: p.str("Role"), image: img)
+            }
     }
 
     static func people(_ o: [String: Any], type: String) -> String? {
@@ -849,7 +912,7 @@ public struct JellyfinClient: Sendable {
     }
 
     static func seriesInfo(_ o: [String: Any], episodes: [JellyfinEntry], server: String,
-                           fallback: VodItem) -> (SeriesInfo, [String: JellyfinUserData]) {
+                           fallback: VodItem, seasons seasonList: [[String: Any]] = []) -> (SeriesInfo, [String: JellyfinUserData]) {
         var bySeason: [Int: [Episode]] = [:]
         var states: [String: JellyfinUserData] = [:]
         for e in episodes {
@@ -857,6 +920,8 @@ public struct JellyfinClient: Sendable {
             bySeason[ep.season, default: []].append(ep)
             if let ud = e.userData { states[ep.id] = ud }
         }
+        // The show's own state (its heart), keyed by the show's id.
+        if let ud = userData(o) { states[fallback.itemId] = ud }
         for k in bySeason.keys { bySeason[k]?.sort { $0.number < $1.number } }
         let rating = (o["CommunityRating"] as? NSNumber)?.doubleValue
         let tag = primaryTag(o)
@@ -873,7 +938,25 @@ public struct JellyfinClient: Sendable {
             backdrop: backdrop(o, server: server),
             // Specials (season 0) go last.
             seasons: bySeason.keys.sorted { ($0 == 0 ? Int.max : $0) < ($1 == 0 ? Int.max : $1) },
-            episodes: bySeason
+            episodes: bySeason,
+            logo: (o["ImageTags"] as? [String: Any])?.str("Logo").map {
+                imageURL(server, itemId: fallback.itemId, kind: .logo, tag: $0, maxWidth: 600)
+            },
+            years: (o["ProductionYear"] as? NSNumber).map { start -> String in
+                let end = MediaLabels.date(o.str("EndDate")).flatMap { Int($0.suffix(4)) }
+                if o.str("Status") == "Continuing" { return "\(start.intValue) - Present" }
+                if let end, end != start.intValue { return "\(start.intValue) - \(end)" }
+                return "\(start.intValue)"
+            },
+            officialRating: o.str("OfficialRating"),
+            studio: (o["Studios"] as? [[String: Any]])?.first?.str("Name"),
+            runtimeMinutes: seconds(o["RunTimeTicks"]).map { Int($0 / 60) }.flatMap { $0 > 0 ? $0 : nil },
+            people: peopleList(o, server: server),
+            seasonInfo: Dictionary(seasonList.compactMap { s -> (Int, SeasonInfo)? in
+                guard let n = (s["IndexNumber"] as? NSNumber)?.intValue else { return nil }
+                let poster = s.str("Id").flatMap { id in primaryTag(s).map { imageURL(server, itemId: id, kind: .primary, tag: $0, maxWidth: 400) } }
+                return (n, SeasonInfo(number: n, name: s.str("Name"), poster: poster))
+            }, uniquingKeysWith: { a, _ in a })
         )
         return (info, states)
     }

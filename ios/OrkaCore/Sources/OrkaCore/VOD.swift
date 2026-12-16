@@ -84,8 +84,30 @@ public struct Episode: Codable, Hashable, Identifiable, Sendable {
     /// Seconds.
     public var duration: Int?
     public var image: String?
+    /// "Dec 7, 2021".
+    public var airDate: String? = nil
+    /// The file's picture: "1080p", "AV1", "HDR".
+    public var videoTags: [String]? = nil
+    /// "English DD+ 5.1 (+1)".
+    public var audio: String? = nil
+    /// "English SRT (+21)".
+    public var subtitle: String? = nil
 
     public var playsOnApple: Bool { VodFormat.playsOnApple(ext) }
+}
+
+/// Someone in a show's cast (photo from the server when there is one).
+public struct Person: Codable, Hashable, Sendable {
+    public var name: String
+    public var role: String?
+    public var image: String?
+}
+
+/// A season's own poster and name, when the source has them.
+public struct SeasonInfo: Codable, Hashable, Sendable {
+    public var number: Int
+    public var name: String?
+    public var poster: String?
 }
 
 /// A show's page with its seasons and episodes: fetched when the user opens it.
@@ -102,6 +124,119 @@ public struct SeriesInfo: Codable, Hashable, Sendable {
     /// Season numbers in order, each with its episodes in order.
     public var seasons: [Int]
     public var episodes: [Int: [Episode]]
+    /// The show's title art (Jellyfin "Logo"), drawn in place of the name.
+    public var logo: String? = nil
+    /// "2021 - Present".
+    public var years: String? = nil
+    /// "TV-PG".
+    public var officialRating: String? = nil
+    /// Network: "ABC (US)".
+    public var studio: String? = nil
+    public var runtimeMinutes: Int? = nil
+    public var people: [Person]? = nil
+    public var seasonInfo: [Int: SeasonInfo]? = nil
+
+    /// "Season 2", or the season's own name; season 0 is "Specials".
+    public func seasonName(_ n: Int) -> String {
+        if let name = seasonInfo?[n]?.name, !name.isEmpty { return name }
+        return n == 0 ? "Specials" : "Season \(n)"
+    }
+}
+
+/// Short labels for a file's picture, sound and subtitles (show pages). Same words as the Android app's MediaLabels.
+public enum MediaLabels {
+    /// "2021-12-07..." -> "Dec 7, 2021".
+    public static func date(_ s: String?) -> String? {
+        guard let s, s.count >= 10 else { return nil }
+        let inF = DateFormatter()
+        inF.locale = Locale(identifier: "en_US_POSIX")
+        inF.timeZone = TimeZone(identifier: "UTC")
+        inF.dateFormat = "yyyy-MM-dd"
+        guard let d = inF.date(from: String(s.prefix(10))) else { return nil }
+        let out = DateFormatter()
+        out.locale = Locale(identifier: "en_US")
+        out.timeZone = TimeZone(identifier: "UTC")
+        out.dateFormat = "MMM d, yyyy"
+        return out.string(from: d)
+    }
+
+    public static func resolution(width: Int?, height: Int?) -> String? {
+        let w = width ?? 0, h = height ?? 0
+        if w >= 3200 || h >= 2000 { return "4K" }
+        if w >= 1800 || h >= 1000 { return "1080p" }
+        if w >= 1200 || h >= 700 { return "720p" }
+        if h > 0 { return "\(h)p" }
+        if w > 0 { return "SD" }
+        return nil
+    }
+
+    public static func videoCodec(_ c: String?) -> String? {
+        guard let k = c?.lowercased(), !k.isEmpty else { return nil }
+        switch k {
+        case "hevc", "h265": return "HEVC"
+        case "h264", "avc": return "H.264"
+        case "mpeg2video": return "MPEG-2"
+        case "mpeg4": return "MPEG-4"
+        default: return k.uppercased()
+        }
+    }
+
+    public static func language(_ code: String?) -> String? {
+        guard let c = code?.trimmingCharacters(in: .whitespaces).lowercased(), !c.isEmpty, c != "und", c != "unknown" else { return nil }
+        if let name = Locale(identifier: "en_US").localizedString(forLanguageCode: c), name.lowercased() != c { return name }
+        return c.uppercased()
+    }
+
+    static func audioCodec(_ c: String?, profile: String?) -> String? {
+        guard let k = c?.lowercased(), !k.isEmpty else { return nil }
+        let atmos = profile?.localizedCaseInsensitiveContains("Atmos") ?? false
+        switch k {
+        case "eac3": return atmos ? "DD+ Atmos" : "DD+"
+        case "ac3": return "DD"
+        case "truehd": return atmos ? "TrueHD Atmos" : "TrueHD"
+        case "dts": return (profile?.contains("MA") ?? false) || (profile?.contains("HD") ?? false) ? "DTS-HD" : "DTS"
+        case "aac": return "AAC"
+        case "opus": return "Opus"
+        case "flac": return "FLAC"
+        case "mp3": return "MP3"
+        case "vorbis": return "Vorbis"
+        default: return k.uppercased()
+        }
+    }
+
+    static func channels(_ n: Int?) -> String? {
+        switch n ?? 0 {
+        case 0: return nil
+        case 1: return "Mono"
+        case 2: return "Stereo"
+        case 6: return "5.1"
+        case 8: return "7.1"
+        default: return "\(n ?? 0)ch"
+        }
+    }
+
+    /// "English DD+ 5.1 (+1)": the default track, plus how many others there are.
+    public static func audio(language lang: String?, codec: String?, profile: String?, channels ch: Int?, others: Int) -> String? {
+        let parts = [language(lang), audioCodec(codec, profile: profile), channels(ch)].compactMap { $0 }
+        guard !parts.isEmpty else { return nil }
+        return parts.joined(separator: " ") + (others > 0 ? " (+\(others))" : "")
+    }
+
+    public static func subtitle(language lang: String?, codec: String?, others: Int) -> String? {
+        let kind: String?
+        switch codec?.lowercased() ?? "" {
+        case "": kind = nil
+        case "subrip", "srt": kind = "SRT"
+        case "ass", "ssa": kind = "ASS"
+        case "pgssub", "hdmv_pgs_subtitle": kind = "PGS"
+        case "dvdsub", "dvd_subtitle": kind = "VobSub"
+        case "webvtt", "vtt": kind = "VTT"
+        case "mov_text": kind = "Text"
+        default: kind = codec?.uppercased()
+        }
+        let parts = [language(lang) ?? "Unknown", kind].compactMap { $0 }
+        return parts.joined(separator: " ") + (others > 0 ? " (+\(others))" : "")
+    }
 }
 
 // MARK: - Parsing
@@ -223,10 +358,29 @@ public enum VodParser {
         )
     }
 
+    struct RawStream: Decodable {
+        let codec_name: FlexString?
+        let width: FlexString?
+        let height: FlexString?
+        let channels: FlexString?
+        let profile: FlexString?
+    }
+
     struct RawEpisodeInfo: Decodable {
         let plot: FlexString?
         let duration_secs: FlexString?
         let movie_image: FlexString?
+        let releasedate: FlexString?
+        let air_date: FlexString?
+        let video: Lossy<RawStream>?
+        let audio: Lossy<RawStream>?
+    }
+
+    struct RawSeason: Decodable {
+        let season_number: FlexString?
+        let name: FlexString?
+        let cover: FlexString?
+        let cover_big: FlexString?
     }
 
     struct RawEpisode: Decodable {
@@ -247,6 +401,7 @@ public enum VodParser {
         let releaseDate: FlexString?
         let cover: FlexString?
         let backdrop_path: Lossy<[FlexString]>?
+        let episode_run_time: FlexString?
     }
 
     /// Providers send episodes as {"1": [...], "2": [...]} or as [[...], [...]].
@@ -267,6 +422,7 @@ public enum VodParser {
     struct RawSeries: Decodable {
         let info: Lossy<RawSeriesInfo>?
         let episodes: RawEpisodes?
+        let seasons: Lossy<[Lossy<RawSeason>]>?
     }
 
     public static func parseSeriesInfo(_ data: Data, seriesId: String, fallback: VodItem? = nil) -> SeriesInfo? {
@@ -286,11 +442,29 @@ public enum VodParser {
                     ext: e.container_extension?.value?.lowercased(),
                     plot: info?.plot?.value,
                     duration: info?.duration_secs?.value.flatMap { Int($0) },
-                    image: info?.movie_image?.value.flatMap { $0.hasPrefix("http") ? $0 : nil }
+                    image: info?.movie_image?.value.flatMap { $0.hasPrefix("http") ? $0 : nil },
+                    airDate: MediaLabels.date(info?.releasedate?.value ?? info?.air_date?.value),
+                    videoTags: info?.video?.value.map { v in
+                        [MediaLabels.resolution(width: v.width?.value.flatMap { Int($0) }, height: v.height?.value.flatMap { Int($0) }),
+                         MediaLabels.videoCodec(v.codec_name?.value)].compactMap { $0 }
+                    },
+                    audio: info?.audio?.value.flatMap { a in
+                        MediaLabels.audio(language: nil, codec: a.codec_name?.value, profile: a.profile?.value,
+                                          channels: a.channels?.value.flatMap { Int($0) }, others: 0)
+                    }
                 ))
             }
         }
         for k in bySeason.keys { bySeason[k]?.sort { $0.number < $1.number } }
+        var seasonInfo: [Int: SeasonInfo] = [:]
+        for raw in root.seasons?.value ?? [] {
+            guard let r = raw.value, let n = r.season_number?.value.flatMap({ Int($0) }) else { continue }
+            let cover = (r.cover_big?.value ?? r.cover?.value).flatMap { $0.hasPrefix("http") ? $0 : nil }
+            seasonInfo[n] = SeasonInfo(number: n, name: r.name?.value, poster: cover)
+        }
+        let cast = (i?.cast?.value ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.prefix(20).map { Person(name: $0, role: nil, image: nil) }
+        let year = i?.releaseDate?.value.map { String($0.prefix(4)) }.flatMap { y in y.allSatisfy(\.isNumber) && y.count == 4 ? y : nil }
         return SeriesInfo(
             seriesId: seriesId,
             name: i?.name?.value ?? fallback?.name ?? "Untitled",
@@ -302,7 +476,11 @@ public enum VodParser {
             poster: (i?.cover?.value ?? fallback?.poster).flatMap { $0.hasPrefix("http") ? $0 : nil },
             backdrop: i?.backdrop_path?.value?.compactMap(\.value).first { $0.hasPrefix("http") },
             seasons: bySeason.keys.sorted(),
-            episodes: bySeason
+            episodes: bySeason,
+            years: year,
+            runtimeMinutes: i?.episode_run_time?.value.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil },
+            people: cast.isEmpty ? nil : Array(cast),
+            seasonInfo: seasonInfo.isEmpty ? nil : seasonInfo
         )
     }
 }

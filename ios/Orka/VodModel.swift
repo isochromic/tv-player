@@ -415,9 +415,16 @@ final class VodModel {
     }
 
     func movieInfo(_ item: VodItem, playlist p: Playlist) async throws -> MovieInfo {
-        if let hit = movieInfos[item.id] { return hit }
+        // Jellyfin: always ask again, so favorites and watched marks set in other apps show up (the saved copy
+        // is only a fallback).
+        if !p.isJellyfin, let hit = movieInfos[item.id] { return hit }
         if p.isJellyfin {
-            let (info, state) = try await jellyfin.movieInfo(p, item: item)
+            let fetched: (MovieInfo, JellyfinUserData?)
+            do { fetched = try await jellyfin.movieInfo(p, item: item) } catch {
+                if let hit = movieInfos[item.id] { return hit }
+                throw error
+            }
+            let (info, state) = fetched
             movieInfos[item.id] = info
             if let state { applyServerState(p, item: item, episode: nil, state: state, duration: info.duration.map { Double($0) }) }
             return info
@@ -428,10 +435,16 @@ final class VodModel {
     }
 
     func seriesInfo(_ item: VodItem, playlist p: Playlist) async throws -> SeriesInfo {
-        if let hit = seriesInfos[item.id] { return hit }
+        if !p.isJellyfin, let hit = seriesInfos[item.id] { return hit }
         if p.isJellyfin {
-            let (info, states) = try await jellyfin.seriesInfo(p, item: item)
+            let fetched: (SeriesInfo, [String: JellyfinUserData])
+            do { fetched = try await jellyfin.seriesInfo(p, item: item) } catch {
+                if let hit = seriesInfos[item.id] { return hit }
+                throw error
+            }
+            let (info, states) = fetched
             seriesInfos[item.id] = info
+            if let show = states[item.itemId] { favoriteMarks["\(p.id):\(item.itemId)"] = show.favorite }
             for eps in info.episodes.values {
                 for ep in eps {
                     if let st = states[ep.id] {
@@ -621,11 +634,11 @@ final class VodModel {
         Task.detached(priority: .utility) { try? await client.setFavorite(p, itemId: episode.id, favorite: on) }
     }
 
-    /// The show's (or movie's) own favorite mark, for its page. Asked once.
+    /// The show's (or movie's) own favorite mark, for its page. Asked each time the page opens (it can change
+    /// in Jellyfin's other apps).
     func loadFavorite(_ item: VodItem, playlist p: Playlist) {
         guard p.isJellyfin else { return }
         let key = "\(p.id):\(item.itemId)"
-        guard favoriteMarks[key] == nil else { return }
         let client = jellyfin
         Task { [weak self] in
             if let state = try? await client.userState(p, itemId: item.itemId) { self?.favoriteMarks[key] = state.favorite }
@@ -642,6 +655,37 @@ final class VodModel {
         serverFavorites[item.kind] = list
         let client = jellyfin
         Task.detached(priority: .utility) { try? await client.setFavorite(p, itemId: item.itemId, favorite: on) }
+    }
+
+    /// "More like this" on a show's page (Jellyfin only; IPTV providers don't say).
+    func similar(_ item: VodItem, playlist p: Playlist) async -> [VodItem] {
+        guard p.isJellyfin else { return [] }
+        return (try? await jellyfin.similar(p, item: item)) ?? []
+    }
+
+    /// Marks every episode of a show watched or not (one request for the show; the server marks each).
+    func setShowWatched(_ item: VodItem, info: SeriesInfo, watched: Bool, playlist p: Playlist) {
+        loadResumes(p.id)
+        for eps in info.episodes.values {
+            for ep in eps {
+                let sid = Self.streamId(item, ep)
+                if watched {
+                    let d = Double(ep.duration ?? 0)
+                    let full = d > 0 ? d : max(1, resumes[sid]?.duration ?? 1)
+                    resumes[sid] = Resume(item: item, episode: ep, position: full, duration: full, updated: Date())
+                } else {
+                    resumes[sid] = nil
+                }
+            }
+        }
+        saveResumes()
+        guard p.isJellyfin else { return }
+        let client = jellyfin
+        Task.detached(priority: .utility) { try? await client.setPlayed(p, itemId: item.itemId, played: watched) }
+    }
+
+    func isWatched(_ item: VodItem, _ episode: Episode) -> Bool {
+        resumes[Self.streamId(item, episode)]?.finished ?? false
     }
 
     func resumePosition(for channel: Channel) -> Double? {
