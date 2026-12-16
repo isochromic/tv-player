@@ -202,8 +202,11 @@ struct ShowPageView: View {
                 } label: {
                     Label(target.1, systemImage: "play.fill")
                         .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .padding(.horizontal, 8).padding(.vertical, 6)
                 }
+                .layoutPriority(1)
                 .buttonStyle(.glassProminent)
                 .tint(model.accent)
             }
@@ -223,6 +226,7 @@ struct ShowPageView: View {
                 }
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     /// Resume where you were, else the first episode not watched yet, else the first.
@@ -393,13 +397,22 @@ struct SeasonPageView: View {
                     tabs(current, pad: pad)
                     TitleArt(logo: info.logo, name: info.name, height: wide ? 64 : 48)
                         .padding(.horizontal, pad)
-                    if let ep {
-                        details(ep, wide: wide)
-                            .padding(.horizontal, pad)
-                            .frame(maxWidth: wide ? 700 : .infinity, alignment: .leading)
+                    if wide {
+                        if let ep {
+                            details(ep, wide: wide)
+                                .padding(.horizontal, pad)
+                                .frame(maxWidth: 700, alignment: .leading)
+                        }
+                        strip(eps, selectedId: ep?.id, wide: wide, pad: pad)
+                        if let ep { buttons(ep, in: eps).padding(.horizontal, pad) }
+                    } else {
+                        // iPhone: one row per episode, top to bottom; tap a row to play it.
+                        LazyVStack(alignment: .leading, spacing: 20) {
+                            ForEach(eps) { e in episodeRow(e, in: eps) }
+                        }
+                        .padding(.horizontal, pad)
+                        .padding(.top, 4)
                     }
-                    strip(eps, selectedId: ep?.id, wide: wide, pad: pad)
-                    if let ep { buttons(ep, in: eps).padding(.horizontal, pad) }
                 }
                 .padding(.vertical, 12)
             }
@@ -531,6 +544,61 @@ struct SeasonPageView: View {
         }
     }
 
+    /// iPhone row: picture, number and title, date and length, summary. Touch and hold for more.
+    private func episodeRow(_ ep: Episode, in eps: [Episode]) -> some View {
+        let r = model.vod.resumes[VodModel.streamId(item, ep)]
+        let left: String? = (r != nil && r?.finished == false)
+            ? shortMinutes(ep.duration.map { max(0, $0 - Int(r!.position)) }).map { "\($0) left" } : nil
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                Button {
+                    play(ep, in: eps, fromStart: false)
+                } label: {
+                    HStack(alignment: .center, spacing: 12) {
+                        episodeCard(ep, width: 148, selected: false)
+                            .overlay {
+                                if ep.playsOnApple {
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 34, height: 34)
+                                        .background(.black.opacity(0.5), in: Circle())
+                                }
+                            }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ep.season == 0 ? "Special \(ep.number)" : "Episode \(ep.number)")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(ep.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            let meta = dotLine([ep.airDate, shortMinutes(ep.duration), left])
+                            if !meta.isEmpty {
+                                Text(meta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!ep.playsOnApple)
+                if jellyfin != nil, ep.playsOnApple { DownloadButton(item: item, episode: ep, compact: true) }
+            }
+            if let plot = ep.plot {
+                Text(plot).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+            }
+            if !ep.playsOnApple {
+                Text("This file type (\((ep.ext ?? "?").uppercased())) can't play on \(vodDeviceName) yet.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .contentShape(Rectangle())
+        .contextMenu { menu(ep, in: eps) }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
     private func episodeCard(_ ep: Episode, width: CGFloat, selected isSelected: Bool) -> some View {
         let r = model.vod.resumes[VodModel.streamId(item, ep)]
         let watched = r?.finished ?? false
@@ -596,11 +664,14 @@ struct SeasonPageView: View {
             } label: {
                 Label(canResume ? "Resume" : "Play", systemImage: "play.fill")
                     .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .padding(.horizontal, 8).padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent)
             .tint(model.accent)
             .disabled(!ep.playsOnApple)
+            .layoutPriority(1)
             if canResume {
                 RoundIconButton(systemImage: "arrow.counterclockwise", label: "Start over") { play(ep, in: eps, fromStart: true) }
             }
@@ -618,6 +689,7 @@ struct SeasonPageView: View {
                 if ep.playsOnApple { DownloadButton(item: item, episode: ep, compact: true) }
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func play(_ ep: Episode, in eps: [Episode], fromStart: Bool) {
