@@ -374,6 +374,17 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   the service runs them one at a time in order). iPhone/iPad/Mac: toolbar button on `SeasonPageView` (`SeasonDownloadButton` /
   `SeasonDownloadSheet`; menu to delete the season's downloads once all are there); the background session runs 2 at a time
   (`httpMaximumConnectionsPerHost`), and a record stays "Waiting" until its first bytes.
+- Other libraries (Alex, Dec 2026; mockups "Kroma other Jellyfin libraries mockups", boards 1, 2, 5): Movies/Shows ask
+  for every Movie/Series on the server, whatever library it's in, so only libraries of OTHER types need this (home videos,
+  music videos, mixed folders; music/photos are listed with a "can't play yet" note). Rules in `OrkaCore/JellyfinMedia.swift`
+  (unit-tested) / `data/JellyfinMedia.kt`: `/UserViews` minus movies/tvshows/livetv/playlists/boxsets/books/trailers;
+  folder pages = `ParentId` non-recursive (folders = `IsFolder`, titles = Movie/Video/MusicVideo/Series/Episode), "All videos"
+  = recursive Movie,Video,MusicVideo; Continue watching per library (`ParentId` + IsResumable). Video/MusicVideo items are
+  `VodItem` movies, so the movie page, playing, resume, downloads all work unchanged. List saved per server
+  (`jellyfin_libraries_<playlistId>`), refreshed when Home opens. iPhone: Home ⌄ menu "More from <server>" →
+  `LibraryPageView` (`Views/LibraryViews.swift`, `LibraryRoute`); Mac: sidebar items after Shows (`AppTab.otherLibrary`,
+  `model.openLibrary`); TV: side menu items after Shows (`Section.LIBRARY` + `vm.openLibrary`, `MenuTarget` in AppRoot),
+  `ui/LibraryScreen.kt` (4 wide cards across; Back goes up a folder). Follows the Movies/Shows source; never merged.
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of
