@@ -60,8 +60,8 @@ struct RootView: View {
         @Bindable var model = model
         TabView(selection: $model.tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
-            // "Live TV" on iPhone: it shows channel lists, not a time grid (the Mac and TV keep "Guide").
-            Tab("Live TV", systemImage: "list.bullet.rectangle", value: AppTab.guide) { GuideView() }
+            // "Live TV" on iPhone: its own compact time grid (PhoneGuideView, Dec 2026); the iPad and Mac keep "Guide".
+            Tab("Live TV", systemImage: "list.bullet.rectangle", value: AppTab.guide) { PhoneGuideView() }
             Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
             // The iPhone tab bar holds five items and a search tab counts as one. Default: Movies and
             // Shows tabs, with Search as a magnifying glass at the top of each tab (`searchButton()`).

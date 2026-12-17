@@ -120,16 +120,8 @@ struct GuideView: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.channels.isEmpty && model.allChannelCount > 0 {
-            VStack(spacing: 12) {
-                Text("All channel groups are hidden").font(.headline)
-                Button("Choose groups") { model.showSettings = true }
-                    .buttonStyle(.glassProminent)
-            }
-            .padding(.top, 60)
-            .frame(maxWidth: .infinity)
-        } else if model.channels.isEmpty {
-            emptyState
+        if model.channels.isEmpty {
+            States()
         } else if !built {
             Color.clear.frame(height: 1) // first build is a moment away; don't flash "no matches"
         } else if sections.isEmpty {
@@ -171,38 +163,6 @@ struct GuideView: View {
         .padding(.bottom, 2)
     }
 
-    @ViewBuilder
-    private var emptyState: some View {
-        VStack(spacing: 14) {
-            if model.active?.isJellyfin == true {
-                Image(systemName: "server.rack").font(.largeTitle).foregroundStyle(.secondary)
-                Text("No Live TV from Jellyfin yet").font(.headline)
-                Text("Your server's movies and shows are in Movies and Shows. Switch to an IPTV playlist in Settings for live channels.")
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            } else {
-            switch model.syncStates[.live] ?? .idle {
-            case .syncing:
-                ProgressView()
-                Text("Loading channels…").foregroundStyle(.secondary)
-                Text("Big playlists can take a moment the first time.")
-                    .font(.footnote).foregroundStyle(.tertiary)
-            case .failed(let message):
-                Text("Couldn't load channels").font(.headline)
-                Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Try again") { Task { await model.refreshLive() } }
-                    .buttonStyle(.glassProminent)
-            case .idle:
-                Text("No channels yet").font(.headline)
-                Button("Sync Live TV") { Task { await model.refreshLive() } }
-                    .buttonStyle(.glassProminent)
-            }
-            }
-        }
-        .padding(.top, 60)
-        .frame(maxWidth: .infinity)
-    }
-
     // MARK: Building
 
     private func rebuild() async {
@@ -238,6 +198,61 @@ struct GuideView: View {
         if Task.isCancelled { return }
         sections = built
         self.built = true
+    }
+}
+
+extension GuideView {
+    /// What the guide shows when there are no channels to list: loading, failed, all groups hidden,
+    /// Jellyfin only. The iPhone's grid guide (`PhoneGuideView`) shows the same.
+    struct States: View {
+        @Environment(AppModel.self) private var model
+
+        @ViewBuilder
+        var body: some View {
+            if model.channels.isEmpty && model.allChannelCount > 0 {
+                VStack(spacing: 12) {
+                    Text("All channel groups are hidden").font(.headline)
+                    Button("Choose groups") { model.showSettings = true }
+                        .buttonStyle(.glassProminent)
+                }
+                .padding(.top, 60)
+                .frame(maxWidth: .infinity)
+            } else {
+                emptyState
+            }
+        }
+
+        @ViewBuilder
+        private var emptyState: some View {
+            VStack(spacing: 14) {
+                if model.active?.isJellyfin == true {
+                    Image(systemName: "server.rack").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("No Live TV from Jellyfin yet").font(.headline)
+                    Text("Your server's movies and shows are in Movies and Shows. Switch to an IPTV playlist in Settings for live channels.")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                } else {
+                switch model.syncStates[.live] ?? .idle {
+                case .syncing:
+                    ProgressView()
+                    Text("Loading channels…").foregroundStyle(.secondary)
+                    Text("Big playlists can take a moment the first time.")
+                        .font(.footnote).foregroundStyle(.tertiary)
+                case .failed(let message):
+                    Text("Couldn't load channels").font(.headline)
+                    Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button("Try again") { Task { await model.refreshLive() } }
+                        .buttonStyle(.glassProminent)
+                case .idle:
+                    Text("No channels yet").font(.headline)
+                    Button("Sync Live TV") { Task { await model.refreshLive() } }
+                        .buttonStyle(.glassProminent)
+                }
+                }
+            }
+            .padding(.top, 60)
+            .frame(maxWidth: .infinity)
+        }
     }
 }
 
