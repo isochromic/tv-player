@@ -185,6 +185,13 @@ final class PlayerModel {
         return true
     }
 
+    /// Previous (always shown for movies and episodes): back to the start of this one; pressed again within
+    /// the first 5 seconds, the episode before (if there is one).
+    func previousOrRestart() {
+        guard isVod else { zap(-1); return }
+        if vodPosition > 5 || index == 0 { seek(to: 0) } else { zap(-1) }
+    }
+
     func cancelUpNext() {
         upNextTask?.cancel()
         upNextTask = nil

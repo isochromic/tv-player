@@ -713,10 +713,9 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     ) {
                         val gap = Modifier.width(28.dp)
                         if (channel.isVod) {
-                            if (vm.playQueue.size > 1) {
-                                TouchButton("⏮", size = 56.dp, fontSize = 20.sp) { vm.zap(-1) }
-                                Spacer(gap)
-                            }
+                            // Always shown: restarts the title, or goes to the episode before when near the start.
+                            TouchButton("⏮", size = 56.dp, fontSize = 20.sp) { previousOrRestart() }
+                            Spacer(gap)
                             TouchButton("−10", size = 64.dp, fontSize = 18.sp) { seekBy(-10_000) }
                             Spacer(gap)
                             TouchButton(if (paused || failed || ended) "▶" else "❚❚", size = 84.dp, fontSize = 30.sp) { playPause() }

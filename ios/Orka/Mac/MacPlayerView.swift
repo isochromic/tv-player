@@ -73,7 +73,7 @@ struct MacPlayerView: View {
         .onKeyPress(.space) { player.togglePlay(); poke(); return .handled }
         .onKeyPress(.leftArrow) { player.seek(by: -15); poke(); return .handled }
         .onKeyPress(.rightArrow) { player.seek(by: 15); poke(); return .handled }
-        .onKeyPress(.upArrow) { player.zap(-1); poke(); return .handled }
+        .onKeyPress(.upArrow) { player.previousOrRestart(); poke(); return .handled }
         .onKeyPress(.downArrow) {
             if player.isVod { player.playNextEpisode() } else { player.zap(1) }
             poke()
@@ -157,8 +157,8 @@ struct MacPlayerView: View {
                     .accessibilityLabel("Volume")
                 Spacer(minLength: 12)
                 if !player.isVod { round("backward.end.fill", "Previous channel (↑)") { player.zap(-1) } }
-                if player.isVod && player.queue.count > 1 && player.index > 0 {
-                    round("backward.end.fill", "Previous episode (↑)") { player.zap(-1) }
+                if player.isVod {
+                    round("backward.end.fill", "Previous (↑)") { player.previousOrRestart() }
                 }
                 round("gobackward.15", "Back 15 seconds (←)") { player.seek(by: -15) }
                 round(player.isPaused || player.failed ? "play.fill" : "pause.fill",
