@@ -25,6 +25,10 @@ struct MacMainView: View {
                 sidebarRow("Sports", "sportscourt", .sports)
                 sidebarRow("Movies", "film", .movies)
                 sidebarRow("Shows", "tv", .shows)
+                // The Movies/Shows server's other libraries (home videos, music videos...), each its own item.
+                ForEach(model.vod.otherLibraries) { lib in
+                    libraryRow(lib)
+                }
                 sidebarRow("Favorites", "star", .favorites)
                 sidebarRow("Search", "magnifyingglass", .search)
                 if model.playlists.contains(where: \.isJellyfin) {
@@ -53,11 +57,51 @@ struct MacMainView: View {
                 case .favorites: FavoritesView()
                 case .search: SearchView()
                 case .downloads: NavigationStack { DownloadsView() }
+                case .otherLibrary:
+                    if let lib = model.openLibrary {
+                        NavigationStack {
+                            LibraryPageView(library: lib)
+                                .navigationDestination(for: LibraryRoute.self) { LibraryPageView(library: $0.library, folder: $0.folder) }
+                                .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+                        }
+                        .id(lib.id)
+                    } else {
+                        HomeView()
+                    }
                 case .settings: HomeView()  // the Mac has its own Settings window (⌘,)
                 }
             }
             .frame(minWidth: 640, minHeight: 480)
         }
+        .task(id: model.vodSource?.id) {
+            // Lists the server's other libraries in the sidebar (saved copy at once; the server's answer a moment later).
+            try? await Task.sleep(for: .seconds(3))
+            if Task.isCancelled { return }
+            model.vod.loadOtherLibraries(playlist: model.vodSource)
+        }
+    }
+
+    private func libraryRow(_ lib: JellyfinMediaLibrary) -> some View {
+        let on = model.tab == .otherLibrary && model.openLibrary?.id == lib.id
+        return Button {
+            model.openLibrary = lib
+            model.tab = .otherLibrary
+        } label: {
+            Label {
+                Text(lib.name).lineLimit(1)
+            } icon: {
+                Image(systemName: LibraryIcon.name(lib)).foregroundStyle(model.accent)
+            }
+            .fontWeight(on ? .semibold : .regular)
+            .foregroundStyle(on ? model.accent : .primary)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(on ? model.accent.opacity(0.16) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func sidebarRow(_ title: String, _ icon: String, _ tab: AppTab) -> some View {

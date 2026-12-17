@@ -236,4 +236,57 @@ final class JellyfinTests: XCTestCase {
         XCTAssertEqual(JellyfinPosterMark.progress(e[2]) ?? 0, 0.4, accuracy: 0.001)
         XCTAssertEqual(JellyfinPosterMark.of(e[3]), .allWatched)
     }
+
+    // MARK: Other libraries (home videos, music videos, mixed folders)
+
+    func testOtherLibrariesSkipMoviesAndShows() {
+        let json = #"""
+        {"Items":[
+          {"Id":"m","Name":"Movies","CollectionType":"movies"},
+          {"Id":"t","Name":"Shows","CollectionType":"tvshows"},
+          {"Id":"h","Name":"Home Videos","CollectionType":"homevideos","ImageTags":{"Primary":"abc"}},
+          {"Id":"x","Name":"Stuff"},
+          {"Id":"f","Name":"Mixed","CollectionType":"folders"},
+          {"Id":"mu","Name":"Music","CollectionType":"music"},
+          {"Id":"l","Name":"Live TV","CollectionType":"livetv"},
+          {"Id":"b","Name":"Collections","CollectionType":"boxsets"},
+          {"Id":"p","Name":"Playlists","CollectionType":"playlists"}
+        ]}
+        """#
+        let libs = JellyfinClient.parseOtherLibraries(Data(json.utf8), server: server)
+        XCTAssertEqual(libs.map(\.id), ["h", "x", "f", "mu"])
+        XCTAssertEqual(libs[0].collectionType, "homevideos")
+        XCTAssertEqual(libs[0].image, "\(server)/Items/h/Images/Primary?maxWidth=600&quality=90&tag=abc")
+        XCTAssertNil(libs[1].collectionType)
+        XCTAssertNil(libs[2].collectionType)  // "folders" = mixed content
+        XCTAssertTrue(libs[0].playsHere)
+        XCTAssertFalse(libs[3].playsHere)
+        XCTAssertNotNil(libs[3].unsupportedText)
+    }
+
+    func testFolderPageSplitsFoldersAndVideos() {
+        let json = #"""
+        {"TotalRecordCount":7,"Items":[
+          {"Id":"f1","Name":"Summer 2025","Type":"Folder","IsFolder":true,"ChildCount":64},
+          {"Id":"f2","Name":"Trip","Type":"PhotoAlbum","IsFolder":true},
+          {"Id":"v1","Name":"Beach day","Type":"Video","Container":"mp4","RunTimeTicks":6000000000,
+           "UserData":{"PlaybackPositionTicks":1200000000,"Played":false,"IsFavorite":false}},
+          {"Id":"v2","Name":"Concert","Type":"MusicVideo","Container":"mkv"},
+          {"Id":"s1","Name":"A Show","Type":"Series","IsFolder":true},
+          {"Id":"a1","Name":"Song","Type":"Audio"},
+          {"Id":"p1","Name":"Photo","Type":"Photo"}
+        ]}
+        """#
+        let page = JellyfinClient.parseFolderPage(Data(json.utf8), server: server)
+        XCTAssertEqual(page.folders.map(\.id), ["f1", "f2"])
+        XCTAssertEqual(page.folders[0].childCount, 64)
+        XCTAssertEqual(page.videos.map(\.item.itemId), ["v1", "v2", "s1"])
+        XCTAssertEqual(page.videos[0].item.kind, .movies)
+        XCTAssertEqual(page.videos[0].item.ext, "jellyfin:mp4")
+        XCTAssertEqual(page.videos[0].userData?.position, 120)
+        XCTAssertEqual(page.videos[1].item.kind, .movies)  // music videos play like movies
+        XCTAssertEqual(page.videos[2].item.kind, .series)  // a show inside a mixed folder opens its page
+        XCTAssertEqual(page.total, 7)
+        XCTAssertEqual(page.received, 7)
+    }
 }

@@ -244,7 +244,7 @@ public struct JellyfinClient: Sendable {
     }
 
     /// Signed-in request. `paths` = the current route first, then the older one (servers before 10.9).
-    private func get(_ p: Playlist, _ paths: [String], query: [String: String] = [:]) async throws -> Data {
+    func get(_ p: Playlist, _ paths: [String], query: [String: String] = [:]) async throws -> Data {
         guard let login = p.jellyfin else { throw JellyfinError.signedOut }
         var lastError: Error = JellyfinError.notFound
         for path in paths {
@@ -324,16 +324,16 @@ public struct JellyfinClient: Sendable {
 
     static func itemType(_ kind: ContentKind) -> String { kind == .series ? "Series" : "Movie" }
 
-    private static let listFields = "DateCreated,PremiereDate,ProductionYear,Genres"
+    static let listFields = "DateCreated,PremiereDate,ProductionYear,Genres"
 
-    private func itemsQuery(_ p: Playlist, _ extra: [String: String]) -> [String: String] {
+    func itemsQuery(_ p: Playlist, _ extra: [String: String]) -> [String: String] {
         var q = ["userId": p.jellyfin?.userId ?? "", "Recursive": "true", "Fields": Self.listFields,
                  "EnableImageTypes": "Primary,Backdrop,Thumb", "ImageTypeLimit": "1"]
         q.merge(extra) { $1 }
         return q
     }
 
-    private func items(_ p: Playlist, _ extra: [String: String]) async throws -> [JellyfinEntry] {
+    func items(_ p: Playlist, _ extra: [String: String]) async throws -> [JellyfinEntry] {
         let uid = p.jellyfin?.userId ?? ""
         let data = try await get(p, ["/Items", "/Users/\(uid)/Items"], query: itemsQuery(p, extra))
         return Self.parseEntries(data, server: p.server)
@@ -818,7 +818,7 @@ public struct JellyfinClient: Sendable {
                              airDate: MediaLabels.date(o.str("PremiereDate")))
             addStreams(&ep, o)
             return JellyfinEntry(item: show, episode: ep, userData: ud, duration: duration)
-        case "Movie", "Series", "Video", "":
+        case "Movie", "Series", "Video", "MusicVideo", "":
             let kind: ContentKind = type == "Series" ? .series : .movies
             let tag = primaryTag(o)
             let item = VodItem(kind: kind, itemId: id, name: name, categoryId: "",

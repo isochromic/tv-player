@@ -55,6 +55,22 @@ class Prefs(context: Context) {
         get() = sp.getString("vod_source", null)
         set(v) = sp.edit().putString("vod_source", v).apply()
 
+    /** A Jellyfin server's libraries other than Movies and Shows (saved so the side menu lists them at once). */
+    fun otherLibraries(playlistId: String): List<JellyfinMediaLibrary> {
+        val raw = sp.getString("jellyfin_libraries_$playlistId", null) ?: return emptyList()
+        return runCatching {
+            val a = JSONArray(raw)
+            (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(JellyfinMediaLibrary::fromJson) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun setOtherLibraries(playlistId: String, list: List<JellyfinMediaLibrary>?) {
+        if (list == null) { sp.edit().remove("jellyfin_libraries_$playlistId").apply(); return }
+        val a = JSONArray()
+        list.forEach { a.put(it.toJson()) }
+        sp.edit().putString("jellyfin_libraries_$playlistId", a.toString()).apply()
+    }
+
     /** Stable id this device gives Jellyfin servers (their Dashboard > Devices list). */
     val jellyfinDeviceId: String
         get() = sp.getString("jellyfin_device_id", null) ?: java.util.UUID.randomUUID().toString().replace("-", "").also {

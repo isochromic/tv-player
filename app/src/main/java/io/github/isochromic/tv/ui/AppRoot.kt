@@ -67,6 +67,8 @@ import androidx.tv.material3.Text
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.Section
 import io.github.isochromic.tv.data.VodKind
+import io.github.isochromic.tv.data.JellyfinMediaLibrary
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.isochromic.tv.ui.player.PlayerScreen
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -191,6 +193,7 @@ private fun MainScreen(vm: AppViewModel) {
                 Section.SPORTS -> SportsScreen(vm)
                 Section.MOVIES -> VodScreen(vm, VodKind.MOVIES)
                 Section.SHOWS -> VodScreen(vm, VodKind.SERIES)
+                Section.LIBRARY -> LibraryScreen(vm)
                 Section.DOWNLOADS -> DownloadsScreen(vm)
                 Section.FAVORITES -> FavoritesScreen(vm)
                 Section.SEARCH -> SearchScreen(vm)
@@ -235,19 +238,19 @@ private fun Sidebar(
     }
     // Moving through the menu doesn't build each screen you pass over (that made every press slow):
     // the screen switches once you rest on an item for a moment, or at once on OK / ▶.
-    var pending by remember { mutableStateOf<Section?>(null) }
+    var pending by remember { mutableStateOf<MenuTarget?>(null) }
     LaunchedEffect(pending) {
         val s = pending ?: return@LaunchedEffect
         delay(MENU_SWITCH_DELAY_MS)
-        vm.section = s
+        s.select(vm)
         pending = null
     }
     val scope = rememberCoroutineScope()
     val enterContent: () -> Unit = {
         val s = pending
         pending = null
-        if (s != null && s != vm.section) {
-            vm.section = s
+        if (s != null && !s.isCurrent(vm)) {
+            s.select(vm)
             // Let the new screen appear before handing it focus.
             scope.launch {
                 withFrameNanos { }
@@ -311,24 +314,32 @@ private fun Sidebar(
         // It fills the space above "Now playing" (so that sits at the bottom), with padding inside the scrolling
         // area so a focused item (which grows a little) isn't trimmed at the top or bottom.
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
-        Section.entries.filter { it != Section.DOWNLOADS || vm.showDownloadsMenu }.forEach { s ->
-            val mod = if (s == vm.section) Modifier.focusRequester(firstFocus) else Modifier
+        // The Movies/Shows server's other libraries (home videos, music videos...) sit right after Shows, one item each.
+        val targets = buildList {
+            Section.entries.filter { it != Section.LIBRARY && (it != Section.DOWNLOADS || vm.showDownloadsMenu) }.forEach { s ->
+                add(MenuTarget(s))
+                if (s == Section.SHOWS) vm.otherLibraries.forEach { add(MenuTarget(Section.LIBRARY, it)) }
+            }
+        }
+        targets.forEach { t ->
+            val current = t.isCurrent(vm)
+            val mod = if (current) Modifier.focusRequester(firstFocus) else Modifier
             SidebarItem(
-                onClick = { pending = if (vm.section != s) s else null; enterContent() },
-                selected = vm.section == s,
+                onClick = { pending = if (!current) t else null; enterContent() },
+                selected = current,
                 roomy = pinned,
-                modifier = mod.onFocusChanged { if (it.isFocused) pending = if (s == vm.section) null else s },
+                modifier = mod.onFocusChanged { if (it.isFocused) pending = if (t.isCurrent(vm)) null else t },
             ) { focused ->
                 Icon(
-                    OrkaIcons.of(s),
-                    contentDescription = s.label,
+                    t.icon,
+                    contentDescription = t.label,
                     // The current section's icon carries the accent so you can tell where you are when collapsed.
-                    tint = if (vm.section == s && !focused) AppColors.Accent else LocalContentColor.current,
+                    tint = if (current && !focused) AppColors.Accent else LocalContentColor.current,
                     modifier = Modifier.size(iconSize),
                 )
                 if (open) {
                     Spacer(Modifier.width(14.dp))
-                    Text(s.label, fontSize = labelSize, maxLines = 1, softWrap = false)
+                    Text(t.label, fontSize = labelSize, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.height(itemGap))
@@ -398,5 +409,16 @@ private fun SidebarItem(
                 .padding(horizontal = 16.dp, vertical = if (roomy) 13.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { content(focused) }
+    }
+}
+
+/** A side menu item: a section, or one of the Jellyfin server's other libraries. */
+private data class MenuTarget(val section: Section, val library: JellyfinMediaLibrary? = null) {
+    val label: String get() = library?.name ?: section.label
+    val icon: ImageVector get() = library?.let { OrkaIcons.library(it.collectionType) } ?: OrkaIcons.of(section)
+    fun isCurrent(vm: AppViewModel): Boolean =
+        vm.section == section && (library == null || vm.openLibrary?.id == library.id)
+    fun select(vm: AppViewModel) {
+        if (library != null) vm.selectLibrary(library) else vm.section = section
     }
 }

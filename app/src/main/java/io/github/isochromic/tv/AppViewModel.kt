@@ -22,6 +22,10 @@ import io.github.isochromic.tv.data.FeaturedPicker
 import io.github.isochromic.tv.data.Tmdb
 import io.github.isochromic.tv.data.LiveData
 import io.github.isochromic.tv.data.JellyfinLogin
+import io.github.isochromic.tv.data.JellyfinFolder
+import io.github.isochromic.tv.data.JellyfinFolderPage
+import io.github.isochromic.tv.data.JellyfinFolderSort
+import io.github.isochromic.tv.data.JellyfinMediaLibrary
 import io.github.isochromic.tv.data.Playlist
 import io.github.isochromic.tv.data.Prefs
 import io.github.isochromic.tv.data.PhoneImport
@@ -98,6 +102,8 @@ enum class Section(val label: String) {
     SPORTS("Sports"),
     MOVIES("Movies"),
     SHOWS("Shows"),
+    /** One of the Movies/Shows server's other libraries (`AppViewModel.openLibrary`); a menu item per library. */
+    LIBRARY("Library"),
     DOWNLOADS("Downloads"),
     FAVORITES("Favorites"),
     SEARCH("Search"),
@@ -156,6 +162,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.vodSourceId = id
         if (vodSource?.id != before) resetVod()
         vodSource?.id?.let { hiddenVodCategories = loadHiddenVod(it) }
+        if (vodSource?.id != before) {
+            if (section == Section.LIBRARY) section = Section.HOME
+            openLibrary = null
+            loadOtherLibraries()
+        }
     }
     var account by mutableStateOf<AccountInfo?>(null)
         private set
@@ -537,6 +548,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (vodStoreFor == id || vodSource?.id == id) resetVod()
         VodStore.delete(getApplication<Application>(), id)
+        prefs.setOtherLibraries(id, null)
         playlists = playlists.filterNot { it.id == id }
         prefs.savePlaylists(playlists)
         repo.clear(id)
@@ -1883,6 +1895,132 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val p = vodSource ?: return
         loadVodResumes(p.id)
         if (p.isJellyfin) loadJellyfinResume(p)
+        loadOtherLibraries()
+    }
+
+    // ---- Other Jellyfin libraries (home videos, music videos, mixed folders; rules in data/JellyfinMedia.kt) ----
+
+    /** The Movies/Shows server's libraries other than Movies and Shows: one side menu item each. */
+    var otherLibraries by mutableStateOf<List<JellyfinMediaLibrary>>(emptyList())
+        private set
+    private var otherLibrariesFor: String? = null
+
+    /** Saved list at once, the server's a moment later. Called when Home opens and when the source changes. */
+    fun loadOtherLibraries() {
+        val p = vodSource?.takeIf { it.isJellyfin }
+        if (p == null) {
+            otherLibraries = emptyList()
+            otherLibrariesFor = null
+            return
+        }
+        if (otherLibrariesFor != p.id) {
+            otherLibrariesFor = p.id
+            otherLibraries = prefs.otherLibraries(p.id)
+        }
+        viewModelScope.launch {
+            val libs = runCatching { jf.otherLibraries(p) }.getOrNull() ?: return@launch
+            if (otherLibrariesFor != p.id) return@launch
+            if (libs != otherLibraries) otherLibraries = libs
+            prefs.setOtherLibraries(p.id, libs)
+            // A library that's gone from the server: leave its page.
+            if (section == Section.LIBRARY && libs.none { it.id == openLibrary?.id }) section = Section.HOME
+        }
+    }
+
+    /** The library the LIBRARY section shows. */
+    var openLibrary by mutableStateOf<JellyfinMediaLibrary?>(null)
+        private set
+    /** Folders opened inside it, deepest last (Back goes up one). */
+    var libraryPath by mutableStateOf<List<JellyfinFolder>>(emptyList())
+        private set
+    /** "All videos" (every video anywhere in the library) instead of the folder view. */
+    var libraryAll by mutableStateOf(false)
+        private set
+    var librarySort by mutableStateOf(JellyfinFolderSort.NAME)
+        private set
+    var libraryPage by mutableStateOf<JellyfinFolderPage?>(null)
+        private set
+    var libraryLoading by mutableStateOf(false)
+        private set
+    var libraryError by mutableStateOf<String?>(null)
+        private set
+    var libraryResume by mutableStateOf<List<JellyfinEntry>>(emptyList())
+        private set
+    private var libraryJob: Job? = null
+    /** Scroll spots per folder and view, so Back from a video's page lands where you were. */
+    val libraryGridStates = HashMap<String, LazyGridState>()
+
+    /** Side menu: show this library (the screen switches to it like any other menu item). */
+    fun selectLibrary(lib: JellyfinMediaLibrary) {
+        if (openLibrary?.id != lib.id) {
+            openLibrary = lib
+            libraryPath = emptyList()
+            libraryAll = false
+            libraryPage = null
+            libraryResume = emptyList()
+        }
+        section = Section.LIBRARY
+    }
+
+    fun openLibraryFolder(f: JellyfinFolder) {
+        libraryPath = libraryPath + f
+        loadLibrary()
+    }
+
+    /** Back inside a library: up one folder. False at the top (the menu's own Back takes over). */
+    fun libraryBack(): Boolean {
+        if (libraryPath.isEmpty()) return false
+        libraryPath = libraryPath.dropLast(1)
+        loadLibrary()
+        return true
+    }
+
+    fun setLibraryView(all: Boolean, sort: JellyfinFolderSort = librarySort) {
+        if (all == libraryAll && sort == librarySort) return
+        libraryAll = all
+        librarySort = sort
+        loadLibrary()
+    }
+
+    fun loadLibrary() {
+        val lib = openLibrary ?: return
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        val parent = libraryPath.lastOrNull()?.id ?: lib.id
+        val all = libraryAll
+        val sort = librarySort
+        libraryJob?.cancel()
+        libraryPage = null
+        libraryError = null
+        libraryLoading = true
+        libraryJob = viewModelScope.launch {
+            if (libraryPath.isEmpty()) {
+                launch { libraryResume = runCatching { jf.resumeEntries(p, lib.id) }.getOrDefault(emptyList()) }
+            }
+            try {
+                libraryPage = jf.folderPage(p, parent, all, sort)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                libraryError = friendly(e)
+            }
+            libraryLoading = false
+        }
+    }
+
+    /** The next page, as the last cards come into view. */
+    fun loadMoreLibrary() {
+        val page = libraryPage ?: return
+        val lib = openLibrary ?: return
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        if (libraryLoading || page.received >= page.total) return
+        val parent = libraryPath.lastOrNull()?.id ?: lib.id
+        libraryLoading = true
+        libraryJob = viewModelScope.launch {
+            val more = runCatching { jf.folderPage(p, parent, libraryAll, librarySort, start = page.received) }.getOrNull()
+            libraryPage = if (more == null) page.copy(received = page.total)
+            else JellyfinFolderPage(page.folders + more.folders, page.videos + more.videos, more.total, page.received + maxOf(more.received, 1))
+            libraryLoading = false
+        }
     }
 
     /** Downloads screen opened: retry what's waiting and send offline watch updates. */

@@ -154,6 +154,8 @@ final class VodModel {
         VodStore.remove(playlistId: id)
         UserDefaults.standard.removeObject(forKey: "vod_resume_\(id)")
         downloads.deleteAll(playlistId: id)
+        UserDefaults.standard.removeObject(forKey: Self.otherLibrariesKey(id))
+        if otherLibrariesFor == id { otherLibraries = []; otherLibrariesFor = nil }
     }
 
     // MARK: Browsing (only once Movies or Shows is opened)
@@ -811,6 +813,33 @@ final class VodModel {
     enum Layout: String { case rows, grid }
 
     /// Rows (shelves) or grid, per screen; saved on this device.
+    // MARK: Other Jellyfin libraries (home videos, music videos, mixed folders)
+
+    /// The Movies/Shows server's libraries that aren't Movies or Shows. Saved per server, so the Home ⌄ menu
+    /// and the Mac sidebar list them at once; refreshed from the server when Home appears.
+    private(set) var otherLibraries: [JellyfinMediaLibrary] = []
+    @ObservationIgnored private var otherLibrariesFor: String?
+
+    private static func otherLibrariesKey(_ playlistId: String) -> String { "jellyfin_libraries_\(playlistId)" }
+
+    func loadOtherLibraries(playlist p: Playlist?) {
+        guard let p, p.isJellyfin else {
+            otherLibraries = []
+            otherLibrariesFor = nil
+            return
+        }
+        if otherLibrariesFor != p.id {
+            otherLibrariesFor = p.id
+            let saved = UserDefaults.standard.data(forKey: Self.otherLibrariesKey(p.id))
+            otherLibraries = saved.flatMap { try? JSONDecoder().decode([JellyfinMediaLibrary].self, from: $0) } ?? []
+        }
+        Task {
+            guard let libs = try? await jellyfin.otherLibraries(p), otherLibrariesFor == p.id else { return }
+            if libs != otherLibraries { otherLibraries = libs }
+            UserDefaults.standard.set(try? JSONEncoder().encode(libs), forKey: Self.otherLibrariesKey(p.id))
+        }
+    }
+
     private(set) var layouts: [ContentKind: Layout] = [:]
 
     func layout(_ kind: ContentKind) -> Layout {

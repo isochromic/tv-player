@@ -156,7 +156,7 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
 
         fun itemType(kind: VodKind) = if (kind == VodKind.SERIES) "Series" else "Movie"
 
-        private const val LIST_FIELDS = "DateCreated,PremiereDate,ProductionYear,Genres"
+        internal const val LIST_FIELDS = "DateCreated,PremiereDate,ProductionYear,Genres"
 
         // ---- Playing ----
 
@@ -267,7 +267,7 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
             )
         }
 
-        private fun primaryTag(o: JSONObject): String? = o.optJSONObject("ImageTags")?.str("Primary")
+        internal fun primaryTag(o: JSONObject): String? = o.optJSONObject("ImageTags")?.str("Primary")
 
         fun container(o: JSONObject): String? {
             var c = o.str("Container")
@@ -308,7 +308,7 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
                     ).withStreams(o)
                     JellyfinEntry(show, ep, ud, duration)
                 }
-                "Movie", "Series", "Video", "" -> {
+                "Movie", "Series", "Video", "MusicVideo", "" -> {
                     val kind = if (type == "Series") VodKind.SERIES else VodKind.MOVIES
                     val tag = primaryTag(o)
                     val item = VodItem(
@@ -665,6 +665,33 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
         val raw = get(p, listOf("/Items", "/Users/$uid/Items"), q)
         return withContext(Dispatchers.Default) { parseEntries(raw, p.server) }
     }
+
+    // ---- Other libraries (home videos, music videos, mixed folders; rules in JellyfinMedia.kt) ----
+
+    /** The signed-in user's libraries other than Movies and Shows, in the server's order. */
+    suspend fun otherLibraries(p: Playlist): List<JellyfinMediaLibrary> {
+        val uid = p.jellyfin?.userId ?: ""
+        val raw = get(p, listOf("/UserViews", "/Users/$uid/Views"), mapOf("userId" to uid))
+        return withContext(Dispatchers.Default) { JellyfinMedia.parseOtherLibraries(raw, p.server) }
+    }
+
+    /** What's directly inside a library or folder (`all` = false), or every video anywhere in it (`all` = true). */
+    suspend fun folderPage(p: Playlist, parentId: String, all: Boolean, sort: JellyfinFolderSort, start: Int = 0, limit: Int = 120): JellyfinFolderPage {
+        val uid = p.jellyfin?.userId ?: ""
+        val q = HashMap(mapOf("userId" to uid, "ParentId" to parentId, "Recursive" to if (all) "true" else "false",
+            "Fields" to "$LIST_FIELDS,ChildCount", "EnableImageTypes" to "Primary,Backdrop,Thumb", "ImageTypeLimit" to "1",
+            "StartIndex" to "$start", "Limit" to "$limit", "EnableTotalRecordCount" to "true", "EnableUserData" to "true"))
+        if (all) q["IncludeItemTypes"] = JellyfinMedia.VIDEO_ITEM_TYPES
+        q.putAll(sort.parameters)
+        val raw = get(p, listOf("/Items", "/Users/$uid/Items"), q)
+        return withContext(Dispatchers.Default) { JellyfinMedia.parseFolderPage(raw, p.server) }
+    }
+
+    /** Started, not finished, in this library: latest first. */
+    suspend fun resumeEntries(p: Playlist, parentId: String, limit: Int = 20): List<JellyfinEntry> = items(p, mapOf(
+        "ParentId" to parentId, "IncludeItemTypes" to JellyfinMedia.VIDEO_ITEM_TYPES + ",Episode", "Filters" to "IsResumable",
+        "SortBy" to "DatePlayed", "SortOrder" to "Descending", "Limit" to "$limit",
+    ))
 
     /** One page of the grid view: the titles and how many there are in all. */
     suspend fun libraryPage(

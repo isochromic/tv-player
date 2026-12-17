@@ -77,6 +77,29 @@ object OrkaIcons {
         "M8,21 H16",
         "M10,9 L15,11.5 L10,14 Z",
     )
+    /** A Jellyfin library that isn't Movies or Shows (home videos, music videos...). */
+    val Library = lineIcon(
+        "Library",
+        "M3,7 A2,2 0 0 1 5,5 H9 L11,7 H19 A2,2 0 0 1 21,9 V17 A2,2 0 0 1 19,19 H5 A2,2 0 0 1 3,17 Z",
+    )
+    val VideoCamera = lineIcon(
+        "VideoCamera",
+        "M3,7 H15 V17 H3 Z",
+        "M15,10.5 L21,7 V17 L15,13.5",
+    )
+    val MusicNote = lineIcon(
+        "MusicNote",
+        "M9,18 V5 L20,3 V16",
+        "M9,18 A3,3 0 1 1 3,18 A3,3 0 1 1 9,18 Z",
+        "M20,16 A3,3 0 1 1 14,16 A3,3 0 1 1 20,16 Z",
+    )
+
+    fun library(collectionType: String?): ImageVector = when (collectionType) {
+        "homevideos" -> VideoCamera
+        "musicvideos", "music" -> MusicNote
+        else -> Library
+    }
+
     val Favorites = lineIcon(
         "Favorites",
         "M12,3 L14.8,8.6 L21,9.5 L16.5,13.9 L17.6,20.1 L12,17.2 L6.4,20.1 L7.5,13.9 L3,9.5 L9.2,8.6 Z",
@@ -114,6 +137,7 @@ object OrkaIcons {
         Section.SPORTS -> Sports
         Section.MOVIES -> Movies
         Section.SHOWS -> Shows
+        Section.LIBRARY -> Library
         Section.DOWNLOADS -> Downloads
         Section.FAVORITES -> Favorites
         Section.SEARCH -> Search

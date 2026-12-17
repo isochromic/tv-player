@@ -5,6 +5,8 @@ import OrkaCore
 
 enum AppTab: Hashable {
     case home, guide, sports, movies, shows, library, favorites, search, downloads, settings
+    /// Mac: one of the Movies/Shows server's other libraries (`AppModel.openLibrary`).
+    case otherLibrary
 }
 
 /// iPhone tab bar (Settings > Home > Tabs). iOS fits five items, and a search tab counts as one.
@@ -101,6 +103,8 @@ final class AppModel {
 
     // MARK: Navigation
     var tab: AppTab = .home
+    /// Mac: the library the `.otherLibrary` sidebar item shows.
+    var openLibrary: JellyfinMediaLibrary?
     var showPlayer = false {
         didSet {
             // Movies and episodes don't keep playing in the mini player (Alex, Dec 2026): closing the player

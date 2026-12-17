@@ -24,6 +24,15 @@ struct HomeView: View {
         #endif
     }
 
+    private func showLibrary(_ lib: JellyfinMediaLibrary) {
+        #if os(macOS)
+        model.openLibrary = lib
+        model.tab = .otherLibrary
+        #else
+        path.append(LibraryRoute(library: lib))
+        #endif
+    }
+
     var body: some View {
         let items = model.featuredItems()
         let showFeatured = model.featured.enabled && (!items.isEmpty || model.featuredLoading)
@@ -47,6 +56,7 @@ struct HomeView: View {
             .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
             .navigationDestination(for: FavoritesRoute.self) { _ in FavoritesList() }
             .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView() }
+            .navigationDestination(for: LibraryRoute.self) { LibraryPageView(library: $0.library, folder: $0.folder) }
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
             .searchButton(vodPages: false)
             .task(id: model.vodSource?.id) {
@@ -54,6 +64,7 @@ struct HomeView: View {
                 try? await Task.sleep(for: .seconds(2))
                 if Task.isCancelled { return }
                 model.vod.loadForHome(playlist: model.vodSource)
+                model.vod.loadOtherLibraries(playlist: model.vodSource)
             }
             .task(id: featuredVodKey) {
                 // Movies/Shows slides read the saved catalog, a few seconds after launch so the
@@ -159,6 +170,7 @@ struct HomeView: View {
                 Button { model.tab = tabLayout == .library && !Device.isPad ? .library : .movies } label: { Label("Movies", systemImage: "film") }
                 Button { model.tab = tabLayout == .library && !Device.isPad ? .library : .shows } label: { Label("Shows", systemImage: "tv") }
             }
+            OtherLibrariesMenuSection(open: showLibrary)
             Section {
                 Button(action: showFavorites) { Label("Favorites", systemImage: "heart") }
                 if model.playlists.contains(where: \.isJellyfin) {
