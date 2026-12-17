@@ -38,7 +38,7 @@ jobs:
             archive_signing: CODE_SIGNING_ALLOWED=NO
             entitlements: Mac/Kroma.entitlements
     name: Upload ${{ matrix.app }}
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: xcode-27
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
