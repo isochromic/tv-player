@@ -97,6 +97,8 @@ struct PlayerView: View {
     @State private var hideTask: Task<Void, Never>?
     /// Kid lock (Alex, Dec 2026): every touch on the player is ignored until the lock is held for 2 seconds.
     @State private var locked = false
+    /// The download size picker is open: keep the controls (and so the picker) on screen.
+    @State private var sheetOpen = false
     /// When the app last stopped being active (Control Center, Notification Center, an alert).
     @State private var lastInactive = Date.distantPast
     @Environment(\.scenePhase) private var scenePhase
@@ -236,7 +238,10 @@ struct PlayerView: View {
                             }
                             poke()
                         }
-                        DownloadButton(item: entry.item, episode: entry.episode, compact: true, playlist: p)
+                        DownloadButton(item: entry.item, episode: entry.episode, compact: true, playlist: p) { open in
+                            sheetOpen = open
+                            if open { hideTask?.cancel() } else { poke() }
+                        }
                             .foregroundStyle(.white)
                     }
                 }
@@ -395,7 +400,7 @@ struct PlayerView: View {
             try? await Task.sleep(for: .seconds(4))
             if Task.isCancelled { return }
             let p = model.player
-            if !p.failed && !p.isPaused && !showInfo {
+            if !p.failed && !p.isPaused && !showInfo && !sheetOpen {
                 withAnimation { showControls = false }
             }
         }

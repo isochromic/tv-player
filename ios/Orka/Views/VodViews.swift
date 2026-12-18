@@ -8,7 +8,8 @@ import OrkaCore
 let vodDeviceName = "Mac"
 let vodPosterWidth: CGFloat = 150
 #else
-let vodDeviceName = "iPhone"
+/// "iPhone" or "iPad" (the iPad said "on this iPhone" in the download picker).
+@MainActor var vodDeviceName: String { Device.isPad ? "iPad" : "iPhone" }
 let vodPosterWidth: CGFloat = 112
 #endif
 

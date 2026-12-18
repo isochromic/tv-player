@@ -272,6 +272,9 @@ struct DownloadButton: View {
     var compact = false
     /// The server the title is from (the Movies and Shows source when not given).
     var playlist: Playlist? = nil
+    /// Told when the size picker opens and closes (the player keeps its controls up meanwhile: the picker hangs off
+    /// this button, so hiding the controls closed it after a few seconds, Alex Dec 2026).
+    var onSheet: ((Bool) -> Void)? = nil
     @State private var choosing = false
 
     var body: some View {
@@ -333,6 +336,7 @@ struct DownloadButton: View {
             .sheet(isPresented: $choosing) {
                 DownloadSheet(item: item, episode: episode, playlist: p)
             }
+            .onChange(of: choosing) { _, open in onSheet?(open) }
             .task { dl.loadIfNeeded() }
         }
     }
