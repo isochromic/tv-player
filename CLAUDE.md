@@ -112,7 +112,7 @@ only `GuideSlide.x` changes while the finger moves (rows redraw once it settles;
 favorite, tap a program = `ChannelScheduleSheet` (today/tomorrow, Watch, Favorite). iPad narrow windows and the Mac's List
 mode still use the old list `GuideView` (group tiles, one list with pinned group headers); its empty/loading states are
 `GuideView.States`, shared with the grid.
-Touch and hold = favorite. Player: bottom row is CH− · back 15s · play/pause · ahead 15s · CH+ (seek
+Touch and hold = favorite. Kid lock (Alex, Dec 2026): the player's lock button (iPhone/iPad) hides the controls and ignores every touch until the lock badge is held 2s (`KidLockOverlay`); edge swipes need a second swipe while locked. The player's swipe-down-to-close ignores drags starting in the top 60pt or while the app was inactive (iPad Control Center closed the video). Player: bottom row is CH− · back 15s · play/pause · ahead 15s · CH+ (seek
 stays within the stream's buffer); swipe up = stream info panel (now/next, picture size, bitrate);
 swipe down = same as the ⌄ button (close to the mini bar). PiP is the top-right button (full screen
 closes when PiP starts; PiP "back to app" reopens it; closing the PiP window stops the stream).

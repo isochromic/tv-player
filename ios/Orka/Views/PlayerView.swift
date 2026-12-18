@@ -95,6 +95,11 @@ struct PlayerView: View {
     @State private var showControls = true
     @State private var showInfo = false
     @State private var hideTask: Task<Void, Never>?
+    /// Kid lock (Alex, Dec 2026): every touch on the player is ignored until the lock is held for 2 seconds.
+    @State private var locked = false
+    /// When the app last stopped being active (Control Center, Notification Center, an alert).
+    @State private var lastInactive = Date.distantPast
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let player = model.player
@@ -109,8 +114,13 @@ struct PlayerView: View {
                     if showInfo { withAnimation(.snappy) { showInfo = false } } else { toggleControls() }
                 }
                 .gesture(
-                    DragGesture(minimumDistance: 40).onEnded { value in
+                    DragGesture(minimumDistance: 40, coordinateSpace: .global).onEnded { value in
                         guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                        // Swipes from the top edge belong to the system: on iPad, pulling down Control Center (top
+                        // right) also reached this gesture and closed the video (Alex, Dec 2026). Ignore drags that
+                        // start near the top, and any drag that ended while the app was covered by Control Center.
+                        guard value.startLocation.y > 60, scenePhase == .active,
+                              Date().timeIntervalSince(lastInactive) > 1.5 else { return }
                         if value.translation.height < 0 {
                             // Swipe up: stream information.
                             withAnimation(.snappy) { showInfo = true }
@@ -134,9 +144,9 @@ struct PlayerView: View {
                     .padding(.top, 16)
             }
 
-            if showControls && !showInfo { controls(player) }
+            if showControls && !showInfo && !locked { controls(player) }
 
-            if !showInfo {
+            if !showInfo && !locked {
                 SkipSegmentButton(player: player)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 20)
@@ -151,8 +161,26 @@ struct PlayerView: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+
+            #if os(iOS)
+            if locked {
+                KidLockOverlay {
+                    withAnimation(.snappy) { locked = false }
+                    poke()
+                }
+                .transition(.opacity)
+            }
+            #endif
         }
-        .hidesStatusBar(!showControls && !showInfo)
+        .hidesStatusBar(locked || (!showControls && !showInfo))
+        #if os(iOS)
+        // Locked: edge swipes (Home, Control Center) need a second swipe, so a stray small hand doesn't leave the app.
+        .defersSystemGestures(on: locked ? .all : [])
+        .persistentSystemOverlays(locked ? .hidden : .automatic)
+        #endif
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { lastInactive = Date() }
+        }
         .preferredColorScheme(.dark)
         .task { poke() }
         .task(id: player.current?.id) {
@@ -221,6 +249,16 @@ struct PlayerView: View {
                 if AVPictureInPictureController.isPictureInPictureSupported() {
                     roundButton("pip.enter", label: "Picture in picture") { goToPictureInPicture() }
                 }
+                #if os(iOS)
+                roundButton("lock", label: "Lock screen") {
+                    hideTask?.cancel()
+                    withAnimation(.snappy) {
+                        showInfo = false
+                        showControls = false
+                        locked = true
+                    }
+                }
+                #endif
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -483,3 +521,75 @@ struct StreamInfoPanel: View {
         max(1, Int(p.end.timeIntervalSince(date) / 60) + 1)
     }
 }
+
+#if os(iOS)
+/// Covers the player while it's locked: every touch lands here and does nothing. A tap shows the lock badge
+/// for a few seconds; holding the badge for 2 seconds unlocks.
+private struct KidLockOverlay: View {
+    let onUnlock: () -> Void
+    @State private var showBadge = true
+    @State private var holding = false
+    @State private var badgeTask: Task<Void, Never>?
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.clear
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
+                // Taps and swipes alike just show the badge.
+                .gesture(DragGesture(minimumDistance: 0).onEnded { _ in flashBadge() })
+
+            if showBadge {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().stroke(.white.opacity(0.25), lineWidth: 3)
+                        Circle()
+                            .trim(from: 0, to: holding ? 1 : 0)
+                            .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(holding ? .linear(duration: 2) : .snappy, value: holding)
+                        Image(systemName: holding ? "lock.open.fill" : "lock.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .frame(width: 34, height: 34)
+                    Text(holding ? "Keep holding…" : "Screen locked · hold to unlock")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .padding(.leading, 8)
+                .padding(.trailing, 16)
+                .padding(.vertical, 8)
+                .glassEffect(.regular, in: .capsule)
+                .onLongPressGesture(minimumDuration: 2, maximumDistance: 40) {
+                    holding = false
+                    onUnlock()
+                } onPressingChanged: { pressing in
+                    holding = pressing
+                    if pressing { badgeTask?.cancel() } else { hideBadgeLater() }
+                }
+                .padding(.top, 24)
+                .transition(.opacity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Screen locked")
+                .accessibilityHint("Touch and hold for 2 seconds to unlock")
+                .accessibilityAction(named: "Unlock") { onUnlock() }
+            }
+        }
+        .onAppear { hideBadgeLater() }
+        .onDisappear { badgeTask?.cancel() }
+    }
+
+    private func flashBadge() {
+        withAnimation(.snappy) { showBadge = true }
+        hideBadgeLater()
+    }
+
+    private func hideBadgeLater() {
+        badgeTask?.cancel()
+        badgeTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if Task.isCancelled || holding { return }
+            withAnimation(.snappy) { showBadge = false }
+        }
+    }
+}
+#endif
