@@ -159,6 +159,19 @@ final class AppModel {
     /// Everything that can fill Movies and Shows.
     var vodSources: [Playlist] { playlists.filter { !$0.isM3U } }
 
+    /// The Jellyfin server whose other libraries (home videos, a second Movies library...) the Home ⌄ menu and the Mac
+    /// sidebar list: the Movies/Shows source when it's a Jellyfin server, else the first Jellyfin server. Opening one
+    /// of its libraries makes it the Movies/Shows source (its videos open the same movie pages).
+    var libraryServer: Playlist? {
+        if let v = vodSource, v.isJellyfin { return v }
+        return playlists.first { $0.isJellyfin }
+    }
+
+    /// Before opening one of `libraryServer`'s libraries.
+    func useLibraryServer() {
+        if let s = libraryServer, s.id != vodSource?.id { setVodSource(s.id) }
+    }
+
     func setVodSource(_ id: String) {
         let old = vodSource?.id
         vodSourceID = id

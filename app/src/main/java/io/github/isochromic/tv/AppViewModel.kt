@@ -1906,8 +1906,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var otherLibrariesFor: String? = null
 
     /** Saved list at once, the server's a moment later. Called when Home opens and when the source changes. */
+    /** The Jellyfin server whose other libraries the menu lists: the Movies/Shows source when it's a Jellyfin server,
+     *  else the first Jellyfin server. Opening one of its libraries makes it the Movies/Shows source. */
+    val libraryServer: Playlist?
+        get() = vodSource?.takeIf { it.isJellyfin } ?: playlists.firstOrNull { it.isJellyfin }
+
     fun loadOtherLibraries() {
-        val p = vodSource?.takeIf { it.isJellyfin }
+        val p = libraryServer
         if (p == null) {
             otherLibraries = emptyList()
             otherLibrariesFor = null
@@ -1952,6 +1957,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Side menu: show this library (the screen switches to it like any other menu item). */
     fun selectLibrary(lib: JellyfinMediaLibrary) {
+        libraryServer?.let { if (it.id != vodSource?.id) setVodSource(it.id) }
         if (openLibrary?.id != lib.id) {
             openLibrary = lib
             libraryPath = emptyList()

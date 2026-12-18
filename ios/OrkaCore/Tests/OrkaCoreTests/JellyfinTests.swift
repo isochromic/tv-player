@@ -289,4 +289,16 @@ final class JellyfinTests: XCTestCase {
         XCTAssertEqual(page.total, 7)
         XCTAssertEqual(page.received, 7)
     }
+
+    func testSecondMoviesLibraryIsListed() {
+        let json = #"""
+        {"Items":[
+          {"Id":"m","Name":"Movies","CollectionType":"movies"},
+          {"Id":"r","Name":"Random","CollectionType":"movies"},
+          {"Id":"t","Name":"Shows","CollectionType":"tvshows"}
+        ]}
+        """#
+        let libs = JellyfinClient.parseOtherLibraries(Data(json.utf8), server: server)
+        XCTAssertEqual(libs.map(\.id), ["m", "r"])  // two Movies libraries: each gets its own page; the lone Shows doesn't
+    }
 }

@@ -386,7 +386,10 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   folder pages = `ParentId` non-recursive (folders = `IsFolder`, titles = Movie/Video/MusicVideo/Series/Episode), "All videos"
   = recursive Movie,Video,MusicVideo; Continue watching per library (`ParentId` + IsResumable). Video/MusicVideo items are
   `VodItem` movies, so the movie page, playing, resume, downloads all work unchanged. List saved per server
-  (`jellyfin_libraries_<playlistId>`), refreshed when Home opens. iPhone: Home ⌄ menu "More from <server>" →
+  (`jellyfin_libraries_<playlistId>`), refreshed when Home opens. A 2nd+ library of type movies/tvshows is listed too (Alex's "Random"
+  movies library; a lone Movies/Shows library isn't). The list comes from `libraryServer` (the Movies/Shows source if it's
+  Jellyfin, else the first Jellyfin server; the default source is the IPTV login, which hid the menu at first), and opening
+  a library switches the Movies/Shows source to that server. iPhone: Home ⌄ menu "More from <server>" →
   `LibraryPageView` (`Views/LibraryViews.swift`, `LibraryRoute`); Mac: sidebar items after Shows (`AppTab.otherLibrary`,
   `model.openLibrary`); TV: side menu items after Shows (`Section.LIBRARY` + `vm.openLibrary`, `MenuTarget` in AppRoot),
   `ui/LibraryScreen.kt` (4 wide cards across; Back goes up a folder). Follows the Movies/Shows source; never merged.

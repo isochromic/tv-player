@@ -73,17 +73,18 @@ struct MacMainView: View {
             }
             .frame(minWidth: 640, minHeight: 480)
         }
-        .task(id: model.vodSource?.id) {
+        .task(id: model.libraryServer?.id) {
             // Lists the server's other libraries in the sidebar (saved copy at once; the server's answer a moment later).
             try? await Task.sleep(for: .seconds(3))
             if Task.isCancelled { return }
-            model.vod.loadOtherLibraries(playlist: model.vodSource)
+            model.vod.loadOtherLibraries(playlist: model.libraryServer)
         }
     }
 
     private func libraryRow(_ lib: JellyfinMediaLibrary) -> some View {
         let on = model.tab == .otherLibrary && model.openLibrary?.id == lib.id
         return Button {
+            model.useLibraryServer()
             model.openLibrary = lib
             model.tab = .otherLibrary
         } label: {

@@ -16,7 +16,7 @@ struct OtherLibrariesMenuSection: View {
     var body: some View {
         let libs = model.vod.otherLibraries
         if !libs.isEmpty {
-            Section("More from \(model.vodSource?.name ?? "Jellyfin")") {
+            Section("More from \(model.libraryServer?.name ?? "Jellyfin")") {
                 ForEach(libs) { lib in
                     Button { open(lib) } label: { Label(lib.name, systemImage: LibraryIcon.name(lib)) }
                 }
@@ -28,6 +28,8 @@ struct OtherLibrariesMenuSection: View {
 enum LibraryIcon {
     static func name(_ lib: JellyfinMediaLibrary) -> String {
         switch lib.collectionType {
+        case "movies": return "film"
+        case "tvshows": return "tv"
         case "homevideos": return "video"
         case "musicvideos": return "music.note.tv"
         case "music": return "music.note"

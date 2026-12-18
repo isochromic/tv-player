@@ -95,6 +95,8 @@ object OrkaIcons {
     )
 
     fun library(collectionType: String?): ImageVector = when (collectionType) {
+        "movies" -> Movies
+        "tvshows" -> Shows
         "homevideos" -> VideoCamera
         "musicvideos", "music" -> MusicNote
         else -> Library

@@ -25,6 +25,7 @@ struct HomeView: View {
     }
 
     private func showLibrary(_ lib: JellyfinMediaLibrary) {
+        model.useLibraryServer()
         #if os(macOS)
         model.openLibrary = lib
         model.tab = .otherLibrary
@@ -64,7 +65,7 @@ struct HomeView: View {
                 try? await Task.sleep(for: .seconds(2))
                 if Task.isCancelled { return }
                 model.vod.loadForHome(playlist: model.vodSource)
-                model.vod.loadOtherLibraries(playlist: model.vodSource)
+                model.vod.loadOtherLibraries(playlist: model.libraryServer)
             }
             .task(id: featuredVodKey) {
                 // Movies/Shows slides read the saved catalog, a few seconds after launch so the

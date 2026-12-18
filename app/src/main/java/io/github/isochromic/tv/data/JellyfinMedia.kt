@@ -63,15 +63,22 @@ object JellyfinMedia {
     /** What "All videos" lists (recursive). */
     const val VIDEO_ITEM_TYPES = "Movie,Video,MusicVideo"
 
-    fun parseOtherLibraries(raw: String, server: String): List<JellyfinMediaLibrary> =
-        JellyfinClient.parseList(raw).mapNotNull { o ->
+    /** Movies and Shows libraries are listed too when the server has two or more of that type (a "Random" next to
+     *  "Movies"): the menu items mix them, so each also gets its own page. A lone one is left out. */
+    val SPLIT_WHEN_SEVERAL = setOf("movies", "tvshows")
+
+    fun parseOtherLibraries(raw: String, server: String): List<JellyfinMediaLibrary> {
+        val list = JellyfinClient.parseList(raw)
+        val counts = list.mapNotNull { it.str("CollectionType")?.lowercase() }.groupingBy { it }.eachCount()
+        return list.mapNotNull { o ->
             val id = o.str("Id") ?: return@mapNotNull null
             val name = o.str("Name") ?: return@mapNotNull null
             val type = o.str("CollectionType")?.lowercase()
-            if (type != null && type in SKIPPED_LIBRARY_TYPES) return@mapNotNull null
+            if (type != null && type in SKIPPED_LIBRARY_TYPES && !(type in SPLIT_WHEN_SEVERAL && (counts[type] ?: 0) > 1)) return@mapNotNull null
             val image = JellyfinClient.primaryTag(o)?.let { JellyfinClient.imageUrl(server, id, "Primary", it, 600) }
             JellyfinMediaLibrary(id, name, if (type == "folders") null else type, image)
         }
+    }
 
     fun parseFolderPage(raw: String, server: String): JellyfinFolderPage {
         val list = JellyfinClient.parseList(raw)

@@ -102,11 +102,19 @@ extension JellyfinClient {
         return Self.parseOtherLibraries(data, server: p.server)
     }
 
+    /// Movies and Shows libraries are listed too when the server has two or more of that type (Alex's "Random"
+    /// next to "Movies"): the tabs mix them, so each one also gets its own page. A lone one is left out.
+    static let splitWhenSeveral: Set<String> = ["movies", "tvshows"]
+
     static func parseOtherLibraries(_ data: Data, server: String) -> [JellyfinMediaLibrary] {
-        parseList(data).compactMap { o in
+        let list = parseList(data)
+        var counts: [String: Int] = [:]
+        for o in list { if let t = o.str("CollectionType")?.lowercased() { counts[t, default: 0] += 1 } }
+        return list.compactMap { o in
             guard let id = o.str("Id"), let name = o.str("Name") else { return nil }
             let type = o.str("CollectionType")?.lowercased()
-            if let type, skippedLibraryTypes.contains(type) { return nil }
+            if let type, skippedLibraryTypes.contains(type),
+               !(splitWhenSeveral.contains(type) && (counts[type] ?? 0) > 1) { return nil }
             let image = primaryTag(o).map { imageURL(server, itemId: id, kind: .primary, tag: $0, maxWidth: 600) }
             return JellyfinMediaLibrary(id: id, name: name, collectionType: type == "folders" ? nil : type, image: image)
         }
