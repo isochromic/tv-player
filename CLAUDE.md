@@ -104,7 +104,9 @@ below), started from Settings > Library or the Movies/Shows screens, on both And
 **iOS UX decisions:** opens to Home (live/upcoming games summary, recently watched, favorites);
 tabs Home (plain "Home" large title — no logo in the UI, per Apple's guidance), Live TV (tab named "Guide" until Dec 2026; code still says guide; Mac and TV keep "Guide"), Sports, Favorites, Search; Settings is a sheet from Home.
 The iPhone Live TV tab is its OWN design (Alex, Dec 2026, "mini grid"; mockups artifact "Kroma iPhone guide mockups"):
-`Views/PhoneGuideView.swift`, a compact time grid (64pt logo column, 2 hours across, pinch = 1–4 h saved in `phone_guide_hours`,
+`Views/PhoneGuideView.swift`, a compact time grid (92pt column: logo + channel name under it, name without the "EN|" tag via
+`ChannelSearch.withoutPrefix`; logos under 3:1 on the dark tile (WCAG AA for graphics, `OrkaCore/LogoContrast.swift`, tested; see-through
+logos only) are drawn white via `ChannelLogo(adaptive:)` → `RemoteImage.whiteIfDark`, Alex's "Fix 2 + 5"; 2 hours across, pinch = 1–4 h saved in `phone_guide_hours`,
 lime now line, group chips, "Today ⌄" jump menu, "Now" button). Swipe sideways = move in time, settling on a quarter hour;
 only `GuideSlide.x` changes while the finger moves (rows redraw once it settles; keep it so). Tap a logo = watch, hold =
 favorite, tap a program = `ChannelScheduleSheet` (today/tomorrow, Watch, Favorite). iPad narrow windows and the Mac's List

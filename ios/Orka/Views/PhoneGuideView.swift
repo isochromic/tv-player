@@ -22,8 +22,9 @@ struct PhoneGuideView: View {
     @State private var slider = GuideSlide()
     @State private var schedule: ScheduleTarget?
 
-    static let logoColumn: CGFloat = 64
-    static let rowHeight: CGFloat = 60
+    /// Logo with the channel's name under it (Alex, Dec 2026, "Fix 2 + 5" on the guide mockups canvas).
+    static let logoColumn: CGFloat = 92
+    static let rowHeight: CGFloat = 68
     static let headerHeight: CGFloat = 32
     /// How far a single swipe can move, in screens; programs are drawn this far each side.
     static let reach: Double = 2
@@ -383,17 +384,27 @@ private struct LogoCell: View {
         Button {
             model.play(channel, in: queue)
         } label: {
-            ChannelLogo(channel: channel, width: 50, height: 44)
-                .overlay(alignment: .topTrailing) {
-                    if model.isFavorite(channel) {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(Brand.star)
-                            .offset(x: 3, y: -3)
+            VStack(spacing: 3) {
+                // Logos too dark for the tile (under 3:1) are drawn white; the name tells look-alikes apart.
+                ChannelLogo(channel: channel, width: 54, height: 36, adaptive: true)
+                    .overlay(alignment: .topTrailing) {
+                        if model.isFavorite(channel) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Brand.star)
+                                .offset(x: 3, y: -3)
+                        }
                     }
-                }
-                .frame(width: PhoneGuideView.logoColumn, height: PhoneGuideView.rowHeight)
-                .contentShape(Rectangle())
+                Text(ChannelSearch.withoutPrefix(channel.name))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: PhoneGuideView.logoColumn - 8)
+            }
+            .frame(width: PhoneGuideView.logoColumn, height: PhoneGuideView.rowHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Watch \(channel.name)")

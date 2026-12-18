@@ -7,12 +7,14 @@ struct ChannelLogo: View {
     let channel: Channel
     var width: CGFloat = 56
     var height: CGFloat = 40
+    /// Draw logos that are too dark for this tile in white (the iPhone guide, Alex Dec 2026).
+    var adaptive = false
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(0.08))
             if let s = channel.logo, let url = URL(string: s) {
-                RemoteImage(url: url) { initials }
+                RemoteImage(url: url, whiteIfDark: adaptive) { initials }
                     .padding(4)
             } else {
                 initials
@@ -22,7 +24,8 @@ struct ChannelLogo: View {
     }
 
     private var initials: some View {
-        Text(String(channel.name.filter { $0.isLetter || $0.isNumber }.prefix(2)).uppercased())
+        // "EN| Hallmark" shows "HA", not "EN".
+        Text(String(ChannelSearch.withoutPrefix(channel.name).filter { $0.isLetter || $0.isNumber }.prefix(2)).uppercased())
             .font(.caption.bold())
             .foregroundStyle(.secondary)
     }

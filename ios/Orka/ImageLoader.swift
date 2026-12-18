@@ -1,4 +1,5 @@
 import SwiftUI
+import OrkaCore
 
 /// Keeps channel and team logos in memory so scrolling back to them is instant (AsyncImage
 /// reloads every time a row reappears). Images are downloaded and decoded off the main thread.
@@ -9,12 +10,41 @@ final class ImageLoader {
     private let cache = NSCache<NSURL, PlatformImage>()
     private var inflight: [URL: Task<PlatformImage?, Never>] = [:]
     private var failed = Set<URL>()
+    /// Logos checked for contrast on the dark logo tile (`LogoContrast`): true = draw it white.
+    private var lightNeeded: [URL: Bool] = [:]
 
     private init() {
         cache.countLimit = 800
     }
 
     func cached(_ url: URL) -> PlatformImage? { cache.object(forKey: url as NSURL) }
+
+    /// Whether this logo is too dark for the dark logo tile (under 3:1, WCAG AA for graphics), so it should
+    /// be drawn white. Checked once per logo on a 32×32 copy (well under a millisecond), then remembered.
+    func needsLightVersion(_ url: URL, _ image: PlatformImage) -> Bool {
+        if let known = lightNeeded[url] { return known }
+        let result = Self.tooDark(image)
+        lightNeeded[url] = result
+        return result
+    }
+
+    private static func tooDark(_ image: PlatformImage) -> Bool {
+        #if canImport(UIKit)
+        guard let cg = image.cgImage else { return false }
+        #else
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+        #endif
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                      bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        return drawn && LogoContrast.needsLightVersion(rgba: pixels, premultiplied: true)
+    }
 
     func load(_ url: URL) async -> PlatformImage? {
         if let hit = cached(url) { return hit }
@@ -54,6 +84,8 @@ struct RemoteImage<Placeholder: View>: View {
     let url: URL?
     /// Fill the frame (posters) instead of fitting inside it (logos).
     var fill = false
+    /// Logos: draw a logo that's too dark for the dark tile in white (`ImageLoader.needsLightVersion`).
+    var whiteIfDark = false
     @ViewBuilder var placeholder: () -> Placeholder
     /// The picture and the address it came from: when a reused view gets a new address (a list re-sorted under it),
     /// the old picture must not stay (Alex, Dec 2026: sorting changed the titles but not the posters).
@@ -64,7 +96,15 @@ struct RemoteImage<Placeholder: View>: View {
         let image = mine ?? url.flatMap { ImageLoader.shared.cached($0) }
         Group {
             if let image {
-                Image(platformImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+                if whiteIfDark, let url, ImageLoader.shared.needsLightVersion(url, image) {
+                    Image(platformImage: image)
+                        .renderingMode(.template)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .foregroundStyle(Color.white.opacity(0.92))
+                } else {
+                    Image(platformImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+                }
             } else {
                 placeholder()
             }
