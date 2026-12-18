@@ -317,13 +317,13 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         }
     }
 
-    // Live TV shrinks to the small window; a movie or episode stops (its spot is saved) and the page behind
-    // it shows again (Alex, Dec 2026: no small window for movies and shows).
-    BackHandler(enabled = !mini) { if (channel.isVod) vm.stopPlayback() else vm.minimizePlayer() }
+    val touch = LocalTouchMode.current
+    // Live TV shrinks to the small window. On a TV a movie or episode stops (its spot is saved) and the page behind
+    // it shows again; on touch tablets it shrinks to the small window like live TV (Alex, Dec 2026).
+    BackHandler(enabled = !mini) { if (channel.isVod && !touch) vm.stopPlayback() else vm.minimizePlayer() }
     BackHandler(enabled = !mini && subsFocus != null) { subsFocus = null }
 
     val upDelta = if (vm.invertKeys) 1 else -1
-    val touch = LocalTouchMode.current
 
     fun playPause() {
         when {
@@ -705,7 +705,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    TouchButton("‹", Modifier.align(Alignment.TopStart).padding(24.dp)) { if (channel.isVod) vm.stopPlayback() else vm.minimizePlayer() }
+                    TouchButton("‹", Modifier.align(Alignment.TopStart).padding(24.dp)) { vm.minimizePlayer() }
                     TouchButton("✕", Modifier.align(Alignment.TopEnd).padding(24.dp), fontSize = 22.sp) { vm.stopPlayback() }
                     Row(
                         Modifier.align(Alignment.Center),

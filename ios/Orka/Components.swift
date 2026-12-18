@@ -336,7 +336,7 @@ struct MiniPlayerBar: View {
                             .allowsHitTesting(false)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(channel.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Text(player.status.isEmpty ? (now?.title ?? "Now playing") : player.status)
+                            Text(player.status.isEmpty ? (now?.title ?? model.vod.playing(channel)?.episode?.title ?? "Now playing") : player.status)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
