@@ -517,10 +517,12 @@ struct VodDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
+            // Inside the scroll view, so the picture scrolls away with the page instead of staying put while the
+            // text slides over it (Alex, Dec 2026).
+            .background(alignment: .top) { backdrop }
         }
         .scrollIndicators(.hidden)
         .miniPlayerInset()
-        .background(alignment: .top) { backdrop }
         .background(OrkaBackground())
         .navigationTitle(item.name)
         .inlineNavigationTitle()
