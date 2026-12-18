@@ -327,7 +327,9 @@ struct DownloadButton: View {
                 }
             }
             .buttonStyle(.glass)
-            .foregroundStyle(compact ? model.accent : Color.primary)
+            // White like the buttons around it; only the progress ring uses the accent color (the small icon used
+            // to be accent-colored, which read as a green "something's wrong" button next to white ones).
+            .foregroundStyle(Color.primary)
             .sheet(isPresented: $choosing) {
                 DownloadSheet(item: item, episode: episode, playlist: p)
             }

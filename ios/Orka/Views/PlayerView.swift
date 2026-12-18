@@ -128,7 +128,7 @@ struct PlayerView: View {
                         } else if showInfo {
                             withAnimation(.snappy) { showInfo = false }
                         } else {
-                            // Swipe down: same as the ⌄ button, keep watching in the mini player.
+                            // Swipe down: keep watching in the mini player (live TV's ⌄ button does the same).
                             model.showPlayer = false
                         }
                     }
@@ -211,7 +211,11 @@ struct PlayerView: View {
             // Buttons on one row, the title on its own row under them: with Favorite, Download, AirPlay, Cast and
             // PiP all on one row, the title got squeezed to a sliver and showed one letter per line (Alex, Dec 2026).
             HStack(spacing: 10) {
-                roundButton("chevron.down", label: "Close") { model.showPlayer = false }
+                // Movies/episodes/videos: no ⌄ (swipe down still shrinks to the mini player); ✕ at the far right
+                // stops instead (Alex, Dec 2026). Live TV keeps its ⌄.
+                if player.current?.isVod != true {
+                    roundButton("chevron.down", label: "Close") { model.showPlayer = false }
+                }
                 Spacer(minLength: 0)
                 if let channel = player.current {
                     if !channel.isVod {
@@ -259,6 +263,9 @@ struct PlayerView: View {
                     }
                 }
                 #endif
+                if player.current?.isVod == true {
+                    roundButton("xmark", label: "Close") { model.stopPlayback() }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -400,6 +407,7 @@ struct StreamInfoPanel: View {
     @Environment(AppModel.self) private var model
     let channel: Channel
     let onClose: () -> Void
+    @State private var dragY: CGFloat = 0
 
     var body: some View {
         // Refreshes every couple of seconds so the picture size and bitrate stay current.
@@ -476,6 +484,19 @@ struct StreamInfoPanel: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
             #if os(iOS)
+            // Follows the finger down; let go far enough (or flick) and it closes (Alex, Dec 2026).
+            .offset(y: dragY)
+            .gesture(
+                DragGesture(minimumDistance: 10)
+                    .onChanged { v in dragY = max(0, v.translation.height) }
+                    .onEnded { v in
+                        if v.translation.height > 80 || v.predictedEndTranslation.height > 200 {
+                            onClose()
+                        } else {
+                            withAnimation(.snappy) { dragY = 0 }
+                        }
+                    }
+            )
             .onTapGesture(perform: onClose)
             #endif
         }

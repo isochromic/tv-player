@@ -59,7 +59,7 @@ struct HomeView: View {
             .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView() }
             .navigationDestination(for: LibraryRoute.self) { LibraryPageView(library: $0.library, folder: $0.folder) }
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
-            .searchButton(vodPages: false)
+            .searchButton(vodPages: false) { settingsButton }
             .task(id: model.vodSource?.id) {
                 // A few seconds after Home appears, so live channels and scores come first.
                 try? await Task.sleep(for: .seconds(2))
@@ -111,9 +111,6 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
         .navigationTitle("Home")
         .largeNavigationTitle()
-        .toolbar {
-            ToolbarItem(placement: .trailingBar) { settingsButton }
-        }
     }
 
     #if os(iOS)
@@ -143,6 +140,12 @@ struct HomeView: View {
         HStack(alignment: .center) {
             homeMenu
             Spacer()
+            // Settings, then Search right-most, like every other tab (Alex, Dec 2026).
+            settingsButton
+                .font(.title3)
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .glassEffect(.regular.interactive(), in: Circle())
             NavigationLink(value: SearchRoute()) {
                 Image(systemName: "magnifyingglass")
                     .font(.title3)
@@ -151,14 +154,10 @@ struct HomeView: View {
                     .glassEffect(.regular.interactive(), in: Circle())
             }
             .accessibilityLabel("Search")
-            settingsButton
-                .font(.title3)
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: Circle())
         }
         .padding(.horizontal, 16)
-        .padding(.top, top + 4)
+        // Level with the navigation-bar buttons of the other tabs (it sat a few points lower).
+        .padding(.top, top)
     }
     #endif
 

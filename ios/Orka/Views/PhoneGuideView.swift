@@ -46,6 +46,9 @@ struct PhoneGuideView: View {
                 }
             }
             .background(OrkaBackground())
+            // The chips aren't in a scroll view that reaches the bar, so the bar's own background showed as a band
+            // ending in a line just above them (Alex, Dec 2026). Let the page background run up behind the bar.
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .navigationTitle("Live TV")
             .largeNavigationTitle()
             .searchable(text: $filter, prompt: model.guideGroup == AppModel.allGroup ? "Filter channels" : "Filter this group")
@@ -155,6 +158,7 @@ struct PhoneGuideView: View {
                 .padding(.vertical, 2)
             }
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectHidden(true, for: .all)
             .frame(height: 40)
             .onChange(of: model.guideGroup) { _, id in
                 withAnimation { chips.scrollTo(id, anchor: .center) }
@@ -572,29 +576,40 @@ struct ChannelScheduleSheet: View {
         .presentationDetents([.medium, .large])
     }
 
+    /// Logo, Watch and Favorite, all one height on one line. Plain button styles with drawn shapes: the glass
+    /// button styles sized themselves differently inside a list row and the Watch pill sat off-center (Alex, Dec 2026).
     private var header: some View {
-        HStack(spacing: 12) {
-            ChannelLogo(channel: channel, width: 64, height: 52)
+        let h: CGFloat = 48
+        return HStack(spacing: 12) {
+            ChannelLogo(channel: channel, width: 64, height: h)
             Button {
                 dismiss()
                 model.play(channel, in: queue)
             } label: {
                 Label("Watch", systemImage: "play.fill")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
+                    .frame(height: h)
+                    .background(model.accent, in: Capsule())
+                    .contentShape(Capsule())
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
+            .buttonStyle(.plain)
             Button {
                 model.toggleFavorite(channel)
             } label: {
                 Image(systemName: model.isFavorite(channel) ? "star.fill" : "star")
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(model.isFavorite(channel) ? Brand.star : .primary)
-                    .frame(width: 22, height: 22)
+                    .frame(width: h, height: h)
+                    .contentShape(Circle())
             }
-            .buttonStyle(.glass)
-            .controlSize(.large)
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(model.isFavorite(channel) ? "Remove from Favorites" : "Add to Favorites")
         }
+        .frame(maxWidth: .infinity)
     }
 
     private struct Day {

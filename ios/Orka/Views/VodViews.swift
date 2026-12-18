@@ -537,7 +537,10 @@ struct VodDetailView: View {
             .frame(maxWidth: .infinity)
             .clipped()
             .blur(radius: movie?.backdrop == nil && series?.backdrop == nil ? 30 : 0)
-            .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.95)], startPoint: .top, endPoint: .bottom))
+            .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+            // Fade out into the page background instead of stopping in a hard dark edge (Alex, Dec 2026).
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55),
+                                         .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             .opacity(0.8)
             .ignoresSafeArea()
     }
