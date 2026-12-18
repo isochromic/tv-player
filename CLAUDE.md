@@ -114,7 +114,7 @@ mode still use the old list `GuideView` (group tiles, one list with pinned group
 `GuideView.States`, shared with the grid.
 Touch and hold = favorite. Kid lock (Alex, Dec 2026): the player's lock button (iPhone/iPad) hides the controls and ignores every touch until the lock badge is held 2s (`KidLockOverlay`); edge swipes need a second swipe while locked. The player's swipe-down-to-close ignores drags starting in the top 60pt or while the app was inactive (iPad Control Center closed the video). Player: bottom row is CH− · back 15s · play/pause · ahead 15s · CH+ (seek
 stays within the stream's buffer); swipe up = stream info panel (now/next, picture size, bitrate);
-swipe down = close to the mini bar (live TV also has a ⌄ button; movies/episodes have no ⌄ but a ✕ at the far right of the top row that stops playback, Alex Dec 2026). The info panel closes by swiping it down. PiP is the top-right button (full screen
+swipe down = close to the mini bar (live TV also has a ⌄ button; movies/episodes have no ⌄; every stream has a ✕ at the far right of the top row that stops playback, Alex Dec 2026; the download size picker keeps the controls up while open). The info panel closes by swiping it down. PiP is the top-right button (full screen
 closes when PiP starts; PiP "back to app" reopens it; closing the PiP window stops the stream).
 The brand (logo, name, version) lives in Settings > About, not on Home.
 Back out of the player = mini player bar above the tab bar. Long lists use light `listPanel`

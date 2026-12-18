@@ -213,8 +213,8 @@ struct PlayerView: View {
             // Buttons on one row, the title on its own row under them: with Favorite, Download, AirPlay, Cast and
             // PiP all on one row, the title got squeezed to a sliver and showed one letter per line (Alex, Dec 2026).
             HStack(spacing: 10) {
-                // Movies/episodes/videos: no ⌄ (swipe down still shrinks to the mini player); ✕ at the far right
-                // stops instead (Alex, Dec 2026). Live TV keeps its ⌄.
+                // Movies/episodes/videos: no ⌄ (swipe down still shrinks to the mini player); live TV keeps its ⌄
+                // so shrinking and surfing stays one tap.
                 if player.current?.isVod != true {
                     roundButton("chevron.down", label: "Close") { model.showPlayer = false }
                 }
@@ -268,9 +268,8 @@ struct PlayerView: View {
                     }
                 }
                 #endif
-                if player.current?.isVod == true {
-                    roundButton("xmark", label: "Close") { model.stopPlayback() }
-                }
+                // ✕ stops, on every stream (Alex, Dec 2026); live TV also keeps ⌄ on the left for channel surfing.
+                roundButton("xmark", label: "Stop and close") { model.stopPlayback() }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
