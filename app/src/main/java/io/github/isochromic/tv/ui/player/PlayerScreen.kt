@@ -322,6 +322,12 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     // it shows again; on touch tablets it shrinks to the small window like live TV (Alex, Dec 2026).
     BackHandler(enabled = !mini) { if (channel.isVod && !touch) vm.stopPlayback() else vm.minimizePlayer() }
     BackHandler(enabled = !mini && subsFocus != null) { subsFocus = null }
+    // Kid lock (tablets, Alex Dec 2026): every touch is ignored until the lock badge is held for 2 seconds,
+    // and Back does nothing (it just shows the badge).
+    var locked by remember { mutableStateOf(false) }
+    var lockPoke by remember { mutableIntStateOf(0) }
+    LaunchedEffect(mini) { if (mini) locked = false }
+    BackHandler(enabled = !mini && locked) { lockPoke++ }
 
     val upDelta = if (vm.invertKeys) 1 else -1
 
@@ -679,7 +685,10 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         if (touch && mini) {
             Box(Modifier.fillMaxSize().clickable { vm.maximizePlayer() })
         }
-        if (touch && !mini) {
+        if (touch && !mini && locked) {
+            TabletLockOverlay(lockPoke) { locked = false; showOverlay() }
+        }
+        if (touch && !mini && !locked) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -707,6 +716,11 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 Box(Modifier.fillMaxSize()) {
                     TouchButton("‹", Modifier.align(Alignment.TopStart).padding(24.dp)) { vm.minimizePlayer() }
                     TouchButton("✕", Modifier.align(Alignment.TopEnd).padding(24.dp), fontSize = 22.sp) { vm.stopPlayback() }
+                    TouchButton("\uD83D\uDD12", Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 92.dp), fontSize = 20.sp) {
+                        showInfo = false
+                        subsFocus = null
+                        locked = true
+                    }
                     Row(
                         Modifier.align(Alignment.Center),
                         verticalAlignment = Alignment.CenterVertically,
@@ -734,6 +748,68 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Covers the tablet player while it's locked. Any touch shows the badge for 3 seconds; holding the badge
+ *  for 2 seconds unlocks. [poke] changes when Back is pressed, which also shows the badge. */
+@Composable
+private fun TabletLockOverlay(poke: Int, onUnlock: () -> Unit) {
+    var showBadge by remember { mutableStateOf(true) }
+    var holding by remember { mutableStateOf(false) }
+    var shown by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(poke) { if (poke > 0) { showBadge = true; shown++ } }
+    LaunchedEffect(shown, holding) {
+        if (!holding) {
+            kotlinx.coroutines.delay(3000)
+            showBadge = false
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                        if (event.changes.any { it.pressed }) { showBadge = true; shown++ }
+                    }
+                }
+            },
+    ) {
+        if (showBadge) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 28.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xCC000000))
+                    .pointerInput(Unit) {
+                        detectTapGestures(onPress = {
+                            holding = true
+                            val unlock = scope.launch {
+                                kotlinx.coroutines.delay(2000)
+                                holding = false
+                                onUnlock()
+                            }
+                            tryAwaitRelease()
+                            unlock.cancel()
+                            holding = false
+                        })
+                    }
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (holding) "\uD83D\uDD13" else "\uD83D\uDD12", fontSize = 20.sp)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    if (holding) "Keep holding…" else "Screen locked · hold here to unlock",
+                    fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
