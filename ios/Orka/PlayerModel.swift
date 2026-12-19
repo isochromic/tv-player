@@ -531,31 +531,56 @@ final class PlayerModel {
         }
     }
 
-    /// Back from PiP: keep the stream going, and if it doesn't get going again within a few
-    /// seconds, open it afresh straight away rather than wait for the 15 second stall check.
+    /// Back from PiP: keep the stream going exactly where it is. Never reopen a stream that is
+    /// still working: a shaky live stream that is just buffering would start over from nothing
+    /// (Alex, Dec 2026: the reload after PiP could cost a play). A stream that is merely waiting
+    /// is left to the usual 15 second stall check; only a failed item, or a picture that stays
+    /// frozen while AVPlayer claims to play, is reopened.
     private func resumeAfterPictureInPicture() {
         guard current != nil, !failed else { return }
         if activeEngine == .ffmpeg {
             if !isPaused { ffmpeg.play() }
             return
         }
-        if !isPaused {
+        if !isPaused && avPlayer.rate == 0 {
             jumpToLiveIfBehind()
             avPlayer.play()
         }
         restoreCheck?.cancel()
+        lastCheckedTime = avPlayer.currentTime().seconds
         restoreCheck = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, let self else { return }
+            // Two looks 3 seconds apart: a frozen picture has to stay frozen for 6 seconds.
+            var frozenLooks = 0
+            for _ in 0..<2 {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, let self else { return }
+                guard self.current != nil, !self.isPaused, !self.failed, !self.retryPending else { break }
+                let item = self.avPlayer.currentItem
+                if item == nil || item?.status == .failed {
+                    self.restoreCheck = nil
+                    self.reconnectNow()
+                    return
+                }
+                switch self.avPlayer.timeControlStatus {
+                case .paused:
+                    // iOS left it paused on the way back: just play on.
+                    self.avPlayer.play()
+                    frozenLooks = 0
+                case .waitingToPlayAtSpecifiedRate:
+                    // Buffering: the stall check decides, as it does any other time.
+                    frozenLooks = 0
+                case .playing:
+                    if !self.isAdvancing() { frozenLooks += 1 } else { frozenLooks = 0 }
+                @unknown default:
+                    break
+                }
+            }
+            guard let self, !Task.isCancelled else { return }
             self.restoreCheck = nil
-            guard self.current != nil, !self.isPaused, !self.failed, !self.retryPending else { return }
-            let item = self.avPlayer.currentItem
-            if item == nil || item?.status == .failed || self.avPlayer.timeControlStatus != .playing
-                || !self.isAdvancing() {
+            if frozenLooks >= 2, self.current != nil, !self.isPaused, !self.failed, !self.retryPending {
                 self.reconnectNow()
             }
         }
-        lastCheckedTime = avPlayer.currentTime().seconds
     }
 
     @ObservationIgnored private var lastCheckedTime: Double = .nan

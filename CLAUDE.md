@@ -82,8 +82,10 @@ ignores `ios/**` and `design/**`.
   released on stop (never at launch — it would stop the owner's music). Scores refresh from ONE
   app-level loop in `AppModel` (30s live / 120s otherwise, paused in background via scenePhase);
   don't add per-screen refresh loops. Logos go through `ImageLoader`/`RemoteImage` (memory cache,
-  off-main decode), not AsyncImage. The mini player shows live video via `PlayerSurface`; PiP
-  attaches to whichever surface enters a window (`didMoveToWindow`). The player has a 15s stall
+  off-main decode), not AsyncImage. The mini player shows live video via `PlayerSurface`; On iPhone/iPad there is ONE
+  video view (`VideoHostView` in PlayerView.swift) that moves into whichever spot is on screen, so PiP restores into the
+  layer that is already playing (separate layers per spot made the restore hitch). Back from PiP never reloads a
+  stream that is just buffering (only a failed item or a picture frozen for 6s). The player has a 15s stall
   watchdog and counts a failure once (`retryPending`). Lock screen/headphone controls are wired.
 - Search is whole-word (`OrkaCore/ChannelSearch`: each query word must start a word in the name;
   squashed-substring fallback only when nothing matches) — the old squashed search made "|us|"

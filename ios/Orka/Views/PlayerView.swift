@@ -27,12 +27,71 @@ struct VideoSurface: View {
 final class PlayerLayerView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-    /// Called each time this surface is actually put on screen (hidden tabs keep their copy off screen).
-    var onWindow: ((AVPlayerLayer) -> Void)?
+}
+
+/// A spot on screen where the video shows (the full screen player, the mini player bar).
+/// There is ONE video view for the whole app and it moves into whichever spot is on screen.
+/// Giving each spot its own AVPlayerLayer made coming back from picture in picture hitch: the
+/// PiP window shrank onto a layer that wasn't on screen, then a brand new layer had to wait for a
+/// fresh picture (Alex, Dec 2026: on a shaky sports stream that pause could cost a play).
+/// With one layer, PiP flies straight back into the video that is already playing.
+final class VideoHostView: UIView {
+    /// The single video view, created for the app's one AVPlayer.
+    private static var video: PlayerLayerView?
+    /// Every spot that exists right now (weak), so the video can go back to one still on screen.
+    private static let hosts = NSHashTable<VideoHostView>.weakObjects()
+
+    let player: AVPlayer
+    /// Called each time this spot gets the video while on screen (hidden tabs keep theirs off screen).
+    var onLayer: ((AVPlayerLayer) -> Void)?
+
+    init(player: AVPlayer) {
+        self.player = player
+        super.init(frame: .zero)
+        backgroundColor = .black
+        Self.hosts.add(self)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private static func sharedVideo(for player: AVPlayer) -> PlayerLayerView {
+        if let v = video, v.playerLayer.player === player { return v }
+        let v = PlayerLayerView()
+        v.backgroundColor = .black
+        v.playerLayer.player = player
+        v.playerLayer.videoGravity = .resizeAspect
+        video = v
+        return v
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { onWindow?(playerLayer) }
+        if window != nil {
+            // While the spot holding the video is still on screen (the full screen player sliding away
+            // as the mini bar appears), leave it there; it hands the video over once it's gone.
+            if let holder = Self.video?.superview as? VideoHostView, holder !== self, holder.window != nil { return }
+            adoptVideo()
+        } else if let v = Self.video, v.superview === self {
+            // Leaving the screen while holding the video: hand it to a spot that is still showing.
+            let others = Self.hosts.allObjects.filter { $0 !== self && $0.window != nil }
+            others.last?.adoptVideo()
+        }
+    }
+
+    private func adoptVideo() {
+        let v = Self.sharedVideo(for: player)
+        if v.superview !== self {
+            v.removeFromSuperview()
+            v.frame = bounds
+            v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(v)
+        }
+        onLayer?(v.playerLayer)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if let v = Self.video, v.superview === self { v.frame = bounds }
     }
 }
 
@@ -40,16 +99,13 @@ struct PlayerSurface: UIViewRepresentable {
     let player: AVPlayer
     let onLayer: (AVPlayerLayer) -> Void
 
-    func makeUIView(context: Context) -> PlayerLayerView {
-        let view = PlayerLayerView()
-        view.backgroundColor = .black
-        view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspect
-        view.onWindow = onLayer
+    func makeUIView(context: Context) -> VideoHostView {
+        let view = VideoHostView(player: player)
+        view.onLayer = onLayer
         return view
     }
 
-    func updateUIView(_ uiView: PlayerLayerView, context: Context) {}
+    func updateUIView(_ uiView: VideoHostView, context: Context) {}
 }
 #else
 /// Mac version of the video surface: an NSView whose backing layer is the AVPlayerLayer.
