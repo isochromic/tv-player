@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import OrkaCore
 import SwiftUI
 
 /// What the FFmpeg engine is doing, in the terms PlayerModel needs.
@@ -26,6 +27,8 @@ final class FFmpegPlayback {
     var onPhase: ((FFmpegPhase) -> Void)?
     /// Seconds played and total length, about once a second.
     var onTime: ((Double, Double) -> Void)?
+    /// The stream's audio tracks changed (or which one plays).
+    var onAudioTracks: (() -> Void)?
 
     private func makeEngine() -> AetherEngine? {
         if let engine { return engine }
@@ -43,16 +46,36 @@ final class FFmpegPlayback {
                 self?.onTime?(t, e.duration)
             }
             .store(in: &cancellables)
+        e.$audioTracks.combineLatest(e.$activeAudioTrackIndex)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.onAudioTracks?() }
+            .store(in: &cancellables)
         engine = e
         return e
     }
 
+    /// The stream's audio tracks (ids = the engine's stream index). Empty when AVPlayer picks the audio
+    /// itself (the engine's pass-through route for remote HLS), where choosing here would do nothing.
+    var audioTracks: [AudioTrack] {
+        guard let engine, engine.videoRoute != .remoteBypass else { return [] }
+        return engine.audioTracks.map {
+            AudioTrack(id: $0.id, language: $0.language, title: $0.name.isEmpty ? nil : $0.name, codec: $0.codec,
+                       channels: $0.channels, isDefault: $0.isDefault, isCommentary: $0.isCommentary)
+        }
+    }
+
+    var activeAudioTrack: Int? { engine?.activeAudioTrackIndex }
+
+    func selectAudioTrack(_ id: Int) { engine?.selectAudioTrack(index: id) }
+
     /// False if the engine couldn't be created (the caller stays on AVPlayer).
-    func load(url: URL, headers: [String: String], isLive: Bool, startPosition: Double?) -> Bool {
+    /// [audioLanguage]: two-letter code of the language to start with ("" = the file's default track).
+    func load(url: URL, headers: [String: String], isLive: Bool, startPosition: Double?, audioLanguage: String) -> Bool {
         guard let e = makeEngine() else { return false }
         var options = LoadOptions()
         options.httpHeaders = headers
         options.isLive = isLive
+        if !audioLanguage.isEmpty { options.preferredAudioLanguages = [audioLanguage] }
         loadTask?.cancel()
         loadTask = Task { [weak self] in
             do {
@@ -130,7 +153,11 @@ final class FFmpegPlayback {
     static let isAvailable = false
     var onPhase: ((FFmpegPhase) -> Void)?
     var onTime: ((Double, Double) -> Void)?
-    func load(url: URL, headers: [String: String], isLive: Bool, startPosition: Double?) -> Bool { false }
+    var onAudioTracks: (() -> Void)?
+    var audioTracks: [AudioTrack] { [] }
+    var activeAudioTrack: Int? { nil }
+    func selectAudioTrack(_ id: Int) {}
+    func load(url: URL, headers: [String: String], isLive: Bool, startPosition: Double?, audioLanguage: String) -> Bool { false }
     func play() {}
     func pause() {}
     func stop() {}

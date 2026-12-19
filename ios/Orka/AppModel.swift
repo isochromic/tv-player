@@ -276,6 +276,13 @@ final class AppModel {
             return self.vod.episodeAfter(channel, playlist: p)
         }
         player.segmentsFor = { [weak self] channel in self?.vod.segments[channel.streamId] }
+        // Audio language: Jellyfin's converted streams switch track on the server; the rest in the player.
+        player.serverAudioFor = { [weak self] channel in
+            self?.vod.serverAudio[channel.streamId].map { (tracks: $0.tracks, selected: $0.selected) }
+        }
+        player.serverAudioSwitch = { [weak self] channel, index in self?.vod.switchServerAudio(channel, to: index) }
+        vod.preferredAudioLanguage = { [weak self] in self?.player.preferredAudioLanguage ?? AudioLanguage.saved() }
+        vod.onServerAudioFixed = { [weak self] channel in self?.player.replaceCurrent(channel) }
         player.onPictureInPictureStarted = { [weak self] in self?.showPlayer = false }
         #if os(iOS) && canImport(GoogleCast)
         // Only hands over references; the Cast kit itself starts when a player shows its Cast button.

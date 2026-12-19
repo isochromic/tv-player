@@ -10,6 +10,8 @@ struct SettingsView: View {
     @State private var editing: Playlist?
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
     @AppStorage("autoplay_next") private var autoplayNext = true
+    /// Settings > Player > Audio language: "en" unless changed, "" = the file's default (read by PlayerModel).
+    @AppStorage(AudioLanguage.settingKey) private var audioLanguage = AudioLanguage.defaultCode
     @AppStorage("auto_skip_intros") private var autoSkipIntros = false
     @AppStorage("auto_skip_credits") private var autoSkipCredits = false
     @State private var showSendToTV = false
@@ -293,12 +295,18 @@ struct SettingsView: View {
             Picker("Video engine", selection: Binding(get: { model.engineMode }, set: { model.setEngineMode($0) })) {
                 ForEach(EngineMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            Picker("Audio language", selection: $audioLanguage) {
+                Text("File's default").tag("")
+                ForEach(AudioLanguage.choices, id: \.self) { code in
+                    Text(AudioLanguage.name(code) ?? code).tag(code)
+                }
+            }
         } header: {
             Text("Player")
         } footer: {
-            Text(FFmpegPlayback.isAvailable
+            Text((FFmpegPlayback.isAvailable
                  ? "Automatic plays with Apple first (best battery, picture in picture, AirPlay) and switches to AetherEngine when a stream won't play there, such as MKV movies or raw TS channels."
-                 : "This build has only Apple's player.")
+                 : "This build has only Apple's player.") + " Audio language: videos with several audio tracks start in this one when they have it; pick another while playing with the speaker button.")
         }
     }
 

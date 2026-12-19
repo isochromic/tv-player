@@ -136,6 +136,8 @@ public struct JellyfinMediaInfo: Sendable, Equatable {
     public var videoCodec: String? = nil
     /// The default (or first) audio track: codec, channels and language, e.g. "AAC 2.0 · eng".
     public var audio: String? = nil
+    /// Every audio track in the file (ids = the server's stream index, for `AudioStreamIndex`).
+    public var audioTracks: [AudioTrack] = []
 
     /// The last part of `path`.
     public var fileName: String? {
@@ -615,7 +617,20 @@ public struct JellyfinClient: Sendable {
             path: (src["Path"] as? String) ?? (o["Path"] as? String),
             width: (video?["Width"] as? NSNumber)?.intValue,
             videoCodec: (video?["Codec"] as? String)?.uppercased(),
-            audio: audioLine(streams))
+            audio: audioLine(streams),
+            audioTracks: audioTracks(streams))
+    }
+
+    /// The file's audio tracks; `id` = the server's stream index (`AudioStreamIndex` in a stream address).
+    public static func audioTracks(_ streams: [[String: Any]]) -> [AudioTrack] {
+        streams.filter { ($0["Type"] as? String) == "Audio" }.compactMap { a in
+            guard let index = (a["Index"] as? NSNumber)?.intValue else { return nil }
+            let title = (a["Title"] as? String) ?? (a["DisplayTitle"] as? String)
+            let commentary = (title ?? "").lowercased().contains("commentary") || (a["IsCommentary"] as? Bool) == true
+            return AudioTrack(id: index, language: a["Language"] as? String, title: title,
+                              codec: a["Codec"] as? String, channels: (a["Channels"] as? NSNumber)?.intValue,
+                              isDefault: (a["IsDefault"] as? Bool) == true, isCommentary: commentary)
+        }
     }
 
     /// "AAC 2.0 · eng" for the default audio track (else the first one).
@@ -655,12 +670,15 @@ public struct JellyfinClient: Sendable {
         return parts.isDisjoint(with: ["mp4", "m4v", "mov"]) ? .hls : .direct
     }
 
+    /// [audioStreamIndex]: which audio track the server's HLS carries (it carries one; nil = the file's default).
+    /// Ignored for direct play, where the player picks among the file's own tracks.
     public static func streamURL(_ p: Playlist, itemId: String, container: String?, mode: StreamMode,
-                                 playSessionId: String, deviceId: String) -> URL? {
+                                 playSessionId: String, deviceId: String, audioStreamIndex: Int? = nil) -> URL? {
         guard let login = p.jellyfin else { return nil }
         var q: [String: String] = [
             "MediaSourceId": itemId, "api_key": login.token, "DeviceId": deviceId, "PlaySessionId": playSessionId,
         ]
+        if mode == .hls, let audioStreamIndex { q["AudioStreamIndex"] = String(audioStreamIndex) }
         let path: String
         switch mode {
         case .direct:
@@ -862,6 +880,8 @@ public struct JellyfinClient: Sendable {
             ep.videoTags = tags.compactMap { $0 }
         }
         let audios = all.filter { $0.str("Type") == "Audio" }
+        let tracks = audioTracks(all)
+        if !tracks.isEmpty { ep.audioTracks = tracks }
         if let a = audios.first(where: { ($0["IsDefault"] as? Bool) == true }) ?? audios.first {
             ep.audio = MediaLabels.audio(language: a.str("Language"), codec: a.str("Codec"), profile: a.str("Profile"),
                                          channels: int(a, "Channels"), others: audios.count - 1)
@@ -915,7 +935,8 @@ public struct JellyfinClient: Sendable {
             trailer: nil,
             poster: e?.item.poster ?? fallback.poster,
             backdrop: backdrop(o, server: server),
-            ext: container(o) ?? fallback.ext
+            ext: container(o) ?? fallback.ext,
+            audioTracks: { let t = audioTracks(streams(o)); return t.isEmpty ? nil : t }()
         )
         return (info, userData(o))
     }

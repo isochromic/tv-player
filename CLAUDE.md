@@ -397,6 +397,17 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   `LibraryPageView` (`Views/LibraryViews.swift`, `LibraryRoute`); Mac: sidebar items after Shows (`AppTab.otherLibrary`,
   `model.openLibrary`); TV: side menu items after Shows (`Section.LIBRARY` + `vm.openLibrary`, `MenuTarget` in AppRoot),
   `ui/LibraryScreen.kt` (4 wide cards across; Back goes up a folder). Follows the Movies/Shows source; never merged.
+- Audio language (Alex, Dec 2026; iPhone/iPad/Mac): Settings > Player > Audio language (UserDefaults `audio_language`,
+  default "en", "" = the file's default; iCloud-synced). Rules in `OrkaCore/AudioTracks.swift` (`AudioTrack`, `AudioLanguage`:
+  code normalising eng/en-US/English → "en", `best()` skips commentary; tested). Player: `PlayerModel.audioTracks` /
+  `selectAudioTrack` from three sources: AVPlayer's audible media-selection group (HLS renditions, MP4 tracks; preference via
+  `setMediaSelectionCriteria`), AetherEngine (`LoadOptions.preferredAudioLanguages`, `selectAudioTrack(index:)`; nothing on
+  its remoteBypass route), and Jellyfin's server HLS, which carries ONE track: `streamURL(audioStreamIndex:)` picks it, known
+  up front from `Episode.audioTracks`/`MovieInfo.audioTracks`, else fixed once `mediaInfo` arrives (`learnServerAudio` →
+  `player.replaceCurrent`); switching = new PlaySessionId + reload at the same spot (`VodModel.switchServerAudio`). A hand
+  pick (`audioOverride`) carries to later episodes until playback stops. UI: "🔊 English ⌄" capsule beside the title
+  (iPhone, `AudioTrackButton` → `AudioTrackList` sheet; shown only with 2+ tracks); Mac: speaker menu in the control bar.
+  Android TV doesn't have it yet.
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of

@@ -538,10 +538,25 @@ final class VodModel {
             let session = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
             // A downloaded copy plays from the device (works offline); progress still goes to the server.
             let local = downloads.localURL(playlistId: p.id, itemId: itemId)
+            let sid = Self.streamId(item, episode)
+            // The server's HLS carries one audio track: ask for the preferred language's from the start when the
+            // file's tracks are already known (show page episodes, movie page). Otherwise it's fixed once known.
+            var audioIndex: Int?
+            if local == nil, mode == .hls {
+                let tracks = episode?.audioTracks ?? (episode == nil ? movieInfos[item.id]?.audioTracks : nil)
+                    ?? fileInfo[sid]?.audioTracks ?? []
+                if tracks.count >= 2 {
+                    audioIndex = AudioLanguage.best(tracks, preferred: preferredAudioLanguage())?.id
+                    serverAudio[sid] = ServerAudio(tracks: tracks, selected: audioIndex ?? Self.defaultTrack(tracks)?.id)
+                } else {
+                    serverAudio[sid] = nil
+                }
+            }
             address = local ?? JellyfinClient.streamURL(p, itemId: itemId, container: container, mode: mode,
-                                                        playSessionId: session, deviceId: JellyfinDevice.current.id)
-            serverSessions[Self.streamId(item, episode)] = ServerSession(playlist: p, itemId: itemId, sessionId: session,
-                                                                        transcoding: local == nil && mode == .hls)
+                                                        playSessionId: session, deviceId: JellyfinDevice.current.id,
+                                                        audioStreamIndex: audioIndex)
+            serverSessions[sid] = ServerSession(playlist: p, itemId: itemId, sessionId: session,
+                                                transcoding: local == nil && mode == .hls)
         } else if let episode {
             address = XtreamClient.episodeURL(p, episode)
         } else {
@@ -553,6 +568,59 @@ final class VodModel {
         let name = episode.map { "\(item.name) · S\($0.season) E\($0.number)" } ?? item.name
         return Channel(playlistId: p.id, streamId: sid, num: 0, name: name, logo: item.poster,
                        categoryId: "", epgId: nil, url: url.absoluteString)
+    }
+
+    // MARK: Audio tracks of the server's converted streams (Jellyfin HLS)
+
+    struct ServerAudio: Equatable {
+        var tracks: [AudioTrack]
+        /// The track the stream carries (server stream index).
+        var selected: Int?
+    }
+    /// Per stream id, only for Jellyfin titles streamed as the server's HLS with two or more audio tracks.
+    private(set) var serverAudio: [String: ServerAudio] = [:]
+    /// The language to start in (the player's hand-picked one, else the setting). Set by AppModel.
+    @ObservationIgnored var preferredAudioLanguage: @MainActor () -> String = { AudioLanguage.saved() }
+    /// Swaps the playing stream for one carrying the preferred language (when it was found out after starting).
+    @ObservationIgnored var onServerAudioFixed: (@MainActor (Channel) -> Void)?
+
+    private static func defaultTrack(_ tracks: [AudioTrack]) -> AudioTrack? {
+        tracks.first(where: \.isDefault) ?? tracks.first
+    }
+
+    /// The same movie or episode, with the server's stream carrying audio track [index]. Nil if it isn't
+    /// a server-converted Jellyfin stream.
+    func switchServerAudio(_ channel: Channel, to index: Int) -> Channel? {
+        let sid = channel.streamId
+        guard var audio = serverAudio[sid], audio.tracks.contains(where: { $0.id == index }),
+              var session = serverSessions[sid], session.transcoding,
+              let (item, episode) = nowPlaying[sid] else { return nil }
+        let container = episode?.ext ?? (episode == nil ? item.ext : nil)
+        // A new play session: the server starts a fresh conversion instead of handing back the old track's parts.
+        let newSession = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        guard let url = JellyfinClient.streamURL(session.playlist, itemId: session.itemId, container: container, mode: .hls,
+                                                 playSessionId: newSession, deviceId: JellyfinDevice.current.id,
+                                                 audioStreamIndex: index) else { return nil }
+        session.sessionId = newSession
+        serverSessions[sid] = session
+        audio.selected = index
+        serverAudio[sid] = audio
+        var c = channel
+        c.url = url.absoluteString
+        return c
+    }
+
+    /// The file's tracks arrived after the stream started (Continue watching, Home): note them, and if the
+    /// preferred language isn't the one playing, switch to it.
+    private func learnServerAudio(_ channel: Channel, _ info: JellyfinMediaInfo) {
+        let sid = channel.streamId
+        guard serverAudio[sid] == nil, serverSessions[sid]?.transcoding == true, info.audioTracks.count >= 2 else { return }
+        let playing = Self.defaultTrack(info.audioTracks)?.id
+        serverAudio[sid] = ServerAudio(tracks: info.audioTracks, selected: playing)
+        if let best = AudioLanguage.best(info.audioTracks, preferred: preferredAudioLanguage()), best.id != playing,
+           let next = switchServerAudio(channel, to: best.id) {
+            onServerAudioFixed?(next)
+        }
     }
 
     /// Lines for the player's info panel (swipe up) about the movie or episode's file: name, where it is, codecs.
@@ -622,6 +690,7 @@ final class VodModel {
             }
             if self?.fileInfo[sid] == nil, let info = try? await client.mediaInfo(p, itemId: itemId) {
                 self?.fileInfo[sid] = info
+                self?.learnServerAudio(channel, info)
             }
             if self?.segments[sid] == nil {
                 let list = await client.segments(p, itemId: itemId)

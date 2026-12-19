@@ -121,6 +121,11 @@ final class PlayerModel {
             }
             .store(in: &cancellables)
         ffmpeg.onPhase = { [weak self] phase in self?.ffmpegPhaseChanged(phase) }
+        ffmpeg.onAudioTracks = { [weak self] in
+            guard let self, self.activeEngine == .ffmpeg else { return }
+            self.refreshAudioTracks()
+        }
+        applyAudioCriteria()
         ffmpeg.onTime = { [weak self] seconds, duration in
             guard let self, self.activeEngine == .ffmpeg else { return }
             self.tick(seconds, duration: duration)
@@ -336,6 +341,10 @@ final class PlayerModel {
         pendingSeek = nil
         seekingTo = nil
         seekCheck?.cancel()
+        localAudio = []
+        selectedLocalAudio = nil
+        audioSource = .none
+        audioOverride = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         // Hand the audio back so music or podcasts can resume. (The Mac has no audio session.)
         #if os(iOS)
@@ -393,6 +402,112 @@ final class PlayerModel {
             MPNowPlayingInfoPropertyIsLiveStream: !c.isVod,
             MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : 1.0,
         ]
+    }
+
+    // MARK: Audio tracks (Alex, Dec 2026: pick the language while playing; English first unless changed)
+
+    /// Where the current stream's track list comes from.
+    private enum AudioSource {
+        case none
+        /// AVPlayer's own list (HLS renditions, the tracks of an MP4).
+        case apple(AVMediaSelectionGroup)
+        /// AetherEngine's list (MKV and the rest).
+        case engine
+    }
+    @ObservationIgnored private var audioSource: AudioSource = .none
+    /// Tracks the player itself found in the stream (only kept when there are two or more).
+    private var localAudio: [AudioTrack] = []
+    private var selectedLocalAudio: Int?
+    /// A language picked by hand: following episodes start in it too, until playback stops.
+    @ObservationIgnored private(set) var audioOverride: String?
+    /// Jellyfin's converted (HLS) streams carry one audio track; the server lists the file's tracks and
+    /// switching means asking for the stream again with another one. AppModel answers from the server's list.
+    @ObservationIgnored var serverAudioFor: (@MainActor (Channel) -> (tracks: [AudioTrack], selected: Int?)?)?
+    /// Builds the same movie/episode with another server audio track (nil if it can't).
+    @ObservationIgnored var serverAudioSwitch: (@MainActor (Channel, Int) -> Channel?)?
+
+    /// Two-letter code to start streams in: a hand-picked one, else Settings > Player > Audio language
+    /// (English unless changed; "" = the file's own default).
+    var preferredAudioLanguage: String { audioOverride ?? AudioLanguage.saved() }
+
+    /// The audio tracks of what's playing, when there's a choice (two or more), else empty.
+    var audioTracks: [AudioTrack] {
+        if localAudio.count >= 2 { return localAudio }
+        guard let c = current, let server = serverAudioFor?(c), server.tracks.count >= 2 else { return [] }
+        return server.tracks
+    }
+
+    /// The id (in `audioTracks`) of the track playing.
+    var selectedAudioTrack: Int? {
+        if localAudio.count >= 2 { return selectedLocalAudio }
+        guard let c = current else { return nil }
+        return serverAudioFor?(c)?.selected
+    }
+
+    func selectAudioTrack(_ id: Int) {
+        guard let track = audioTracks.first(where: { $0.id == id }) else { return }
+        if let code = track.languageCode { audioOverride = code }
+        if localAudio.count >= 2 {
+            switch audioSource {
+            case .apple(let group):
+                guard let item = avPlayer.currentItem, group.options.indices.contains(id) else { return }
+                item.select(group.options[id], in: group)
+                selectedLocalAudio = id
+            case .engine:
+                ffmpeg.selectAudioTrack(id)
+                selectedLocalAudio = id
+            case .none:
+                break
+            }
+            return
+        }
+        guard let c = current, let next = serverAudioSwitch?(c, id) else { return }
+        replaceCurrent(next)
+    }
+
+    /// Same movie or episode with a new address (another server audio track): picks up where it was.
+    func replaceCurrent(_ channel: Channel) {
+        guard queue.indices.contains(index), queue[index].streamId == channel.streamId else { return }
+        queue[index] = channel
+        if isVod, let to = seekingTo ?? (vodPosition > 1 ? vodPosition : nil) { pendingSeek = to }
+        cancelRetry()
+        stallTask?.cancel()
+        retries = 0
+        status = ""
+        reload()
+    }
+
+    /// AVPlayer picks the preferred language by itself among HLS renditions and MP4 tracks.
+    private func applyAudioCriteria() {
+        let lang = preferredAudioLanguage
+        let criteria = lang.isEmpty ? nil : AVPlayerMediaSelectionCriteria(preferredLanguages: [lang], preferredMediaCharacteristics: nil)
+        avPlayer.setMediaSelectionCriteria(criteria, forMediaCharacteristic: .audible)
+    }
+
+    private func refreshAudioTracks() {
+        if activeEngine == .ffmpeg {
+            let list = ffmpeg.audioTracks
+            audioSource = list.count >= 2 ? .engine : .none
+            localAudio = list.count >= 2 ? list : []
+            selectedLocalAudio = ffmpeg.activeAudioTrack
+            return
+        }
+        guard let item = avPlayer.currentItem else { return }
+        Task { [weak self] in
+            guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible),
+                  let self, item === self.avPlayer.currentItem, self.activeEngine == .apple else { return }
+            let options = group.options.filter(\.isPlayable)
+            guard options.count >= 2 else { return }
+            let list = group.options.enumerated().map { i, o in
+                AudioTrack(id: i, language: o.extendedLanguageTag ?? o.locale?.identifier, title: o.displayName,
+                           isDefault: group.defaultOption == o,
+                           isCommentary: o.hasMediaCharacteristic(.isAuxiliaryContent))
+            }
+            self.audioSource = .apple(group)
+            self.localAudio = list
+            let chosen = item.currentMediaSelection.selectedMediaOption(in: group)
+            self.selectedLocalAudio = chosen.flatMap { group.options.firstIndex(of: $0) }
+        }
     }
 
     // MARK: Picture in picture
@@ -661,13 +776,17 @@ final class PlayerModel {
         seekingTo = nil
         seekGeneration += 1
         hasPlayed = false
+        localAudio = []
+        selectedLocalAudio = nil
+        audioSource = .none
         if activeEngine == .ffmpeg {
             itemCancellable = nil
             endCancellable = nil
             avPlayer.replaceCurrentItem(with: nil)
             let start = pendingSeek
             pendingSeek = nil
-            if ffmpeg.load(url: url, headers: headers, isLive: !channel.isVod, startPosition: start) {
+            if ffmpeg.load(url: url, headers: headers, isLive: !channel.isVod, startPosition: start,
+                           audioLanguage: preferredAudioLanguage) {
                 if retries == 0 && status.isEmpty { status = "Loading…" }
                 return
             }
@@ -682,6 +801,7 @@ final class PlayerModel {
             ? AVURLAsset(url: url)
             : AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
+        applyAudioCriteria()
         observe(item)
         avPlayer.replaceCurrentItem(with: item)
         if !isPaused { avPlayer.play() }
@@ -718,6 +838,7 @@ final class PlayerModel {
             connectionDropped()
         case .readyToPlay:
             if !retryPending { status = "" }
+            refreshAudioTracks()
             if let to = pendingSeek {
                 pendingSeek = nil
                 avPlayer.seek(to: CMTime(seconds: to, preferredTimescale: 600))
@@ -894,6 +1015,7 @@ final class PlayerModel {
             hasPlayed = true
             status = ""
             retries = 0
+            refreshAudioTracks()
             // Picture in picture through the engine's own AVPlayerLayer, when it plays that way.
             if let layer = ffmpeg.pictureInPictureLayer, pip?.playerLayer !== layer { attach(layer: layer) }
         case .ended:

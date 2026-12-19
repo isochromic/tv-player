@@ -129,3 +129,82 @@ extension AppModel {
         vod.loadPlayerExtras(c, playlist: p)
     }
 }
+
+// MARK: Audio language (Alex, Dec 2026)
+
+/// "🔊 English ⌄" beside the title when the stream has two or more audio tracks.
+struct AudioTrackButton: View {
+    let player: PlayerModel
+    let action: () -> Void
+
+    var body: some View {
+        let tracks = player.audioTracks
+        let current = tracks.first { $0.id == player.selectedAudioTrack }
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "speaker.wave.2.fill").font(.system(size: 12, weight: .semibold))
+                Text(current?.label ?? "Audio").font(.subheadline.weight(.semibold)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityLabel("Audio: \(current?.label ?? "choose a track")")
+    }
+}
+
+/// The list of audio tracks; picking one switches to it (the language then sticks for the next episodes).
+struct AudioTrackList: View {
+    let player: PlayerModel
+    let done: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(player.audioTracks) { track in
+                        Button {
+                            if track.id != player.selectedAudioTrack { player.selectAudioTrack(track.id) }
+                            done()
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(track.label).foregroundStyle(.primary)
+                                    if let d = track.detail ?? track.title, d != track.label {
+                                        Text(d).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                if track.id == player.selectedAudioTrack {
+                                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } footer: {
+                    Text(Self.footer)
+                }
+            }
+            .navigationTitle("Audio")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: done)
+                }
+            }
+        }
+    }
+
+    static var footer: String {
+        let saved = AudioLanguage.saved()
+        let name = saved.isEmpty ? "the file's default" : (AudioLanguage.name(saved) ?? saved)
+        return "Videos start in \(name) when they have it (Settings > Player > Audio language). A language picked here carries on to the next episodes."
+    }
+}

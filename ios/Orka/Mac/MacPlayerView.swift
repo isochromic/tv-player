@@ -169,6 +169,26 @@ struct MacPlayerView: View {
                     round("forward.end.fill", "Next episode (↓)") { player.playNextEpisode() }
                 }
                 Spacer(minLength: 12)
+                // Two or more audio tracks: pick the language (Alex, Dec 2026).
+                if !player.audioTracks.isEmpty {
+                    Menu {
+                        Picker("Audio", selection: Binding(get: { player.selectedAudioTrack ?? -1 },
+                                                           set: { player.selectAudioTrack($0); poke() })) {
+                            ForEach(player.audioTracks) { track in
+                                Text(track.detail.map { "\(track.label)  (\($0))" } ?? track.label).tag(track.id)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(width: 30, height: 30)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Audio language")
+                }
                 plain("info.circle", "Stream info (⌘I)") { ui.showInfo.toggle() }
                 plain("list.bullet", "Channel list (⌘L)") { ui.showChannels.toggle() }
                 if let channel = player.current, !channel.isVod {

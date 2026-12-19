@@ -71,6 +71,8 @@ public struct MovieInfo: Codable, Hashable, Sendable {
     public var poster: String?
     public var backdrop: String?
     public var ext: String?
+    /// Jellyfin: the file's audio tracks (ids = server stream index), for picking the language before it plays.
+    public var audioTracks: [AudioTrack]? = nil
 }
 
 public struct Episode: Codable, Hashable, Identifiable, Sendable {
@@ -92,6 +94,8 @@ public struct Episode: Codable, Hashable, Identifiable, Sendable {
     public var audio: String? = nil
     /// "English SRT (+21)".
     public var subtitle: String? = nil
+    /// Jellyfin: the file's audio tracks (ids = server stream index), for picking the language before it plays.
+    public var audioTracks: [AudioTrack]? = nil
 
     public var playsOnApple: Bool { VodFormat.playsOnApple(ext) }
 }

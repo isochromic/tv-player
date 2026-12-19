@@ -155,6 +155,8 @@ struct PlayerView: View {
     @State private var locked = false
     /// The download size picker is open: keep the controls (and so the picker) on screen.
     @State private var sheetOpen = false
+    /// The audio track list is open (it stays up even when the controls hide).
+    @State private var audioSheet = false
     /// When the app last stopped being active (Control Center, Notification Center, an alert).
     @State private var lastInactive = Date.distantPast
     @Environment(\.scenePhase) private var scenePhase
@@ -251,6 +253,11 @@ struct PlayerView: View {
             if player.current == nil { model.showPlayer = false } else { poke() }
         }
         .onDisappear { hideTask?.cancel() }
+        .sheet(isPresented: $audioSheet, onDismiss: { poke() }) {
+            AudioTrackList(player: player) { audioSheet = false }
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(.dark)
+        }
     }
 
     /// Hands the video to picture in picture (the full screen player closes when it starts).
@@ -330,15 +337,24 @@ struct PlayerView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
             if let channel = player.current {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(channel.name).font(.headline).lineLimit(2)
-                    if player.queue.count > 1 {
-                        Text("\(player.index + 1) of \(player.queue.count)")
-                            .font(.caption).foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(channel.name).font(.headline).lineLimit(2)
+                        if player.queue.count > 1 {
+                            Text("\(player.index + 1) of \(player.queue.count)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Two or more audio tracks: the playing language, tap to pick another (Alex, Dec 2026).
+                    if !player.audioTracks.isEmpty {
+                        AudioTrackButton(player: player) {
+                            hideTask?.cancel()
+                            audioSheet = true
+                        }
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .shadow(radius: 6)
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
@@ -455,7 +471,7 @@ struct PlayerView: View {
             try? await Task.sleep(for: .seconds(4))
             if Task.isCancelled { return }
             let p = model.player
-            if !p.failed && !p.isPaused && !showInfo && !sheetOpen {
+            if !p.failed && !p.isPaused && !showInfo && !sheetOpen && !audioSheet {
                 withAnimation { showControls = false }
             }
         }
