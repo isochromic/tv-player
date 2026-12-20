@@ -449,7 +449,7 @@ iPhone/iPad/Mac got the same pages (Alex, Dec 2026): `Views/ShowPageViews.swift`
 `navigationDestination(item:)`; "wide" = width > 700 puts text over the art like the TV; on the season page tap a still to choose
 it, tap again to play; on iPhone (not wide) the season page is instead a vertical list of episode rows: tap = play, hold = menu, per Alex). Play/Resume pills stay on one line (scale down, Dynamic Type capped at xxLarge). `VodDetailView` routes shows there. Data in OrkaCore (`SeriesInfo`/`Episode` optional extras, `Person`,
 `SeasonInfo`, `MediaLabels`; Jellyfin `similar`, `/Shows/{id}/Seasons`). Closing the player on a movie/episode keeps it in the mini player like live TV
-(Alex, Dec 2026, reversing an earlier ask; iPhone/iPad/Mac and Android touch tablets). Only Android TV's Back stops a movie/episode. Android tablets also have the kid lock (🔒 next to ✕ in the touch player, `TabletLockOverlay` in PlayerScreen.kt: touches and Back ignored, hold the badge 2s). No Tags chip in the grids.
+(Alex, Dec 2026, reversing an earlier ask; iPhone/iPad/Mac and Android touch tablets). Only Android TV's Back stops a movie/episode (when the controls are showing, the first Back only hides them). Android tablets also have the kid lock (🔒 next to ✕ in the touch player, `TabletLockOverlay` in PlayerScreen.kt: touches and Back ignored, hold the badge 2s). No Tags chip in the grids.
 TV grid view (Alex, Dec 2026; boards 4–6 of "Kroma TV menu and Movies grid mockups"): Jellyfin Movies/Shows have a Rows/Grid
 switch beside the title (`VodLayoutSwitch`, Prefs `vod_layout_<kind>`). Grid = `ui/VodGrid.kt`: six posters across (title/year
 over the art, unwatched dot / episodes-left / finished check, progress), chips Genres / Years / Sort by / Tags (+ ✕ reset) open

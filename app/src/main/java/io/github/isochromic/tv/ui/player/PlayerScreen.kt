@@ -354,6 +354,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     // Live TV shrinks to the small window. On a TV a movie or episode stops (its spot is saved) and the page behind
     // it shows again; on touch tablets it shrinks to the small window like live TV (Alex, Dec 2026).
     BackHandler(enabled = !mini) { if (channel.isVod && !touch) vm.stopPlayback() else vm.minimizePlayer() }
+    // Movies/episodes on the remote: Back first hides the controls, the next Back stops (Alex, Dec 2026).
+    BackHandler(enabled = !mini && channel.isVod && !touch && showInfo) { showInfo = false }
     BackHandler(enabled = !mini && subsFocus != null) { subsFocus = null }
     BackHandler(enabled = !mini && audioFocus != null) { audioFocus = null }
     // Kid lock (tablets, Alex Dec 2026): every touch is ignored until the lock badge is held for 2 seconds,
