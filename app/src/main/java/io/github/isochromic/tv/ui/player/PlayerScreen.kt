@@ -10,6 +10,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -152,6 +154,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     val hasSubs = subChoices.size > 1
     // Audio: the tracks in the file and the list above the Audio button (shown with 2+ tracks).
     var audioFocus by remember { mutableStateOf<Int?>(null) }
+    // Live TV on the remote: the button the remote is on beside the channel info (◀▶ reach them), null = none.
+    var liveFocus by remember { mutableStateOf<LiveControl?>(null) }
     val audioList = remember(tracks) { audioChoices(tracks) }
     val hasAudio = audioList.size > 1
     // A hand pick's language carries to later episodes until playback stops (the player is new each time).
@@ -332,7 +336,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         delay(5_000)
         if (!failed && !paused) showInfo = false
     }
-    LaunchedEffect(showInfo) { if (!showInfo) { rowFocus = null; subsFocus = null; audioFocus = null; barFocus = false } }
+    LaunchedEffect(showInfo) { if (!showInfo) { rowFocus = null; subsFocus = null; audioFocus = null; liveFocus = null; barFocus = false } }
     // The Download picker opened from the control row hands the remote back when it closes.
     LaunchedEffect(vm.downloadTarget == null) {
         if (vm.downloadTarget == null && !mini) runCatching { focus.requestFocus() }
@@ -535,23 +539,46 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     }
                     if (handled != null) return@onPreviewKeyEvent handled
                 }
+                val liveButtons = liveControls(hasAudio)
                 when (code) {
-                    KeyEvent.KEYCODE_DPAD_UP -> { if (isDown) vm.zap(upDelta); true }
-                    KeyEvent.KEYCODE_DPAD_DOWN -> { if (isDown) vm.zap(-upDelta); true }
+                    KeyEvent.KEYCODE_DPAD_UP -> { if (isDown) { liveFocus = null; vm.zap(upDelta) }; true }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { if (isDown) { liveFocus = null; vm.zap(-upDelta) }; true }
                     KeyEvent.KEYCODE_CHANNEL_UP -> { if (isDown) vm.zap(1); true }
                     KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (isDown) vm.zap(-1); true }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
                         if (isDown && e.nativeKeyEvent.repeatCount == 0) {
-                            if (failed) { start(); showOverlay() } else setPaused(!paused)
+                            val lf = liveFocus?.takeIf { code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && showInfo && !touch }
+                            when {
+                                lf == LiveControl.FAVORITE -> { vm.toggleFavorite(channel); showOverlay() }
+                                lf == LiveControl.AUDIO -> { audioFocus = selectedAudio(audioList); showOverlay() }
+                                failed -> { start(); showOverlay() }
+                                else -> setPaused(!paused)
+                            }
                         }
                         true
                     }
                     KeyEvent.KEYCODE_MEDIA_PLAY -> { if (isDown) { if (failed) start() else setPaused(false) }; true }
                     KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (isDown && !failed) setPaused(true); true }
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_INFO -> {
-                        if (isDown) showOverlay(); true
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (isDown) {
+                            // ◀▶ move along the buttons beside the channel info (Favorite, Audio); the first press
+                            // (or one while the info is hidden) brings up the info on Favorite.
+                            val lf = liveFocus
+                            liveFocus = when {
+                                touch -> null
+                                lf == null || !showInfo -> LiveControl.FAVORITE
+                                else -> {
+                                    val at = liveButtons.indexOf(lf).coerceAtLeast(0)
+                                    val next = at + if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                                    if (next < 0) null else liveButtons[next.coerceAtMost(liveButtons.size - 1)]
+                                }
+                            }
+                            showOverlay()
+                        }
+                        true
                     }
+                    KeyEvent.KEYCODE_INFO -> { if (isDown) showOverlay(); true }
                     KeyEvent.KEYCODE_MENU -> {
                         if (isDown) { vm.toggleFavorite(channel); showOverlay() }
                         true
@@ -702,14 +729,26 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     }
                     if (!touch && !channel.isVod) {
                     Spacer(Modifier.width(24.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            for (c in liveControls(hasAudio)) {
+                                val label = when (c) {
+                                    LiveControl.FAVORITE -> if (vm.isFavorite(channel)) "★  Favorite" else "☆  Favorite"
+                                    LiveControl.AUDIO -> "\uD83D\uDD0A  " + (audioList.getOrNull(selectedAudio(audioList))?.label ?: "Audio")
+                                }
+                                LivePill(label, focused = c == liveFocus, on = c == LiveControl.FAVORITE && vm.isFavorite(channel))
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
                     val hints = when {
-                        !channel.isVod -> "OK pause/play   ▲▼ channel   BACK small window"
+                        !channel.isVod -> "OK pause/play   ▲▼ channel   ◀▶ buttons   BACK small window"
                         vm.jellyfinItemId(channel) != null && vm.playQueue.size > 1 -> "OK pause/play   ◀▶ 10s   ▲▼ episode   MENU favorite"
                         vm.jellyfinItemId(channel) != null -> "OK pause/play   ◀▶ 10s   MENU favorite   BACK small window"
                         vm.playQueue.size > 1 -> "OK pause/play   ◀▶ 10s   ▲▼ episode   BACK small window"
                         else -> "OK pause/play   ◀▶ 10s   BACK small window"
                     }
                     Text(hints, fontSize = 14.sp, color = AppColors.TextDim)
+                    }
                     }
                 }
             }
@@ -720,7 +759,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         if (!mini && !touch && audioAt != null && showInfo) {
             TrackPickList(
                 audioList.map { it.label to it.detail }, selectedAudio(audioList), audioAt,
-                Modifier.align(Alignment.BottomEnd).padding(end = 160.dp, bottom = 150.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = if (channel.isVod) 160.dp else 48.dp, bottom = if (channel.isVod) 150.dp else 140.dp),
             )
         }
 
@@ -777,6 +816,13 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         subsFocus = null
                         audioFocus = null
                         locked = true
+                    }
+                    // Live TV: favorite star next to ‹.
+                    if (!channel.isVod) {
+                        TouchButton(if (vm.isFavorite(channel)) "★" else "☆", Modifier.align(Alignment.TopStart).padding(start = 92.dp, top = 24.dp), fontSize = 22.sp) {
+                            vm.toggleFavorite(channel)
+                            showOverlay()
+                        }
                     }
                     // Audio tracks (any stream with 2+): 🔊 opens the list under it; tap a track to switch.
                     if (hasAudio) {
@@ -931,5 +977,24 @@ private fun VodTimeBar(position: () -> Long, duration: () -> Long, focused: Bool
         }
         Spacer(Modifier.width(12.dp))
         Text(if (dur > 0) clockTime(dur) else "--:--", fontSize = 14.sp, color = AppColors.TextDim)
+    }
+}
+
+/** Live TV buttons beside the channel info (remote: ◀▶ to reach them, OK presses). */
+private enum class LiveControl { FAVORITE, AUDIO }
+
+private fun liveControls(hasAudio: Boolean): List<LiveControl> =
+    if (hasAudio) listOf(LiveControl.FAVORITE, LiveControl.AUDIO) else listOf(LiveControl.FAVORITE)
+
+@Composable
+private fun LivePill(label: String, focused: Boolean, on: Boolean) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (focused) AppColors.Accent.copy(alpha = 0.22f) else Color(0x1AFFFFFF))
+            .border(2.dp, if (focused) AppColors.Accent else Color(0x22FFFFFF), RoundedCornerShape(50))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(label, fontSize = 15.sp, color = if (on) AppColors.Star else Color.White, maxLines = 1)
     }
 }
