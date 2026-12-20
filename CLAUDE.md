@@ -418,7 +418,8 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   `data/AudioTracks.kt`, change both). ExoPlayer always has every track of the file, so the setting is ExoPlayer's preferred
   audio language plus `bestAudio` once per title (skips commentary). Picker: "Audio" button in the movie/episode control row
   (only with 2+ tracks; `audioChoices`/`applyAudio`/`TrackPickList` in PlayerExtras.kt); tablets get a 🔊 button at the top
-  for every stream. A pick carries to later episodes until playback stops. Live TV on the remote has no picker (setting only).
+  for every stream. A pick carries to later episodes until playback stops. Live TV on the remote: ◀▶ reach pills beside the channel info (`LiveControl`: ☆ Favorite, 🔊 Audio with 2+ tracks; OK presses);
+  tablets get a ☆/★ button next to ‹. Track lists scroll (max 340dp) and keep the focused row in view.
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of

@@ -26,6 +26,11 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.MimeTypes
 import io.github.isochromic.tv.data.AudioLanguage
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -352,15 +357,25 @@ fun TrackPickList(
     rows: List<Pair<String, String?>>, selected: Int, focused: Int, modifier: Modifier = Modifier,
     onPick: ((Int) -> Unit)? = null,
 ) {
-    Column(
+    // Long lists (some files have 10+ tracks) scroll, keeping the focused row in view.
+    val state = rememberLazyListState()
+    LaunchedEffect(focused) {
+        val visible = state.layoutInfo.visibleItemsInfo
+        val first = visible.firstOrNull()?.index ?: 0
+        val last = visible.lastOrNull()?.index ?: 0
+        if (focused < first + 1 || focused > last - 1) state.animateScrollToItem((focused - 3).coerceAtLeast(0))
+    }
+    LazyColumn(
         modifier
-            .width(220.dp)
+            .width(240.dp)
+            .heightIn(max = 340.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xEE121218))
-            .border(1.dp, Color(0xFF2A2A34), RoundedCornerShape(12.dp))
-            .padding(6.dp),
+            .border(1.dp, Color(0xFF2A2A34), RoundedCornerShape(12.dp)),
+        state = state,
+        contentPadding = PaddingValues(6.dp),
     ) {
-        rows.forEachIndexed { i, (label, detail) ->
+        itemsIndexed(rows) { i, (label, detail) ->
             val on = i == focused
             Row(
                 Modifier
