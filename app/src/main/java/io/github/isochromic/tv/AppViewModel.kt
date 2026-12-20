@@ -242,6 +242,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var autoSkipCredits by mutableStateOf(prefs.autoSkipCredits)
         private set
+    /** Settings > Playback > Audio language: "en" by default, "" = the file's default (Alex, Dec 2026). */
+    var audioLanguage by mutableStateOf(prefs.audioLanguage)
+        private set
 
     /** TV Guide shows a simple channel list (with what's on now) instead of the time grid. */
     var guideList by mutableStateOf(prefs.guideListView)
@@ -2800,6 +2803,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateAutoplayNext(value: Boolean) { autoplayNext = value; prefs.autoplayNext = value }
     fun updateAutoSkipIntros(value: Boolean) { autoSkipIntros = value; prefs.autoSkipIntros = value }
     fun updateAutoSkipCredits(value: Boolean) { autoSkipCredits = value; prefs.autoSkipCredits = value }
+    fun updateAudioLanguage(value: String) { audioLanguage = value; prefs.audioLanguage = value }
 
     // ---- Playback --------------------------------------------------------
 

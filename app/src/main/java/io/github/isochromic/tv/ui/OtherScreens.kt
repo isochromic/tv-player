@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.BuildConfig
+import io.github.isochromic.tv.data.AudioLanguage
 import io.github.isochromic.tv.data.Playlist
 import io.github.isochromic.tv.data.VodKind
 import kotlinx.coroutines.delay
@@ -97,6 +99,9 @@ fun SettingsScreen(vm: AppViewModel) {
         vm.loadVodSummaries()
         vm.loadResumesForSettings()
     }
+    // Audio language: OK opens the list of languages under the row; picking one closes it.
+    var audioLangOpen by remember { mutableStateOf(false) }
+    val audioLangRow = remember { FocusRequester() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 40.dp),
@@ -277,6 +282,32 @@ fun SettingsScreen(vm: AppViewModel) {
                 onClick = { vm.updateInvertKeys(!vm.invertKeys) },
             )
         }
+        item(key = "audio_language") {
+            SettingToggle(
+                title = "Audio language",
+                value = AudioLanguage.settingLabel(vm.audioLanguage),
+                hint = "Movies and shows with several audio tracks start in this language. Change it while playing with the Audio button.",
+                onClick = { audioLangOpen = !audioLangOpen },
+                modifier = Modifier.focusRequester(audioLangRow),
+            )
+        }
+        if (audioLangOpen) {
+            val options = AudioLanguage.choices + ""
+            items(options, key = { "audio_lang_" + it.ifEmpty { "default" } }) { code ->
+                TvRow(
+                    onClick = {
+                        vm.updateAudioLanguage(code)
+                        audioLangOpen = false
+                        runCatching { audioLangRow.requestFocus() }
+                    },
+                    modifier = Modifier.padding(start = 28.dp),
+                    verticalPadding = 7,
+                ) {
+                    Text(AudioLanguage.settingLabel(code), fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    if (code == vm.audioLanguage) Text("✓", fontSize = 15.sp, color = AppColors.Accent)
+                }
+            }
+        }
 
         if (vm.vodSource != null) {
             item { SettingHeader("Movies and Shows") }
@@ -394,8 +425,8 @@ internal fun ClearRow(title: String, count: Int, noun: String, hint: String, onC
 }
 
 @Composable
-internal fun SettingToggle(title: String, value: String, hint: String, onClick: () -> Unit) {
-    TvRow(onClick = onClick) {
+internal fun SettingToggle(title: String, value: String, hint: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TvRow(onClick = onClick, modifier = modifier) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 17.sp)
             DimText(hint, size = 13)

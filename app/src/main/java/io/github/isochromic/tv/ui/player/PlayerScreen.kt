@@ -71,6 +71,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import io.github.isochromic.tv.AppViewModel
+import io.github.isochromic.tv.data.AudioLanguage
 import io.github.isochromic.tv.data.Channel
 import io.github.isochromic.tv.data.DownloadState
 import io.github.isochromic.tv.data.USER_AGENT
@@ -86,7 +87,7 @@ import okhttp3.OkHttpClient
 private const val MAX_RETRIES = 6
 
 @OptIn(UnstableApi::class)
-private fun buildPlayer(context: Context, dataSource: OkHttpDataSource.Factory): ExoPlayer {
+private fun buildPlayer(context: Context, dataSource: OkHttpDataSource.Factory, audioLanguage: String): ExoPlayer {
     // DefaultDataSource also opens downloaded files (file://); the network goes through OkHttp.
     val mediaSources = DefaultMediaSourceFactory(context)
         .setDataSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, dataSource))
@@ -102,7 +103,13 @@ private fun buildPlayer(context: Context, dataSource: OkHttpDataSource.Factory):
         .setMediaSourceFactory(mediaSources)
         .setLoadControl(loadControl)
         .build()
-        .apply { playWhenReady = true }
+        .apply {
+            playWhenReady = true
+            // Settings > Playback > Audio language (English unless changed; "" = the file's own default).
+            AudioLanguage.code(audioLanguage)?.let {
+                trackSelectionParameters = trackSelectionParameters.buildUpon().setPreferredAudioLanguage(it).build()
+            }
+        }
 }
 
 @OptIn(UnstableApi::class)
@@ -114,7 +121,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     // Kept so each channel can set its own connection details (some M3U channels need them).
     val dataSource = remember { OkHttpDataSource.Factory(vm.http).setUserAgent(USER_AGENT) }
-    val player = remember { buildPlayer(context, dataSource) }
+    val player = remember { buildPlayer(context, dataSource, vm.audioLanguage) }
     // Jellyfin: Skip intro / recap / credits (PlayerExtras.kt).
     val skip = rememberSkip(vm, channel, { player.currentPosition }) { player.seekTo(it) }
     val focus = remember { FocusRequester() }
@@ -143,6 +150,28 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     var subsFocus by remember { mutableStateOf<Int?>(null) }
     val subChoices = remember(tracks) { subtitleChoices(tracks) }
     val hasSubs = subChoices.size > 1
+    // Audio: the tracks in the file and the list above the Audio button (shown with 2+ tracks).
+    var audioFocus by remember { mutableStateOf<Int?>(null) }
+    val audioList = remember(tracks) { audioChoices(tracks) }
+    val hasAudio = audioList.size > 1
+    // A hand pick's language carries to later episodes until playback stops (the player is new each time).
+    var audioPick by remember { mutableStateOf<String?>(null) }
+    var audioCheckedFor by remember { mutableStateOf<String?>(null) }
+    // Once per title: start on the preferred language's main track (ExoPlayer's own choice can be a commentary).
+    LaunchedEffect(audioList) {
+        val c = vm.currentChannel ?: return@LaunchedEffect
+        val id = c.playlistId + "/" + c.streamId
+        if (audioList.isEmpty() || audioCheckedFor == id) return@LaunchedEffect
+        audioCheckedFor = id
+        bestAudio(audioList, audioPick ?: vm.audioLanguage)?.let {
+            if (!it.group.isTrackSelected(it.index)) applyAudio(player, it, remember = false)
+        }
+    }
+    fun pickAudio(at: Int) {
+        val choice = audioList.getOrNull(at) ?: return
+        applyAudio(player, choice)
+        audioPick = choice.language
+    }
 
     fun showOverlay() {
         showInfo = true
@@ -303,7 +332,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         delay(5_000)
         if (!failed && !paused) showInfo = false
     }
-    LaunchedEffect(showInfo) { if (!showInfo) { rowFocus = null; subsFocus = null; barFocus = false } }
+    LaunchedEffect(showInfo) { if (!showInfo) { rowFocus = null; subsFocus = null; audioFocus = null; barFocus = false } }
     // The Download picker opened from the control row hands the remote back when it closes.
     LaunchedEffect(vm.downloadTarget == null) {
         if (vm.downloadTarget == null && !mini) runCatching { focus.requestFocus() }
@@ -322,6 +351,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     // it shows again; on touch tablets it shrinks to the small window like live TV (Alex, Dec 2026).
     BackHandler(enabled = !mini) { if (channel.isVod && !touch) vm.stopPlayback() else vm.minimizePlayer() }
     BackHandler(enabled = !mini && subsFocus != null) { subsFocus = null }
+    BackHandler(enabled = !mini && audioFocus != null) { audioFocus = null }
     // Kid lock (tablets, Alex Dec 2026): every touch is ignored until the lock badge is held for 2 seconds,
     // and Back does nothing (it just shows the badge).
     var locked by remember { mutableStateOf(false) }
@@ -351,6 +381,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
             VodControl.BACK -> seekBy(-10_000)
             VodControl.AHEAD -> seekBy(10_000)
             VodControl.PLAY -> playPause()
+            VodControl.AUDIO -> audioFocus = selectedAudio(audioList)
             VodControl.SUBTITLES -> subsFocus = selectedSubtitle(subChoices)
             VodControl.FAVORITE -> vm.toggleVodFavorite(channel)
             VodControl.DOWNLOAD -> {
@@ -392,6 +423,22 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         else -> upNext = null
                     }
                 }
+                // The audio list is open: ▲▼ move, OK picks, anything else closes it.
+                audioFocus?.let { at ->
+                    if (!isDown) return@onPreviewKeyEvent true
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_UP -> audioFocus = (at - 1).coerceAtLeast(0)
+                        KeyEvent.KEYCODE_DPAD_DOWN -> audioFocus = (at + 1).coerceAtMost(audioList.size - 1)
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            pickAudio(at)
+                            audioFocus = null
+                        }
+                        KeyEvent.KEYCODE_BACK -> return@onPreviewKeyEvent false
+                        else -> audioFocus = null
+                    }
+                    showOverlay()
+                    return@onPreviewKeyEvent true
+                }
                 // The subtitle list is open: ▲▼ move, OK picks, anything else closes it.
                 subsFocus?.let { at ->
                     if (!isDown) return@onPreviewKeyEvent true
@@ -419,7 +466,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                                 val left = code == KeyEvent.KEYCODE_DPAD_LEFT
                                 if (!touch && rf != null && showInfo) {
                                     // In the control row: move along it.
-                                    val list = vodControls(vm, channel, hasSubs)
+                                    val list = vodControls(vm, channel, hasSubs, hasAudio)
                                     val at = list.indexOf(rf).coerceAtLeast(0)
                                     rowFocus = list[(at + if (left) -1 else 1).coerceIn(0, list.size - 1)]
                                     showOverlay()
@@ -631,7 +678,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             if (!touch) {
                                 Spacer(Modifier.height(18.dp))
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    VodControlRow(vm, channel, vodControls(vm, channel, hasSubs), rowFocus, playing = !paused && !failed && !ended)
+                                    VodControlRow(vm, channel, vodControls(vm, channel, hasSubs, hasAudio), rowFocus, playing = !paused && !failed && !ended)
                                 }
                             }
                         } else {
@@ -666,6 +713,15 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+
+        // Audio list, above the control row on the right (tablets: under the 🔊 button, tappable).
+        val audioAt = audioFocus
+        if (!mini && !touch && audioAt != null && showInfo) {
+            TrackPickList(
+                audioList.map { it.label to it.detail }, selectedAudio(audioList), audioAt,
+                Modifier.align(Alignment.BottomEnd).padding(end = 160.dp, bottom = 150.dp),
+            )
         }
 
         // Subtitle list, above the control row on the right.
@@ -719,7 +775,15 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                     TouchButton("\uD83D\uDD12", Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 92.dp), fontSize = 20.sp) {
                         showInfo = false
                         subsFocus = null
+                        audioFocus = null
                         locked = true
+                    }
+                    // Audio tracks (any stream with 2+): 🔊 opens the list under it; tap a track to switch.
+                    if (hasAudio) {
+                        TouchButton("\uD83D\uDD0A", Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 160.dp), fontSize = 20.sp) {
+                            audioFocus = if (audioFocus == null) selectedAudio(audioList) else null
+                            showOverlay()
+                        }
                     }
                     Row(
                         Modifier.align(Alignment.Center),
@@ -746,6 +810,13 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             Spacer(gap)
                             TouchButton("CH +", size = 64.dp, fontSize = 15.sp) { vm.zap(1) }
                         }
+                    }
+                    audioFocus?.let { at ->
+                        TrackPickList(
+                            audioList.map { it.label to it.detail }, selectedAudio(audioList), at,
+                            Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp),
+                            onPick = { i -> pickAudio(i); audioFocus = null; showOverlay() },
+                        )
                     }
                 }
             }

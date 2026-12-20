@@ -23,6 +23,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.MimeTypes
+import io.github.isochromic.tv.data.AudioLanguage
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -182,15 +184,16 @@ fun SkipButton(vm: AppViewModel, state: SkipState, modifier: Modifier, onSkip: (
 
 enum class VodControl(val label: String) {
     PREV("Previous"), BACK("Back 10s"), PLAY("Pause"), AHEAD("Ahead 10s"), NEXT("Next episode"),
-    SUBTITLES("Subtitles"), FAVORITE("Favorite"), DOWNLOAD("Download"),
+    AUDIO("Audio"), SUBTITLES("Subtitles"), FAVORITE("Favorite"), DOWNLOAD("Download"),
 }
 
 /** The buttons for this title: Next only with a season queue, Favorite/Download only for Jellyfin. */
-fun vodControls(vm: AppViewModel, channel: Channel, hasSubtitles: Boolean): List<VodControl> = buildList {
+fun vodControls(vm: AppViewModel, channel: Channel, hasSubtitles: Boolean, hasAudioChoice: Boolean = false): List<VodControl> = buildList {
     val episodes = vm.playQueue.size > 1 || vm.nextEpisode() != null
     add(VodControl.PREV) // also restarts the title (first press)
     add(VodControl.BACK); add(VodControl.PLAY); add(VodControl.AHEAD)
     if (episodes) add(VodControl.NEXT)
+    if (hasAudioChoice) add(VodControl.AUDIO)
     if (hasSubtitles) add(VodControl.SUBTITLES)
     if (vm.jellyfinItemId(channel) != null) {
         add(VodControl.FAVORITE)
@@ -222,6 +225,10 @@ internal object PlayerIcons {
         "M4,6 H20 A1.5,1.5 0 0 1 21.5,7.5 V16.5 A1.5,1.5 0 0 1 20,18 H4 A1.5,1.5 0 0 1 2.5,16.5 V7.5 A1.5,1.5 0 0 1 4,6 Z",
         "M10.5,10.2 A2.2,2.2 0 1 0 10.5,13.8", "M17,10.2 A2.2,2.2 0 1 0 17,13.8",
     ))
+    val Audio = playerIcon("Audio", listOf(
+        "M4,9.5 H7.5 L12,5.5 V18.5 L7.5,14.5 H4 Z",
+        "M15.5,9 A4,4 0 0 1 15.5,15", "M18,6.5 A7.5,7.5 0 0 1 18,17.5",
+    ))
     val Done = playerIcon("Done", listOf("M5,12.5 L10,17.5 L19,7"))
     val DownloadSeason = playerIcon("DownloadSeason", listOf("M12,3 V12", "M8,8.5 L12,12.5 L16,8.5", "M5,16 H19", "M5,20 H19"))
     val Shuffle = playerIcon("Shuffle", listOf(
@@ -240,7 +247,7 @@ internal object PlayerIcons {
 fun VodControlRow(vm: AppViewModel, channel: Channel, controls: List<VodControl>, focused: VodControl?, playing: Boolean) {
     Row(verticalAlignment = Alignment.Top) {
         controls.forEachIndexed { i, c ->
-            if (c >= VodControl.SUBTITLES && (i == 0 || controls[i - 1] < VodControl.SUBTITLES)) {
+            if (c >= VodControl.AUDIO && (i == 0 || controls[i - 1] < VodControl.AUDIO)) {
                 Box(Modifier.padding(top = 8.dp).width(1.dp).height(40.dp).background(Color(0x40FFFFFF)))
                 Spacer(Modifier.width(18.dp))
             } else if (i > 0) Spacer(Modifier.width(18.dp))
@@ -261,6 +268,7 @@ fun VodControlRow(vm: AppViewModel, channel: Channel, controls: List<VodControl>
                 VodControl.BACK -> PlayerIcons.Back
                 VodControl.AHEAD -> PlayerIcons.Ahead
                 VodControl.PLAY -> if (playing) PlayerIcons.Pause else PlayerIcons.Play
+                VodControl.AUDIO -> PlayerIcons.Audio
                 VodControl.SUBTITLES -> PlayerIcons.Subtitles
                 VodControl.FAVORITE -> if (vm.isVodFavorite(channel)) PlayerIcons.HeartFilled else PlayerIcons.Heart
                 VodControl.DOWNLOAD -> if (record?.state == DownloadState.DONE) PlayerIcons.Done else PlayerIcons.Download
@@ -334,7 +342,16 @@ fun applySubtitle(player: Player, choice: SubTrack) {
 
 /** The small list above the Subtitles button. */
 @Composable
-fun SubtitleList(choices: List<SubTrack>, selected: Int, focused: Int, modifier: Modifier = Modifier) {
+fun SubtitleList(choices: List<SubTrack>, selected: Int, focused: Int, modifier: Modifier = Modifier) =
+    TrackPickList(choices.map { it.label to null }, selected, focused, modifier)
+
+/** The small list above the Audio or Subtitles button: (name, smaller detail) rows. On tablets [onPick] makes
+ *  the rows tappable. */
+@Composable
+fun TrackPickList(
+    rows: List<Pair<String, String?>>, selected: Int, focused: Int, modifier: Modifier = Modifier,
+    onPick: ((Int) -> Unit)? = null,
+) {
     Column(
         modifier
             .width(220.dp)
@@ -343,20 +360,94 @@ fun SubtitleList(choices: List<SubTrack>, selected: Int, focused: Int, modifier:
             .border(1.dp, Color(0xFF2A2A34), RoundedCornerShape(12.dp))
             .padding(6.dp),
     ) {
-        choices.forEachIndexed { i, c ->
+        rows.forEachIndexed { i, (label, detail) ->
             val on = i == focused
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
+                    .then(if (onPick != null) Modifier.clickable { onPick(i) } else Modifier)
                     .background(if (on) AppColors.Accent.copy(alpha = 0.16f) else Color.Transparent)
                     .border(2.dp, if (on) AppColors.Accent else Color.Transparent, RoundedCornerShape(8.dp))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(c.label, fontSize = 14.sp, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontSize = 14.sp, color = Color.White, maxLines = 1)
+                    if (detail != null) Text(detail, fontSize = 11.sp, color = AppColors.TextDim, maxLines = 1)
+                }
                 if (i == selected) Text("✓", fontSize = 14.sp, color = AppColors.Accent)
             }
         }
     }
+}
+
+// ---- Audio tracks (Settings > Playback > Audio language picks the first one; the Audio button switches) ----
+
+/** One audio track the player can play. */
+class AudioChoice(
+    val label: String, val detail: String?, val group: Tracks.Group, val index: Int,
+    val language: String?, val isDefault: Boolean, val isCommentary: Boolean,
+)
+
+/** Every audio track the player can play, named by language in English ("Spanish · Commentary", "AC3 5.1"). */
+fun audioChoices(tracks: Tracks): List<AudioChoice> {
+    val out = mutableListOf<AudioChoice>()
+    var n = 0
+    for (g in tracks.groups) {
+        if (g.type != C.TRACK_TYPE_AUDIO) continue
+        for (i in 0 until g.length) {
+            if (!g.isTrackSupported(i)) continue
+            n++
+            val f = g.getTrackFormat(i)
+            val lang = AudioLanguage.code(f.language)
+            val commentary = f.roleFlags and C.ROLE_FLAG_COMMENTARY != 0 || f.label?.contains("commentary", true) == true
+            var name = AudioLanguage.name(f.language) ?: f.label?.takeIf { it.isNotBlank() } ?: "Track $n"
+            if (commentary) name += " · Commentary"
+            val codec = when (f.sampleMimeType) {
+                MimeTypes.AUDIO_AC3 -> "AC3"
+                MimeTypes.AUDIO_E_AC3 -> "EAC3"
+                MimeTypes.AUDIO_E_AC3_JOC -> "Atmos"
+                MimeTypes.AUDIO_AC4 -> "AC4"
+                MimeTypes.AUDIO_AAC -> "AAC"
+                MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_EXPRESS -> "DTS"
+                MimeTypes.AUDIO_DTS_HD -> "DTS-HD"
+                MimeTypes.AUDIO_TRUEHD -> "TrueHD"
+                MimeTypes.AUDIO_OPUS -> "Opus"
+                MimeTypes.AUDIO_FLAC -> "FLAC"
+                MimeTypes.AUDIO_MPEG -> "MP3"
+                MimeTypes.AUDIO_VORBIS -> "Vorbis"
+                else -> null
+            }
+            val ch = f.channelCount.takeIf { it > 0 }?.let {
+                when (it) { 1 -> "Mono"; 2 -> "Stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> "$it ch" }
+            }
+            val detail = listOfNotNull(codec, ch).joinToString(" ").ifEmpty { null }
+            out += AudioChoice(name, detail, g, i, lang, f.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0, commentary)
+        }
+    }
+    return out
+}
+
+/** Index in [choices] of what's playing. */
+fun selectedAudio(choices: List<AudioChoice>): Int =
+    choices.indexOfFirst { it.group.isTrackSelected(it.index) }.coerceAtLeast(0)
+
+/** The track to start with: the first in [preferred] (skipping commentary when there's another), the file's
+ *  default among those, else null (leave the file's own default playing). Same rule as iOS `AudioLanguage.best`. */
+fun bestAudio(choices: List<AudioChoice>, preferred: String?): AudioChoice? {
+    val want = AudioLanguage.code(preferred) ?: return null
+    val matching = choices.filter { it.language == want }
+    if (matching.isEmpty()) return null
+    val pool = matching.filter { !it.isCommentary }.ifEmpty { matching }
+    return pool.firstOrNull { it.isDefault } ?: pool.first()
+}
+
+/** Plays [choice]. With [remember] its language becomes the preference, so the next episode starts with it. */
+fun applyAudio(player: Player, choice: AudioChoice, remember: Boolean = true) {
+    val b = player.trackSelectionParameters.buildUpon()
+        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+        .setOverrideForType(TrackSelectionOverride(choice.group.mediaTrackGroup, choice.index))
+    if (remember && choice.language != null) b.setPreferredAudioLanguage(choice.language)
+    player.trackSelectionParameters = b.build()
 }

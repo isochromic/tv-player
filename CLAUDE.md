@@ -412,7 +412,11 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   `player.replaceCurrent`); switching = new PlaySessionId + reload at the same spot (`VodModel.switchServerAudio`). A hand
   pick (`audioOverride`) carries to later episodes until playback stops. UI: "🔊 English ⌄" capsule beside the title
   (iPhone, `AudioTrackButton` → `AudioTrackList` sheet; shown only with 2+ tracks); Mac: speaker menu in the control bar.
-  Android TV doesn't have it yet.
+  Android TV/tablets (Dec 2026): Settings > Playback > Audio language (Prefs `audio_language`, same choices; rules ported in
+  `data/AudioTracks.kt`, change both). ExoPlayer always has every track of the file, so the setting is ExoPlayer's preferred
+  audio language plus `bestAudio` once per title (skips commentary). Picker: "Audio" button in the movie/episode control row
+  (only with 2+ tracks; `audioChoices`/`applyAudio`/`TrackPickList` in PlayerExtras.kt); tablets get a 🔊 button at the top
+  for every stream. A pick carries to later episodes until playback stops. Live TV on the remote has no picker (setting only).
 - Not built yet: Quick Connect, Next up, Jellyfin Live TV.
 
 **Android TV / tablets (Dec 2026, same APK; mockups "Kroma TV Jellyfin mockups"):** `data/Jellyfin.kt` (port of

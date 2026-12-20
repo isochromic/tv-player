@@ -118,6 +118,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_INVERT, false)
         set(v) = sp.edit().putBoolean(KEY_INVERT, v).apply()
 
+    /** Audio track to start with: a two-letter code ("en" unless changed); "" = the file's own default. */
+    var audioLanguage: String
+        get() = sp.getString(AudioLanguage.SETTING_KEY, null) ?: AudioLanguage.DEFAULT_CODE
+        set(v) = sp.edit().putString(AudioLanguage.SETTING_KEY, v).apply()
+
     /** Shows: the next episode starts by itself when one ends (Alex, Dec 2026; on by default). */
     var autoplayNext: Boolean
         get() = sp.getBoolean("autoplay_next", true)
