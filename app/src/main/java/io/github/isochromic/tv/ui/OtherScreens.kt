@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +52,36 @@ import java.util.Locale
 @Composable
 fun FavoritesScreen(vm: AppViewModel) {
     val list = remember(vm.channels, vm.favorites, vm.channelIndex) { vm.favoriteChannels() }
+    // Jellyfin as the Movies/Shows source: its favorite movies, shows and episodes go above the channels.
+    val jellyfin = vm.vodSource?.isJellyfin == true
+    LaunchedEffect(vm.vodSource?.id) {
+        if (!jellyfin) return@LaunchedEffect
+        delay(300)
+        vm.loadJellyfinFavorites()
+    }
+    val hasServerFavs = jellyfin && (vm.jfFavorites.values.any { it.isNotEmpty() } || vm.jfFavoriteEpisodes.isNotEmpty())
+    if (hasServerFavs) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+            item(key = "title") { ScreenTitle("Favorites", "From ${vm.vodSource?.name ?: "your server"} and your channels") }
+            item(key = "server") { JellyfinFavoriteRows(vm) }
+            item(key = "channels_title") {
+                Text("Channels", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            }
+            if (list.isEmpty()) {
+                item(key = "channels_empty") { DimText("On any channel in Live TV, hold OK to add it here.") }
+            }
+            itemsIndexed(list, key = { _, c -> c.key }) { index, ch ->
+                ChannelRow(
+                    channel = ch,
+                    favorite = true,
+                    onClick = { vm.play(list, index) },
+                    onLongClick = { vm.toggleFavorite(ch) },
+                    compact = vm.compact,
+                )
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Favorites", if (list.isEmpty()) null else "${list.size} channels  ·  Hold OK to remove")
         if (list.isEmpty()) {

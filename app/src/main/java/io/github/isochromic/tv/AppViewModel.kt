@@ -934,6 +934,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vodPanel = null
         jfResume = emptyList()
         jfFavorites = emptyMap()
+        jfFavoriteEpisodes = emptyList()
         jfUserData = emptyMap()
         vodStore?.close()
         vodStore = null
@@ -1300,6 +1301,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The server's favorites shelf, per kind. */
     var jfFavorites by mutableStateOf<Map<VodKind, List<VodItem>>>(emptyMap())
         private set
+    /** Episodes marked favorite on the server, for the Favorites screen. */
+    var jfFavoriteEpisodes by mutableStateOf<List<JellyfinEntry>>(emptyList())
+        private set
     /** Watched / favorite marks by Jellyfin item id (movie, show or episode), from the pages you open. */
     var jfUserData by mutableStateOf<Map<String, JellyfinUserData>>(emptyMap())
         private set
@@ -1538,11 +1542,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { jf.setPlayed(p, item.itemId, played) } }
     }
 
+    /** The Favorites screen: the server's favorite movies, shows and episodes (like the iPhone's Favorites page). */
+    fun loadJellyfinFavorites() {
+        val p = vodSource?.takeIf { it.isJellyfin } ?: return
+        viewModelScope.launch {
+            for (kind in listOf(VodKind.MOVIES, VodKind.SERIES)) {
+                val favs = runCatching { jf.favorites(p, kind) }.getOrNull() ?: continue
+                if (vodSource?.id == p.id) jfFavorites = jfFavorites + (kind to favs)
+            }
+            val eps = runCatching { jf.favoriteEpisodes(p) }.getOrNull() ?: return@launch
+            if (vodSource?.id != p.id) return@launch
+            jfFavoriteEpisodes = eps
+            val marks = jfUserData.toMutableMap()
+            for (e in eps) {
+                val id = e.episode?.id ?: continue
+                marks[id] = (marks[id] ?: e.userData ?: JellyfinUserData(0.0, false, false, null)).copy(favorite = true)
+            }
+            jfUserData = marks
+        }
+    }
+
     /** An episode's own server favorite (the show keeps its own). */
     fun setJellyfinItemFavorite(itemId: String, favorite: Boolean) {
         val p = vodSource?.takeIf { it.isJellyfin } ?: return
         val old = jfUserData[itemId] ?: JellyfinUserData(0.0, false, false, null)
         jfUserData = jfUserData + (itemId to old.copy(favorite = favorite))
+        if (!favorite) jfFavoriteEpisodes = jfFavoriteEpisodes.filterNot { it.episode?.id == itemId }
         viewModelScope.launch { runCatching { jf.setFavorite(p, itemId, favorite) } }
     }
 

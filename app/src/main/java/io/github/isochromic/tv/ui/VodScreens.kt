@@ -581,3 +581,50 @@ private fun MovieBody(vm: AppViewModel, item: VodItem, onBackdrop: (String) -> U
         else -> DimText("Loading details…")
     }
 }
+
+// ---- Favorites screen: the Jellyfin server's favorites (like the iPhone's Favorites page) ----
+
+/** Favorite movies, shows and episodes from the Movies/Shows source when it's a Jellyfin server.
+ *  Posters open the title's page; an episode plays on OK and hold OK removes its favorite mark. */
+@Composable
+fun JellyfinFavoriteRows(vm: AppViewModel) {
+    val movies = vm.jfFavorites[VodKind.MOVIES].orEmpty()
+    val shows = vm.jfFavorites[VodKind.SERIES].orEmpty()
+    val episodes = vm.jfFavoriteEpisodes
+    Column {
+        if (movies.isNotEmpty()) PosterRow(vm, "Movies", "favpage:movies", movies, { it.key }) { PosterCard(vm, it, "favpage:movies") }
+        if (shows.isNotEmpty()) PosterRow(vm, "Shows", "favpage:shows", shows, { it.key }) { PosterCard(vm, it, "favpage:shows") }
+        if (episodes.isNotEmpty()) {
+            PosterRow(vm, "Episodes", "favpage:episodes", episodes, { it.episode?.id ?: it.item.key }) { e ->
+                FavoriteEpisodeCard(vm, e)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteEpisodeCard(vm: AppViewModel, e: io.github.isochromic.tv.data.JellyfinEntry) {
+    val ep = e.episode ?: return
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.width(250.dp)) {
+        Surface(
+            onClick = { vm.vodChannel(e.item, ep)?.let { vm.playVod(listOf(it), 0) } },
+            onLongClick = { vm.setJellyfinItemFavorite(ep.id, false) },
+            modifier = Modifier.width(250.dp).height(140.dp),
+            shape = ClickableSurfaceDefaults.shape(shape),
+            colors = glassColors(AppColors.Card),
+            border = glassBorder(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                val url = ep.image ?: e.item.poster
+                if (url != null) {
+                    AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(e.item.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("S${ep.season} E${ep.number} · ${ep.title}", fontSize = 12.sp, color = AppColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

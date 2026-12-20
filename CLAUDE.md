@@ -412,6 +412,8 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   `player.replaceCurrent`); switching = new PlaySessionId + reload at the same spot (`VodModel.switchServerAudio`). A hand
   pick (`audioOverride`) carries to later episodes until playback stops. UI: "🔊 English ⌄" capsule beside the title
   (iPhone, `AudioTrackButton` → `AudioTrackList` sheet; shown only with 2+ tracks); Mac: speaker menu in the control bar.
+  Android TV/tablets (Dec 2026): Favorites screen also shows the Jellyfin source's favorite Movies/Shows/Episodes above the
+  channels (`vm.loadJellyfinFavorites`, `JellyfinFavoriteRows` in VodScreens.kt; hold OK on an episode removes it), like the iPhone's page.
   Android TV/tablets (Dec 2026): Settings > Playback > Audio language (Prefs `audio_language`, same choices; rules ported in
   `data/AudioTracks.kt`, change both). ExoPlayer always has every track of the file, so the setting is ExoPlayer's preferred
   audio language plus `bestAudio` once per title (skips commentary). Picker: "Audio" button in the movie/episode control row

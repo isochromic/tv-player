@@ -747,6 +747,12 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
         "IncludeItemTypes" to itemType(kind), "Filters" to "IsFavorite", "SortBy" to "SortName", "Limit" to "$limit",
     )).map { it.item }
 
+    /** Episodes marked favorite (their own mark, not the show's), by show then season and number. */
+    suspend fun favoriteEpisodes(p: Playlist, limit: Int = 100): List<JellyfinEntry> = items(p, mapOf(
+        "IncludeItemTypes" to "Episode", "Filters" to "IsFavorite",
+        "SortBy" to "SeriesSortName,ParentIndexNumber,IndexNumber", "Limit" to "$limit",
+    ))
+
     suspend fun topRated(p: Playlist, kind: VodKind, limit: Int = 40): List<VodItem> = items(p, mapOf(
         "IncludeItemTypes" to itemType(kind), "SortBy" to "CommunityRating,SortName", "SortOrder" to "Descending", "Limit" to "$limit",
     )).map { it.item }
