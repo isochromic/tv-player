@@ -431,6 +431,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 }
                 // The audio list is open: ▲▼ move, OK picks, anything else closes it.
                 audioFocus?.let { at ->
+                    // Back goes to the BackHandler, which closes the list (only key-up reaches it).
+                    if (code == KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
                     if (!isDown) return@onPreviewKeyEvent true
                     when (code) {
                         KeyEvent.KEYCODE_DPAD_UP -> audioFocus = (at - 1).coerceAtLeast(0)
@@ -447,6 +449,8 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                 }
                 // The subtitle list is open: ▲▼ move, OK picks, anything else closes it.
                 subsFocus?.let { at ->
+                    // Back goes to the BackHandler, which closes the list (only key-up reaches it).
+                    if (code == KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
                     if (!isDown) return@onPreviewKeyEvent true
                     when (code) {
                         KeyEvent.KEYCODE_DPAD_UP -> subsFocus = (at - 1).coerceAtLeast(0)

@@ -2,6 +2,8 @@ package io.github.isochromic.tv.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,7 +112,9 @@ fun DownloadPanel(vm: AppViewModel, item: VodItem, episode: Episode?) {
                 .width(440.dp)
                 .fillMaxHeight()
                 .background(AppColors.Panel)
-                .padding(horizontal = 28.dp, vertical = 40.dp),
+                // Scrolls when the sizes don't all fit (the focused row is brought into view).
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("Download", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -189,7 +193,8 @@ fun SeasonDownloadPanel(vm: AppViewModel, t: AppViewModel.SeasonTarget) {
                 .width(460.dp)
                 .fillMaxHeight()
                 .background(AppColors.Panel)
-                .padding(horizontal = 28.dp, vertical = 40.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("Download ${t.seasonName}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
