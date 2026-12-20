@@ -220,7 +220,8 @@ struct SearchButtonModifier: ViewModifier {
                 if let accessory {
                     ToolbarItem(placement: .trailingBar) { accessory }
                 }
-                if tabLayout == .separate {
+                // iPad: Search is a tab of its own (top bar and sidebar), so no extra button (Alex, Dec 2026).
+                if tabLayout == .separate && !Device.isPad {
                     if accessory != nil {
                         ToolbarSpacer(.fixed, placement: .trailingBar)
                     }

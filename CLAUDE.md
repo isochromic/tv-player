@@ -119,6 +119,11 @@ stays within the stream's buffer); swipe up = stream info panel (now/next, pictu
 swipe down = close to the mini bar (live TV also has a ⌄ button; movies/episodes have no ⌄; every stream has a ✕ at the far right of the top row that stops playback, Alex Dec 2026; the download size picker keeps the controls up while open). The info panel closes by swiping it down. PiP is the top-right button (full screen
 closes when PiP starts; PiP "back to app" reopens it; closing the PiP window stops the stream).
 The brand (logo, name, version) lives in Settings > About, not on Home.
+iPad navigation (Alex, Dec 2026; mockups artifact "Kroma iPad navigation mockups"): only Apple's tab bar/sidebar
+(`padTabs` in RootView). Top bar = Home, Guide, Sports, Movies, Shows, Favorites, Search; Downloads, Settings and the
+server's other libraries (`TabSection` "More from <server>", `AppTab.padLibrary(id)` → `PadLibraryTab`) are
+`.tabPlacement(.sidebarOnly)`. No Home ⌄ menu, no Home Settings/Search buttons and no per-screen Search button on iPad
+(`Device.isPad` in HomeView / `SearchButtonModifier`). iPhone unchanged.
 Back out of the player = mini player bar above the tab bar. Long lists use light `listPanel`
 instead of glass for smoothness; glass is for cards, controls and the mini player.
 

@@ -7,6 +7,8 @@ enum AppTab: Hashable {
     case home, guide, sports, movies, shows, library, favorites, search, downloads, settings
     /// Mac: one of the Movies/Shows server's other libraries (`AppModel.openLibrary`).
     case otherLibrary
+    /// iPad: a sidebar tab for one of the Movies/Shows server's other libraries (its id).
+    case padLibrary(String)
 }
 
 /// iPhone tab bar (Settings > Home > Tabs). iOS fits five items, and a search tab counts as one.

@@ -68,6 +68,7 @@ struct MacMainView: View {
                     } else {
                         HomeView()
                     }
+                case .padLibrary: HomeView()  // iPad only
                 case .settings: HomeView()  // the Mac has its own Settings window (⌘,)
                 }
             }

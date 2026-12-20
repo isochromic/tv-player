@@ -59,7 +59,8 @@ struct HomeView: View {
             .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView() }
             .navigationDestination(for: LibraryRoute.self) { LibraryPageView(library: $0.library, folder: $0.folder) }
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
-            .searchButton(vodPages: false) { settingsButton }
+            // iPad: Settings is in the sidebar (and Search a tab), so no buttons here (Alex, Dec 2026).
+            .modifier(SearchButtonModifier(vodPages: false, accessory: Device.isPad ? nil : AnyView(settingsButton)))
             .task(id: model.vodSource?.id) {
                 // A few seconds after Home appears, so live channels and scores come first.
                 try? await Task.sleep(for: .seconds(2))
@@ -135,7 +136,26 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
+    @ViewBuilder
     private func titleRow(top: CGFloat) -> some View {
+        if Device.isPad {
+            // iPad: a plain title. The sidebar already holds every place, Settings and Search (Alex, Dec 2026).
+            Text("Home")
+                .font(Brand.font(22, relativeTo: .largeTitle))
+                .dynamicTypeSize(...DynamicTypeSize.large)
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                .frame(height: 44)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.top, top)
+        } else {
+            phoneTitleRow(top: top)
+        }
+    }
+
+    private func phoneTitleRow(top: CGFloat) -> some View {
         // "Home" sits level with the buttons, where the other screens now put their titles too.
         HStack(alignment: .center) {
             homeMenu

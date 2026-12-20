@@ -86,10 +86,12 @@ struct RootView: View {
         }
     }
 
-    /// iPad: every section is a tab, and the tab bar turns into a sidebar like the Mac's
-    /// (Dec 2026). Guide is the time grid when the window is wide enough.
+    /// iPad: Apple's tab bar that folds out into a sidebar, and nothing else to navigate with (Alex, Dec 2026:
+    /// no Home ⌄ menu, no extra Settings/Search buttons). The top bar holds the main places; Downloads, Settings
+    /// and the Jellyfin server's other libraries ("More from <server>") are in the sidebar only.
     private var padTabs: some View {
         @Bindable var model = model
+        let libs = model.vod.otherLibraries
         return TabView(selection: $model.tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
             Tab("Guide", systemImage: "list.bullet.rectangle", value: AppTab.guide) { PadGuideView() }
@@ -101,8 +103,20 @@ struct RootView: View {
                 Tab("Downloads", systemImage: "arrow.down.circle", value: AppTab.downloads) {
                     NavigationStack { DownloadsView() }
                 }
+                .tabPlacement(.sidebarOnly)
+            }
+            if !libs.isEmpty {
+                TabSection("More from \(model.libraryServer?.name ?? "Jellyfin")") {
+                    ForEach(libs) { lib in
+                        Tab(lib.name, systemImage: LibraryIcon.name(lib), value: AppTab.padLibrary(lib.id)) {
+                            PadLibraryTab(library: lib)
+                        }
+                        .tabPlacement(.sidebarOnly)
+                    }
+                }
             }
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsView(inSidebar: true) }
+                .tabPlacement(.sidebarOnly)
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -110,11 +124,32 @@ struct RootView: View {
             // The iPhone's Library tab doesn't exist here.
             if model.tab == .library { model.tab = .movies }
         }
+        .onChange(of: model.tab) { _, tab in
+            // A library tab plays from its server, so Movies/Shows follow it (as opening one from the menu did).
+            if case .padLibrary = tab { model.useLibraryServer() }
+        }
+        .onChange(of: libs.map(\.id)) { _, ids in
+            // A library that went away (server removed or changed) can't stay selected.
+            if case .padLibrary(let id) = model.tab, !ids.contains(id) { model.tab = .home }
+        }
     }
     #endif
 }
 
 #if os(iOS)
+/// One of the Jellyfin server's other libraries as an iPad sidebar tab, with its own navigation.
+struct PadLibraryTab: View {
+    let library: JellyfinMediaLibrary
+
+    var body: some View {
+        NavigationStack {
+            LibraryPageView(library: library)
+                .navigationDestination(for: LibraryRoute.self) { LibraryPageView(library: $0.library, folder: $0.folder) }
+                .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+        }
+    }
+}
+
 /// The iPad's Guide: the Mac's time grid in a wide window, the iPhone's channel list in a narrow one
 /// (Split View, Slide Over).
 struct PadGuideView: View {
