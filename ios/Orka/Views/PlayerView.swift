@@ -370,7 +370,8 @@ struct PlayerView: View {
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(player.failed ? .red : .white)
                     }
-                    // Channel down (or previous episode) · back 15s · play/pause · ahead 15s · channel up (or next episode)
+                    // Live TV: channel down · play/pause · channel up (no 15s skips until DVR exists, Alex Dec 2026).
+                    // Movies/episodes: previous · back 15s · play/pause · ahead 15s · next episode.
                     if player.isVod && player.vodDuration > 0 {
                         // Keep the controls up while dragging, or they'd vanish (and drop the drag) mid-scrub.
                         VodSeekBar(player: player) { scrubbing in
@@ -380,19 +381,23 @@ struct PlayerView: View {
                     // Live TV: channel up/down. Episodes: previous/next episode in the season (or shuffle) queue.
                     let channelButtons = !player.isVod
                     let episodeButtons = player.isVod
-                    HStack(spacing: 14) {
+                    HStack(spacing: channelButtons ? 32 : 14) {
                         if channelButtons { channelButton(up: false) { player.zap(-1); poke() } }
                         if episodeButtons {
                             // Restarts this one, or goes to the episode before when near the start.
                             roundButton("backward.end.fill", size: 44, label: "Previous") { player.previousOrRestart(); poke() }
                         }
-                        roundButton("gobackward.15", size: 50, label: "Back 15 seconds") { player.seek(by: -15); poke() }
+                        if player.isVod {
+                            roundButton("gobackward.15", size: 50, label: "Back 15 seconds") { player.seek(by: -15); poke() }
+                        }
                         roundButton(player.isPaused || player.failed ? "play.fill" : "pause.fill", size: 66,
                                     label: player.isPaused ? "Play" : "Pause") {
                             player.togglePlay()
                             poke()
                         }
-                        roundButton("goforward.15", size: 50, label: "Ahead 15 seconds") { player.seek(by: 15); poke() }
+                        if player.isVod {
+                            roundButton("goforward.15", size: 50, label: "Ahead 15 seconds") { player.seek(by: 15); poke() }
+                        }
                         if channelButtons { channelButton(up: true) { player.zap(1); poke() } }
                         if episodeButtons {
                             let last = player.nextEpisode() == nil
