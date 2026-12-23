@@ -69,8 +69,7 @@ struct FavoritesList: View {
         }
         .miniPlayerInset()
         .background(OrkaBackground())
-        .navigationTitle("Favorites")
-        .largeNavigationTitle()
+        .tabOrPageTitle("Favorites")
         .task(id: server?.id) { if let server { model.vod.loadFavorites(playlist: server) } }
     }
 }
@@ -169,7 +168,7 @@ struct SearchResults: View {
             }
             .miniPlayerInset()
             .background(OrkaBackground())
-            .navigationTitle("Search")
+            .modifier(SearchTitle(isTab: !autoFocus))
             .searchable(text: $model.searchQuery, isPresented: $searchActive, prompt: "Channels, movies and shows")
             .onAppear { if autoFocus && model.searchQuery.isEmpty { searchActive = true } }
             .task(id: model.searchQuery) {
@@ -187,6 +186,19 @@ struct SearchResults: View {
                 }
                 if !Task.isCancelled { movies = model.visibleVodItems(m); shows = model.visibleVodItems(sh) }
             }
+    }
+}
+
+/// Search is a tab title when it is a tab, a small centered one when opened from another tab's magnifying glass.
+private struct SearchTitle: ViewModifier {
+    let isTab: Bool
+
+    func body(content: Content) -> some View {
+        if isTab {
+            content.tabTitle("Search")
+        } else {
+            content.navigationTitle("Search").inlineNavigationTitle()
+        }
     }
 }
 

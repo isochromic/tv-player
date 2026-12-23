@@ -14,7 +14,6 @@ import OrkaCore
 struct PhoneGuideView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("phone_guide_hours") private var hours: Double = 2
-    @State private var filter = ""
     @State private var showGroups = false
     @State private var list: [Channel] = []
     @State private var built = false
@@ -49,9 +48,7 @@ struct PhoneGuideView: View {
             // The chips aren't in a scroll view that reaches the bar, so the bar's own background showed as a band
             // ending in a line just above them (Alex, Dec 2026). Let the page background run up behind the bar.
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-            .navigationTitle("Live TV")
-            .largeNavigationTitle()
-            .searchable(text: $filter, prompt: model.guideGroup == AppModel.allGroup ? "Filter channels" : "Filter this group")
+            .tabTitle("Live TV")
             .sheet(isPresented: $showGroups) { GroupPicker() }
             .sheet(item: $schedule) { t in
                 ChannelScheduleSheet(channel: t.channel, focus: t.program, queue: list)
@@ -63,15 +60,14 @@ struct PhoneGuideView: View {
                     Label("Groups", systemImage: "line.3.horizontal.decrease.circle")
                 }
             }
-            .task(id: RebuildKey(group: model.guideGroup, filter: filter, version: model.channelsVersion, favorites: model.favorites.count)) {
-                await rebuild()
+            .task(id: RebuildKey(group: model.guideGroup, version: model.channelsVersion, favorites: model.favorites.count)) {
+                rebuild()
             }
         }
     }
 
     private struct RebuildKey: Hashable {
         let group: String
-        let filter: String
         let version: Int
         let favorites: Int
     }
@@ -90,9 +86,9 @@ struct PhoneGuideView: View {
                 timeHeader(gridWidth: gridWidth, pps: pps)
                 Divider().opacity(0.4)
                 if built && list.isEmpty {
-                    Text(model.guideGroup == AppModel.favoritesGroup && filter.isEmpty
+                    Text(model.guideGroup == AppModel.favoritesGroup
                          ? "No favorites yet. Touch and hold a channel to add one."
-                         : "No channels match.")
+                         : "No channels in this group.")
                         .foregroundStyle(.secondary)
                         .padding(.top, 40)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -320,19 +316,8 @@ struct PhoneGuideView: View {
 
     // MARK: Building
 
-    private func rebuild() async {
-        let typed = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !typed.isEmpty {
-            try? await Task.sleep(for: .milliseconds(180)) // wait for typing to settle
-            if Task.isCancelled { return }
-        }
-        let all = model.channels(inGroup: model.guideGroup)
-        let words = ChannelSearch.words(typed)
-        let result = words.isEmpty ? all : await Task.detached(priority: .userInitiated) {
-            all.filter { ChannelSearch.matches(nameWords: ChannelSearch.words($0.name), queryWords: words) }
-        }.value
-        if Task.isCancelled { return }
-        list = result
+    private func rebuild() {
+        list = model.channels(inGroup: model.guideGroup)
         built = true
     }
 

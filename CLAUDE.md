@@ -109,7 +109,7 @@ The iPhone Live TV tab is its OWN design (Alex, Dec 2026, "mini grid"; mockups a
 `Views/PhoneGuideView.swift`, a compact time grid (92pt column: logo + channel name under it, name without the "EN|" tag via
 `ChannelSearch.withoutPrefix`; logos under 3:1 on the dark tile (WCAG AA for graphics, `OrkaCore/LogoContrast.swift`, tested; see-through
 logos only) are drawn white via `ChannelLogo(adaptive:)` → `RemoteImage.whiteIfDark`, Alex's "Fix 2 + 5"; 2 hours across, pinch = 1–4 h saved in `phone_guide_hours`,
-lime now line, group chips, "Today ⌄" jump menu, "Now" button). Swipe sideways = move in time, settling on a quarter hour;
+lime now line, group chips (no filter field; the magnifying glass searches channels), "Today ⌄" jump menu, "Now" button). Swipe sideways = move in time, settling on a quarter hour;
 only `GuideSlide.x` changes while the finger moves (rows redraw once it settles; keep it so). Tap a logo = watch, hold =
 favorite, tap a program = `ChannelScheduleSheet` (today/tomorrow, Watch, Favorite). iPad narrow windows and the Mac's List
 mode still use the old list `GuideView` (group tiles, one list with pinned group headers); its empty/loading states are
@@ -167,7 +167,10 @@ text (or base64 of it). iPhone/Mac CI (ios.yml, testflight.yml, screenshots.yml)
 On 16 Dec 2026 (GitHub's hosted Macs stopped taking jobs for a day) ios.yml and testflight.yml ran on the owner's
 MacBook as a self-hosted runner (`runs-on: [self-hosted, macOS, ARM64]`, runner `kroma-macbook` in ~/actions-runner, a
 launchd service; the Mac must be awake). On 17 Dec the MacBook went off for a few days, so both are back on `xcode-27`
-(Alex's ask); the runner is still registered and can be switched back by changing `runs-on`. Both archives (iPhone and Mac) are built
+(Alex's ask); GitHub deletes a runner that hasn't connected for a while (happened by 23 Dec; the owner
+re-registers it with `config.sh`, which needs a one-time token): when GitHub's Macs don't start, run
+ios.yml / testflight.yml / screenshots.yml by hand with input `mac` = `macbook` (pushes always use GitHub's; add `[skip ci]` to the
+main commit if the MacBook will build it, so the hosted runs don't fail). Both archives (iPhone and Mac) are built
 unsigned and get their entitlements from an ad-hoc `codesign` before export (the Mac asked for a profile otherwise). Avoid beta Xcodes: they can't upload.
 If the name ever goes to the public App Store: "Xtream" in the title is a review risk (Xtream Codes
 was shut down for piracy) — move it to keywords.
@@ -248,7 +251,7 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
 - Spotlight look (Alex's "Spotlight Concept AFA", Dec 2026, like the Apple TV app; canvas row "as I'd build it"):
   iPhone Spotlight ~60% of the screen (`artHeight`), chips/title/subtitle/Watch button/dots centered, the kind starts
   the subtitle ("Movies · 2024"); "Home" (Krona 28) is back in the top row, level with Search/Settings. All other iPhone
-  tabs use `toolbarTitleDisplayMode(.inlineLarge)` (`largeNavigationTitle()`), so their titles sit beside their buttons.
+  tabs use `tabTitle()`, so their titles sit beside their buttons; Home's word (not its pill) lines up with them.
   TV still uses the earlier "option 4" (no Home title, kind chip leading each slide). The art fills the whole slide: Movies/Shows = wide backdrop (TMDB's when trending, else
   the provider's `get_vod_info`/`get_series_info` backdrop, asked for only when that slide shows, `loadBackdrop`; poster
   until then / when none), Sports = the two ESPN team colors (`Team.color`, near-black/white skipped) split diagonally
@@ -343,7 +346,7 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   AirPlay (`AirPlayButton`, all streams), and for Jellyfin titles a heart (server favorite of the movie/show,
   `vod.toggleFavorite`) and `DownloadButton`. Skip intro/recap/credits (`SkipSegmentButton`, `Views/PlayerExtras.swift`)
   from `/MediaSegments/{id}` (Jellyfin 10.10+, Intro Skipper fills it), else Intro Skipper's `/Episode/{id}/IntroSkipperSegments`
-  or `/IntroTimestamps/v1`; in an episode's credits with a next one queued it says "Next episode". Nav titles: Krona 24 (was 28).
+  or `/IntroTimestamps/v1`; in an episode's credits with a next one queued it says "Next episode".
 - Chromecast (iPhone only, Alex OK'd Google's kit, Dec 2026): SPM `GoogleCast` (SRG SSR mirror of Google's dynamic
   xcframework, exactVersion in project.yml, Orka target only) + NSBonjourServices `_googlecast._tcp`/`_CC1AD845._googlecast._tcp`.
   `Orka/CastController.swift` (`#if canImport(GoogleCast)`): Cast kit set up only when a player shows `CastButton`, discovery
@@ -577,8 +580,11 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
 - Fonts: Inter for all text (static TTFs in `res/font`, applied via `LocalTextStyle` in `Theme.kt`);
   **Krona One** (brand font, `res/font/krona_one.ttf`, `KronaOne` in `Theme.kt`; iOS
   `ios/Orka/Fonts/KronaOne-Regular.ttf` via `UIAppFonts`, `Brand.font(...)`) only for the name
-  (menu wordmark, About, Welcome, TV banner) and screen titles (`ScreenTitle`; iOS navigation titles
-  via `Brand.styleNavigationTitles()`). One weight, very wide: never use it for body text or lists.
+  (menu wordmark, About, Welcome, TV banner) and screen titles (`ScreenTitle`) on Android. One weight, very wide:
+  never use it for body text or lists. On iPhone/iPad it is for **tab titles only** (Alex, Dec 2026), not page titles,
+  About or Welcome: use `.tabTitle("...")` for a tab (iPhone draws `TabTitleText`, the same text as Home's pill, as a
+  toolbar item because the system title lost the font on Live TV; iPad keeps the system large title) and `.tabOrPageTitle`
+  for pages that are tabs only on iPad. A tab with `tabTitle` can't also have `.searchable` (the field sits open under the title). Pages that show their own name (movie, show) use `.hiddenNavigationTitle`.
 - Internal names (`OrkaCore`, `ios/Orka/`, the Xcode target/scheme `Orka`, `.OrkaLauncher`,
   `OrkaIcons`, `OrkaDemo`) are leftovers from the Orka name and are kept on purpose:
   renaming them gains nothing visible and risks breaking builds, the launcher alias or the screenshot scripts.

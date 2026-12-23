@@ -442,7 +442,7 @@ struct SettingsView: View {
                 }
                 .frame(height: 112)
                 Text("Kroma")
-                    .font(Brand.font(30, relativeTo: .largeTitle))
+                    .font(.largeTitle.bold())
                 Text("Live TV, your guide and every game, in one place.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -684,7 +684,7 @@ struct WelcomeView: View {
                     .scaledToFit()
                     .frame(width: 96, height: 96)
                     .padding(.top, 48)
-                Text("Welcome to Kroma").font(Brand.font(22, relativeTo: .title)).multilineTextAlignment(.center)
+                Text("Welcome to Kroma").font(.title.bold()).multilineTextAlignment(.center)
                 Text("Add your Xtream login or an M3U playlist link to start watching. Your channels load once, then Kroma opens straight to your games.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

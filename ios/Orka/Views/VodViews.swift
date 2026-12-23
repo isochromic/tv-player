@@ -53,8 +53,7 @@ struct VodBrowseView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .miniPlayerInset()
             .background(OrkaBackground())
-            .navigationTitle(library ? "Library" : VodModel.title(kind))
-            .largeNavigationTitle()
+            .tabTitle(library ? "Library" : VodModel.title(kind))
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
             .searchButton(vodPages: false)
             .sheet(isPresented: $showPanel) { VodSyncPanel(kind: kind) }
@@ -525,8 +524,8 @@ struct VodDetailView: View {
         .scrollIndicators(.hidden)
         .miniPlayerInset()
         .background(OrkaBackground())
-        .navigationTitle(item.name)
-        .inlineNavigationTitle()
+        // The page shows the name itself, so it isn't repeated at the top (Alex, Dec 2026).
+        .hiddenNavigationTitle(item.name)
         .task(id: item.id) {
             if let p = model.vodSource { model.vod.loadFavorite(item, playlist: p) }
             await load()

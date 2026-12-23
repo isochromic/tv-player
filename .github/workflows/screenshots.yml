@@ -12,6 +12,11 @@ on:
         type: choice
         options: [both, android, ios]
         default: both
+      mac:
+        description: Which Mac builds it (macbook = the owner's MacBook, which must be awake)
+        type: choice
+        options: [github, macbook]
+        default: github
 
 permissions:
   contents: write
@@ -62,7 +67,7 @@ jobs:
 
   ios:
     if: ${{ inputs.which != 'android' }}
-    runs-on: xcode-27
+    runs-on: ${{ inputs.mac == 'macbook' && fromJSON('["self-hosted","macOS","ARM64"]') || 'xcode-27' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

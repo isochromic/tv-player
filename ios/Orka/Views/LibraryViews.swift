@@ -86,8 +86,7 @@ struct LibraryPageView: View {
         .scrollIndicators(.hidden)
         .miniPlayerInset()
         .background(OrkaBackground())
-        .navigationTitle(folder?.name ?? library.name)
-        .largeNavigationTitle()
+        .tabOrPageTitle(folder?.name ?? library.name, isTab: folder == nil)
         .task(id: "\(model.vodSource?.id ?? "")|\(parentId)|\(mode.rawValue)|\(sort.rawValue)") { await reload() }
     }
 
