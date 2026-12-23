@@ -149,6 +149,7 @@ struct ShowPageView: View {
                     .font(.callout)
                     .foregroundStyle(.primary.opacity(0.9))
                     .lineLimit(wide ? 3 : 4)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
             }
             if let s { buttons(s).padding(.top, 10) }

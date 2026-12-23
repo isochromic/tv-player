@@ -574,6 +574,8 @@ private struct MoviePageView: View {
                     .foregroundStyle(.primary.opacity(0.9))
                     // The iPhone page has room below the picture, so the summary is never cut off there.
                     .lineLimit(wide ? 4 : nil)
+                    // Without this the iPad cut the summary to one line.
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
             }
             buttons
