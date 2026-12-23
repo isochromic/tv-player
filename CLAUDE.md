@@ -25,12 +25,11 @@ ship them as installable builds.
   thread in `rebuildVisible` (use them as `remember` keys: `vm.matcherVersion`, `vm.channelIndex`).
 - After pushing, check the run at https://github.com/isochromic/tv-player/actions and fix
   any compile errors before telling the owner a build is ready.
-- **Don't start builds on your own** (Alex, 23 Dec 2026): make the change, hold the build, remind Alex what is waiting
-  and ask; build only on Alex's go-ahead. A push to `main` that touches app code starts a build by itself, so keep
-  finished work on its `claude/...` branch until then (iPhone changes there build nothing; `app/**` changes start `android-check.yml`,
-  so put `[skip ci]` in that commit message).
-- **After the go-ahead, push straight to `main`** (owner's choice, "Option A"): it builds from there; then
-  confirm the Actions run succeeded. No pull requests needed. If the app is ever
+- **No build without Alex's go-ahead** (Alex, 23 Dec 2026): make the change, then remind Alex what is waiting and ask;
+  never start a build on your own. A push to `main` starts builds by itself (Android release, iOS checks, TestFlight),
+  so put `[skip ci]` in the last commit's message. After the go-ahead, start the workflow by hand and confirm it succeeded.
+- **Push straight to `main`** (owner's choice, "Option A"): even when a session is
+  assigned a `claude/...` branch, put finished work on `main`. No pull requests needed. If the app is ever
   opened to other users, switch to PRs plus separate test vs stable releases.
 - If the owner enables wireless debugging on a box, `adb connect <ip>:5555`, then
   `adb install -r tvapp.apk` and `adb logcat` are the fastest test loop.
