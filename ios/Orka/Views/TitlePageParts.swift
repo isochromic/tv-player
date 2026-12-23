@@ -34,10 +34,9 @@ struct TitleHero<Details: View>: View {
     @ViewBuilder let details: Details
 
     var body: some View {
-        let art = (backdrop ?? poster).flatMap(URL.init(string:))
         if wide {
             ZStack(alignment: .bottomLeading) {
-                RemoteImage(url: art, fill: true) { Color.clear }
+                art
                     .frame(width: size.width, height: max(420, size.height * 0.68) + top)
                     .clipped()
                     .blur(radius: backdrop == nil ? 30 : 0)
@@ -57,7 +56,7 @@ struct TitleHero<Details: View>: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomLeading) {
-                    RemoteImage(url: art, fill: true) { Color.white.opacity(0.04) }
+                    art
                         .frame(width: size.width, height: 260 + top)
                         .clipped()
                         .blur(radius: backdrop == nil ? 30 : 0)
@@ -75,6 +74,15 @@ struct TitleHero<Details: View>: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var art: some View {
+        if let backdrop {
+            BackdropImage(address: backdrop) { Color.white.opacity(0.04) }
+        } else {
+            RemoteImage(url: poster.flatMap(URL.init(string:)), fill: true) { Color.white.opacity(0.04) }
         }
     }
 }

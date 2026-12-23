@@ -547,7 +547,12 @@ private struct MoviePageView: View {
     private func load() async {
         guard let p = model.vodSource else { return }
         do {
-            movie = try await model.vod.movieInfo(item, playlist: p)
+            let info = try await model.vod.movieInfo(item, playlist: p)
+            movie = info
+            Task {
+                if let sharp = await model.vod.tmdbBackdrop(item, current: info.backdrop, tmdbId: info.tmdbId,
+                                                            date: info.releaseDate, playlist: p) { movie?.backdrop = sharp }
+            }
         } catch {
             self.error = "Couldn't load the details: \(VodModel.friendly(error))"
         }

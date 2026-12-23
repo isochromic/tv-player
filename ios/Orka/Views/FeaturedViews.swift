@@ -434,7 +434,7 @@ private struct SpotlightArt: View {
         // Color.clear sets the size; the picture overlays it, so a filled picture can't widen the page.
         Color.clear.overlay {
             if let wide, !wide.isEmpty {
-                RemoteImage(url: URL(string: wide), fill: true) {
+                BackdropImage(address: wide) {
                     RemoteImage(url: poster, fill: true) { Color.clear }.blur(radius: 24)
                 }
             } else {

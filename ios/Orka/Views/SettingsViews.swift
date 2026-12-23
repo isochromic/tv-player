@@ -447,6 +447,13 @@ struct SettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if VodModel.tmdbKey != nil {
+                    // Required by TMDB's terms.
+                    Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
                 Text("Version \(v) (\(b))")
                     .font(.caption.weight(.medium))
                     .monospacedDigit()

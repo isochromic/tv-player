@@ -117,7 +117,12 @@ struct ShowPageView: View {
     private func load() async {
         guard let p = model.vodSource else { return }
         do {
-            series = try await model.vod.seriesInfo(item, playlist: p)
+            let info = try await model.vod.seriesInfo(item, playlist: p)
+            series = info
+            Task {
+                if let sharp = await model.vod.tmdbBackdrop(item, current: info.backdrop, tmdbId: info.tmdbId,
+                                                            date: info.releaseDate, playlist: p) { series?.backdrop = sharp }
+            }
         } catch {
             self.error = "Couldn't load the episodes: \(VodModel.friendly(error))"
         }
@@ -364,7 +369,7 @@ struct SeasonPageView: View {
     }
 
     private func backdrop(height: CGFloat) -> some View {
-        RemoteImage(url: (info.backdrop ?? item.poster).flatMap(URL.init(string:)), fill: true) { Color.clear }
+        BackdropImage(address: info.backdrop ?? item.poster) { Color.clear }
             .frame(height: height)
             .frame(maxWidth: .infinity)
             .clipped()

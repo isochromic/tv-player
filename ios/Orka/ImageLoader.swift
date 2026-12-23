@@ -8,16 +8,24 @@ final class ImageLoader {
     static let shared = ImageLoader()
 
     private let cache = NSCache<NSURL, PlatformImage>()
-    private var inflight: [URL: Task<PlatformImage?, Never>] = [:]
+    /// Full-width pictures (up to 33 MB each once decoded): only the last few are kept.
+    private let bigCache = NSCache<NSURL, PlatformImage>()
+    /// Posters, logos and faces are kept at this many pixels across.
+    nonisolated static let smallWidth: CGFloat = 400
+    private struct Job: Hashable { let url: URL; let width: CGFloat }
+    private var inflight: [Job: Task<PlatformImage?, Never>] = [:]
     private var failed = Set<URL>()
     /// Logos checked for contrast on the dark logo tile (`LogoContrast`): true = draw it white.
     private var lightNeeded: [URL: Bool] = [:]
 
     private init() {
         cache.countLimit = 800
+        bigCache.countLimit = 6
     }
 
-    func cached(_ url: URL) -> PlatformImage? { cache.object(forKey: url as NSURL) }
+    func cached(_ url: URL, width: CGFloat = smallWidth) -> PlatformImage? {
+        (width > Self.smallWidth ? bigCache : cache).object(forKey: url as NSURL)
+    }
 
     /// Whether this logo is too dark for the dark logo tile (under 3:1, WCAG AA for graphics), so it should
     /// be drawn white. Checked once per logo on a 32×32 copy (well under a millisecond), then remembered.
@@ -46,10 +54,11 @@ final class ImageLoader {
         return drawn && LogoContrast.needsLightVersion(rgba: pixels, premultiplied: true)
     }
 
-    func load(_ url: URL) async -> PlatformImage? {
-        if let hit = cached(url) { return hit }
+    func load(_ url: URL, width: CGFloat = smallWidth) async -> PlatformImage? {
+        let job = Job(url: url, width: width)
+        if let hit = cached(url, width: width) { return hit }
         if failed.contains(url) { return nil }
-        if let running = inflight[url] { return await running.value }
+        if let running = inflight[job] { return await running.value }
         let task = Task.detached(priority: .utility) { () -> PlatformImage? in
             var request = URLRequest(url: url)
             request.timeoutInterval = 20
@@ -58,8 +67,8 @@ final class ImageLoader {
             #if canImport(UIKit)
             // Movie posters often arrive at full size; shrink them so long shelves stay light.
             let w = image.size.width * image.scale
-            if w > 500, image.size.width > 0 {
-                let target = CGSize(width: 400, height: (400 * image.size.height / image.size.width).rounded())
+            if w > width * 1.25, image.size.width > 0 {
+                let target = CGSize(width: width, height: (width * image.size.height / image.size.width).rounded())
                 if let small = image.preparingThumbnail(of: target) { return small }
             }
             return image.preparingForDisplay() ?? image
@@ -67,11 +76,11 @@ final class ImageLoader {
             return image
             #endif
         }
-        inflight[url] = task
+        inflight[job] = task
         let image = await task.value
-        inflight[url] = nil
+        inflight[job] = nil
         if let image {
-            cache.setObject(image, forKey: url as NSURL)
+            (width > Self.smallWidth ? bigCache : cache).setObject(image, forKey: url as NSURL)
         } else {
             failed.insert(url) // a broken logo link isn't retried while the app is open
         }
@@ -86,6 +95,8 @@ struct RemoteImage<Placeholder: View>: View {
     var fill = false
     /// Logos: draw a logo that's too dark for the dark tile in white (`ImageLoader.needsLightVersion`).
     var whiteIfDark = false
+    /// Pixels across to keep (`BackdropImage` asks for more; everything else is small on screen).
+    var width: CGFloat = ImageLoader.smallWidth
     @ViewBuilder var placeholder: () -> Placeholder
     /// The picture and the address it came from: when a reused view gets a new address (a list re-sorted under it),
     /// the old picture must not stay (Alex, Dec 2026: sorting changed the titles but not the posters).
@@ -93,7 +104,7 @@ struct RemoteImage<Placeholder: View>: View {
 
     var body: some View {
         let mine = loaded.flatMap { $0.url == url ? $0.image : nil }
-        let image = mine ?? url.flatMap { ImageLoader.shared.cached($0) }
+        let image = mine ?? url.flatMap { ImageLoader.shared.cached($0, width: width) }
         Group {
             if let image {
                 if whiteIfDark, let url, ImageLoader.shared.needsLightVersion(url, image) {
@@ -112,7 +123,36 @@ struct RemoteImage<Placeholder: View>: View {
         .task(id: url) {
             guard let url else { loaded = nil; return }
             if loaded?.url == url { return }
-            if let image = await ImageLoader.shared.load(url), !Task.isCancelled { loaded = (url, image) }
+            if let image = await ImageLoader.shared.load(url, width: width), !Task.isCancelled { loaded = (url, image) }
+        }
+    }
+}
+
+/// A movie's or show's wide picture at the sharpness of this screen (every picture used to be shrunk to 400 pixels
+/// across, which left these soft; Alex, Dec 2026). The 1280-pixel one shows first, while the big one arrives.
+struct BackdropImage<Placeholder: View>: View {
+    let address: String?
+    @ViewBuilder var placeholder: () -> Placeholder
+
+    /// iPhone: the picture is cropped to a tall area, which needs about 2000 pixels. iPad and Mac: up to 4K.
+    @MainActor static var pixels: Int {
+        #if os(macOS)
+        3840
+        #else
+        Device.isPad ? 3840 : 2048
+        #endif
+    }
+
+    var body: some View {
+        let quick = address.flatMap { URL(string: BackdropURL.sized($0, width: 1280)) }
+        let sharp = address.flatMap { URL(string: BackdropURL.sized($0, width: Self.pixels)) }
+        RemoteImage(url: sharp, fill: true, width: CGFloat(Self.pixels)) {
+            // A provider's own address has one size, so there is nothing quicker to show first.
+            if quick != sharp {
+                RemoteImage(url: quick, fill: true, width: 1280, placeholder: placeholder)
+            } else {
+                placeholder()
+            }
         }
     }
 }

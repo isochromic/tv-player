@@ -81,6 +81,8 @@ public struct MovieInfo: Codable, Hashable, Sendable {
     public var officialRating: String? = nil
     /// Cast, then directors and writers.
     public var people: [Person]? = nil
+    /// The movie's number on TMDB, when the IPTV provider sends it.
+    public var tmdbId: Int? = nil
 }
 
 public struct Episode: Codable, Hashable, Identifiable, Sendable {
@@ -149,6 +151,8 @@ public struct SeriesInfo: Codable, Hashable, Sendable {
     public var runtimeMinutes: Int? = nil
     public var people: [Person]? = nil
     public var seasonInfo: [Int: SeasonInfo]? = nil
+    /// The show's number on TMDB, when the IPTV provider sends it.
+    public var tmdbId: Int? = nil
 
     /// "Season 2", or the season's own name; season 0 is "Specials".
     public func seasonName(_ n: Int) -> String {
@@ -337,6 +341,8 @@ public enum VodParser {
         let movie_image: FlexString?
         let cover_big: FlexString?
         let backdrop_path: Lossy<[FlexString]>?
+        let tmdb_id: FlexString?
+        let tmdb: FlexString?
     }
 
     struct RawMovieData: Decodable {
@@ -371,9 +377,12 @@ public enum VodParser {
             poster: (i?.movie_image?.value ?? i?.cover_big?.value ?? fallback?.poster).flatMap { $0.hasPrefix("http") ? $0 : nil },
             backdrop: i?.backdrop_path?.value?.compactMap(\.value).first { $0.hasPrefix("http") },
             ext: d?.container_extension?.value?.lowercased() ?? fallback?.ext,
-            people: people.isEmpty ? nil : people
+            people: people.isEmpty ? nil : people,
+            tmdbId: tmdbNumber(i?.tmdb_id?.value ?? i?.tmdb?.value)
         )
     }
+
+    static func tmdbNumber(_ s: String?) -> Int? { s.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil } }
 
     /// "A, B" -> people without photos (IPTV providers only send names).
     static func personList(_ names: String?, role: String? = nil, limit: Int) -> [Person] {
@@ -425,6 +434,8 @@ public enum VodParser {
         let cover: FlexString?
         let backdrop_path: Lossy<[FlexString]>?
         let episode_run_time: FlexString?
+        let tmdb_id: FlexString?
+        let tmdb: FlexString?
     }
 
     /// Providers send episodes as {"1": [...], "2": [...]} or as [[...], [...]].
@@ -502,7 +513,8 @@ public enum VodParser {
             years: year,
             runtimeMinutes: i?.episode_run_time?.value.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil },
             people: cast.isEmpty ? nil : cast,
-            seasonInfo: seasonInfo.isEmpty ? nil : seasonInfo
+            seasonInfo: seasonInfo.isEmpty ? nil : seasonInfo,
+            tmdbId: tmdbNumber(i?.tmdb_id?.value ?? i?.tmdb?.value)
         )
     }
 }

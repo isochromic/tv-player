@@ -90,7 +90,7 @@ final class VodTests: XCTestCase {
 
     func testParseMovieInfo() {
         let json = """
-        {"info":{"plot":"A story.","cast":"A, B","duration_secs":"6720","rating":"7.1","youtube_trailer":"abc",
+        {"info":{"plot":"A story.","cast":"A, B","duration_secs":"6720","tmdb_id":"550","rating":"7.1","youtube_trailer":"abc",
                  "movie_image":"http://img/m.jpg","backdrop_path":["http://img/b.jpg"]},
          "movie_data":{"stream_id":501,"name":"The Long Night","container_extension":"mkv"}}
         """
@@ -99,6 +99,7 @@ final class VodTests: XCTestCase {
         XCTAssertEqual(info?.duration, 6720)
         XCTAssertEqual(info?.backdrop, "http://img/b.jpg")
         XCTAssertEqual(info?.ext, "mkv")
+        XCTAssertEqual(info?.tmdbId, 550)
         XCTAssertEqual(info?.people?.map(\.name), ["A", "B"])
         // Some providers send info as [] when there's nothing.
         let empty = VodParser.parseMovieInfo(Data(#"{"info":[],"movie_data":{"stream_id":"9"}}"#.utf8))

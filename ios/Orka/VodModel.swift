@@ -281,6 +281,8 @@ final class VodModel {
     /// From TMDB's list when it matched, else the provider's title info, asked for only when the slide shows.
     private(set) var backdrops: [String: String] = [:]
     @ObservationIgnored private var backdropLoading = Set<String>()
+    /// Looked up on TMDB while the app is open, by playlist and item id ("" = not found).
+    @ObservationIgnored private var tmdbBackdrops: [String: String] = [:]
 
     func loadBackdrop(_ item: VodItem, playlist p: Playlist?) {
         guard let p, backdrops[item.id] == nil, !backdropLoading.contains(item.id) else { return }
@@ -289,13 +291,28 @@ final class VodModel {
             guard let self else { return }
             var url: String?
             if item.kind == .series {
-                url = (try? await self.seriesInfo(item, playlist: p))?.backdrop
+                let info = try? await self.seriesInfo(item, playlist: p)
+                url = await self.tmdbBackdrop(item, current: info?.backdrop, tmdbId: info?.tmdbId, date: info?.releaseDate,
+                                              playlist: p) ?? info?.backdrop
             } else {
-                url = (try? await self.movieInfo(item, playlist: p))?.backdrop
+                let info = try? await self.movieInfo(item, playlist: p)
+                url = await self.tmdbBackdrop(item, current: info?.backdrop, tmdbId: info?.tmdbId, date: info?.releaseDate,
+                                              playlist: p) ?? info?.backdrop
             }
             self.backdropLoading.remove(item.id)
             self.backdrops[item.id] = url ?? ""
         }
+    }
+
+    /// IPTV titles: TMDB's full-size picture in place of the provider's (Alex, Dec 2026). Nil = keep what there is: a
+    /// Jellyfin title, a picture that is TMDB's already (`BackdropURL` asks for its full size), no key, or no sure match.
+    func tmdbBackdrop(_ item: VodItem, current: String?, tmdbId: Int?, date: String?, playlist p: Playlist) async -> String? {
+        guard p.isXtream, !BackdropURL.isTMDB(current), let key = Self.tmdbKey else { return nil }
+        let id = "\(p.id):\(item.id)"
+        if let known = tmdbBackdrops[id] { return known.isEmpty ? nil : known }
+        let found = await TMDB.fetchBackdrop(item, tmdbId: tmdbId, year: date.flatMap { Int($0.prefix(4)) }, key: key)
+        tmdbBackdrops[id] = found ?? ""
+        return found
     }
 
     /// Settings > Library > Movie / Show categories: the saved list, else just the categories from the

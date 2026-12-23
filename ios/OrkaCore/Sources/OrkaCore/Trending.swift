@@ -34,12 +34,15 @@ public enum TMDB {
 
     /// A v4 "API Read Access Token" goes in a header; a v3 key goes in the address.
     public static func request(_ kind: ContentKind, page: Int, key: String) -> URLRequest? {
-        let path = kind == .series ? "tv" : "movie"
+        apiRequest("trending/\(kind == .series ? "tv" : "movie")/week", query: [URLQueryItem(name: "page", value: String(page))], key: key)
+    }
+
+    static func apiRequest(_ path: String, query: [URLQueryItem], key: String) -> URLRequest? {
         let bearer = key.hasPrefix("eyJ")
-        var c = URLComponents(string: "https://api.themoviedb.org/3/trending/\(path)/week")
-        var q = [URLQueryItem(name: "page", value: String(page))]
+        var c = URLComponents(string: "https://api.themoviedb.org/3/\(path)")
+        var q = query
         if !bearer { q.append(URLQueryItem(name: "api_key", value: key)) }
-        c?.queryItems = q
+        if !q.isEmpty { c?.queryItems = q }
         guard let url = c?.url else { return nil }
         var r = URLRequest(url: url, timeoutInterval: 15)
         r.setValue("application/json", forHTTPHeaderField: "Accept")
