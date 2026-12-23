@@ -167,8 +167,8 @@ text (or base64 of it). iPhone/Mac CI (ios.yml, testflight.yml, screenshots.yml)
 On 16 Dec 2026 (GitHub's hosted Macs stopped taking jobs for a day) ios.yml and testflight.yml ran on the owner's
 MacBook as a self-hosted runner (`runs-on: [self-hosted, macOS, ARM64]`, runner `kroma-macbook` in ~/actions-runner, a
 launchd service; the Mac must be awake). On 17 Dec the MacBook went off for a few days, so both are back on `xcode-27`
-(Alex's ask); GitHub deletes a runner that hasn't connected for a while (happened by 23 Dec; the owner
-re-registers it with `config.sh`, which needs a one-time token): when GitHub's Macs don't start, run
+(Alex's ask); the runner is still registered (if it's off, even with "registration has been
+deleted" in its log, first try `./svc.sh stop && ./svc.sh start`: on 21 Dec it quit only because its login expired while the Mac slept): when GitHub's Macs don't start, run
 ios.yml / testflight.yml / screenshots.yml by hand with input `mac` = `macbook` (pushes always use GitHub's; add `[skip ci]` to the
 main commit if the MacBook will build it, so the hosted runs don't fail). Both archives (iPhone and Mac) are built
 unsigned and get their entitlements from an ad-hoc `codesign` before export (the Mac asked for a profile otherwise). Avoid beta Xcodes: they can't upload.
