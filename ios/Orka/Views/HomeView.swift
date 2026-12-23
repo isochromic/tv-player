@@ -6,10 +6,6 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var path = NavigationPath()
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
-    #if os(iOS)
-    @State private var homeMenuOpener = ArrowMenuOpener()
-    @State private var homeWordWidth: CGFloat = 0
-    #endif
 
     /// iPhone: Favorites moved off the tab bar (Movies and Shows took its place), so push it here.
     private func showFavorites() {
@@ -180,21 +176,16 @@ struct HomeView: View {
     }
 
     /// "Home" as plain text like the other tabs' titles, then a small round arrow button (Alex, Dec 2026).
-    /// A tap on either opens the menu; only the arrow's circle animates, the word stays still.
+    /// A tap on either opens the menu, which lines up with the left edge of "Home"; the word stays still.
     private var homeMenu: some View {
-        // The arrow's view is 6pt wider than its circle on each side, so the visible gap is 10pt.
-        HStack(spacing: 0) {
-            TabTitleText(title: "Home")
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-                .padding(.trailing, 4)
-                .frame(height: 44)
-                .contentShape(Rectangle())
-                .onTapGesture { homeMenuOpener.open() }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { homeWordWidth = $0 }
-            // The open menu lines up with the left edge of "Home", not with the arrow (Alex, Dec 2026).
-            ArrowMenuButton(sections: homeMenuSections, tint: model.accent, label: "Go to another tab",
-                            menuInset: homeWordWidth, opener: homeMenuOpener)
-        }
+        // The arrow's space is 6pt wider than its circle on each side, so the visible gap is 10pt.
+        TabTitleText(title: "Home")
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+            .padding(.trailing, 4 + ArrowMenuButton.tapSize)
+            .frame(height: ArrowMenuButton.tapSize)
+            .overlay {
+                ArrowMenuButton(sections: homeMenuSections, tint: model.accent, label: "Go to another tab")
+            }
     }
 
     /// The other tabs (like UHF), the Jellyfin server's other libraries, then Favorites and Downloads.

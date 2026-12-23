@@ -61,12 +61,14 @@ struct SportsView: View {
         if !live.isEmpty { section("Live now", live, showLeague: true) }
         let leagues = League.allCases.filter { !(model.games[$0] ?? []).isEmpty }
         if showsLeagueButtons, leagues.count > 1 { leagueButtons(leagues, proxy) }
-        // What the buttons scroll to starts 10pt above the title, so it doesn't land right against the top bar.
         ForEach(leagues, id: \.self) { league in
             section(league.label, model.sorted(model.games[league] ?? []), showLeague: false)
-                .padding(.top, 10)
-                .id("jump-\(league.rawValue)")
-                .padding(.top, -10)
+                // The buttons scroll to this invisible mark, so the title lands 10pt under the top bar, not against it.
+                .background(alignment: .top) {
+                    Color.clear.frame(height: 10)
+                        .id("jump-\(league.rawValue)")
+                        .alignmentGuide(.top) { $0.height }
+                }
         }
         if model.games.isEmpty {
             if model.sportsLoading {

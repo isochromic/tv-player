@@ -15,47 +15,34 @@ struct ArrowMenuSection {
     let items: [ArrowMenuItem]
 }
 
-/// Lets something outside the round button (the word "Home") open its menu.
-@MainActor
-final class ArrowMenuOpener {
-    fileprivate weak var button: UIButton?
-
-    func open() { button?.performPrimaryAction() }
-}
-
-/// A small round glass arrow whose menu grows out of the circle and shrinks back into it.
+/// A clear button to lay over a word and the space for a round glass arrow at its right end. A tap anywhere on it
+/// opens the menu, which lines up with the word's left edge and grows from the arrow.
 ///
-/// UIKit, because a SwiftUI `Menu` animates its whole label and can't be opened from outside: with "Home" in the
-/// label the word flew off with the arrow, and with only the arrow in it a tap on "Home" couldn't open the menu.
+/// UIKit, because a SwiftUI `Menu` animates its whole label: with "Home" in the label the word flew off with the arrow.
 struct ArrowMenuButton: UIViewRepresentable {
-    /// The circle is drawn at `diameter`; the view (and the tap area) is `tapSize`.
+    /// The circle is drawn at `diameter`, in the middle of a square of `tapSize` at the right end.
     static let diameter: CGFloat = 32
     static let tapSize: CGFloat = 44
 
     let sections: [ArrowMenuSection]
     let tint: Color
     let label: String
-    /// How far left of this view the open menu starts, so it lines up with the word in front of the arrow.
-    var menuInset: CGFloat = 0
-    let opener: ArrowMenuOpener
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> ArrowMenuHost {
-        let host = ArrowMenuHost()
-        host.button.accessibilityLabel = label
-        opener.button = host.button
-        return host
+    func makeUIView(context: Context) -> ArrowMenuControl {
+        let button = ArrowMenuControl(frame: .zero)
+        button.accessibilityLabel = label
+        return button
     }
 
-    func updateUIView(_ host: ArrowMenuHost, context: Context) {
-        opener.button = host.button
-        host.button.menuInset = menuInset + (Self.tapSize - Self.diameter) / 2
-        context.coordinator.update(host.button, sections: sections, tint: tint)
+    func updateUIView(_ button: ArrowMenuControl, context: Context) {
+        context.coordinator.update(button, sections: sections, tint: tint)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ArrowMenuHost, context: Context) -> CGSize? {
-        CGSize(width: Self.tapSize, height: Self.tapSize)
+    /// Fills the space it is laid over.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ArrowMenuControl, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: Self.tapSize, height: Self.tapSize))
     }
 
     @MainActor
@@ -88,22 +75,33 @@ struct ArrowMenuButton: UIViewRepresentable {
     }
 }
 
-/// Holds the round button in the middle of its larger tap area.
-final class ArrowMenuHost: UIView {
-    let button = WideTapButton(type: .system)
+/// The clear button with the glass circle in it.
+final class ArrowMenuControl: UIButton {
+    private let circle = UIButton(type: .system)
+    /// Invisible strip under the row that the menu grows out of. The system puts the open menu at the strip's top left
+    /// corner and starts the animation at its middle, so it begins at the word's left edge and is centered on the arrow.
+    private let menuOrigin = UIView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        var config = UIButton.Configuration.glass()
-        config.cornerStyle = .capsule
-        config.contentInsets = .zero
-        config.baseForegroundColor = .white
-        config.image = UIImage(systemName: "chevron.down",
-                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold))
-        button.configuration = config
-        button.showsMenuAsPrimaryAction = true
-        button.preferredMenuElementOrder = .fixed
-        addSubview(button)
+        var clear = UIButton.Configuration.plain()
+        clear.background.backgroundColor = .clear
+        configuration = clear
+        showsMenuAsPrimaryAction = true
+        preferredMenuElementOrder = .fixed
+
+        var glass = UIButton.Configuration.glass()
+        glass.cornerStyle = .capsule
+        glass.contentInsets = .zero
+        glass.baseForegroundColor = .white
+        glass.image = UIImage(systemName: "chevron.down",
+                              withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold))
+        circle.configuration = glass
+        circle.isUserInteractionEnabled = false
+        circle.isAccessibilityElement = false
+        menuOrigin.isUserInteractionEnabled = false
+        addSubview(circle)
+        addSubview(menuOrigin)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -111,25 +109,30 @@ final class ArrowMenuHost: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let d = ArrowMenuButton.diameter
-        button.bounds = CGRect(x: 0, y: 0, width: d, height: d)
-        button.center = CGPoint(x: bounds.midX, y: bounds.midY)
-    }
-}
-
-/// Takes taps a little outside its circle, up to `tapSize`, and can open its menu further left than the circle.
-final class WideTapButton: UIButton {
-    /// Distance from the circle's left edge back to where the menu's left edge goes.
-    var menuInset: CGFloat = 0
-
-    /// Only moves where the menu sits: it still grows out of the circle and shrinks back into it.
-    override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
-        let usual = super.menuAttachmentPoint(for: configuration)
-        return menuInset > 0 ? CGPoint(x: bounds.minX - menuInset, y: usual.y) : usual
+        circle.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+        circle.center = CGPoint(x: bounds.maxX - ArrowMenuButton.tapSize / 2, y: bounds.midY)
+        menuOrigin.frame = CGRect(x: 0, y: bounds.maxY, width: 2 * circle.center.x, height: 16)
     }
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        let extra = (ArrowMenuButton.tapSize - ArrowMenuButton.diameter) / 2
-        return bounds.insetBy(dx: -extra, dy: -extra).contains(point)
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                         configuration: UIContextMenuConfiguration,
+                                         highlightPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
+        menuPreview
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                         configuration: UIContextMenuConfiguration,
+                                         dismissalPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
+        menuPreview
+    }
+
+    private var menuPreview: UITargetedPreview? {
+        guard window != nil else { return nil }
+        let look = UIPreviewParameters()
+        look.backgroundColor = .clear
+        look.shadowPath = UIBezierPath()
+        look.visiblePath = UIBezierPath(roundedRect: menuOrigin.bounds, cornerRadius: menuOrigin.bounds.height / 2)
+        return UITargetedPreview(view: menuOrigin, parameters: look)
     }
 }
 #endif
