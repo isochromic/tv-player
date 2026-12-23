@@ -35,6 +35,8 @@ struct ArrowMenuButton: UIViewRepresentable {
     let sections: [ArrowMenuSection]
     let tint: Color
     let label: String
+    /// How far left of this view the open menu starts, so it lines up with the word in front of the arrow.
+    var menuInset: CGFloat = 0
     let opener: ArrowMenuOpener
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -48,6 +50,7 @@ struct ArrowMenuButton: UIViewRepresentable {
 
     func updateUIView(_ host: ArrowMenuHost, context: Context) {
         opener.button = host.button
+        host.button.menuInset = menuInset + (Self.tapSize - Self.diameter) / 2
         context.coordinator.update(host.button, sections: sections, tint: tint)
     }
 
@@ -87,7 +90,7 @@ struct ArrowMenuButton: UIViewRepresentable {
 
 /// Holds the round button in the middle of its larger tap area.
 final class ArrowMenuHost: UIView {
-    let button: UIButton = WideTapButton(type: .system)
+    let button = WideTapButton(type: .system)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -113,8 +116,17 @@ final class ArrowMenuHost: UIView {
     }
 }
 
-/// Takes taps a little outside its circle, up to `tapSize`.
-private final class WideTapButton: UIButton {
+/// Takes taps a little outside its circle, up to `tapSize`, and can open its menu further left than the circle.
+final class WideTapButton: UIButton {
+    /// Distance from the circle's left edge back to where the menu's left edge goes.
+    var menuInset: CGFloat = 0
+
+    /// Only moves where the menu sits: it still grows out of the circle and shrinks back into it.
+    override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
+        let usual = super.menuAttachmentPoint(for: configuration)
+        return menuInset > 0 ? CGPoint(x: bounds.minX - menuInset, y: usual.y) : usual
+    }
+
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let extra = (ArrowMenuButton.tapSize - ArrowMenuButton.diameter) / 2
         return bounds.insetBy(dx: -extra, dy: -extra).contains(point)

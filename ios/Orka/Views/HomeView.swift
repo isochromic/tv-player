@@ -8,6 +8,7 @@ struct HomeView: View {
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
     #if os(iOS)
     @State private var homeMenuOpener = ArrowMenuOpener()
+    @State private var homeWordWidth: CGFloat = 0
     #endif
 
     /// iPhone: Favorites moved off the tab bar (Movies and Shows took its place), so push it here.
@@ -189,8 +190,10 @@ struct HomeView: View {
                 .frame(height: 44)
                 .contentShape(Rectangle())
                 .onTapGesture { homeMenuOpener.open() }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { homeWordWidth = $0 }
+            // The open menu lines up with the left edge of "Home", not with the arrow (Alex, Dec 2026).
             ArrowMenuButton(sections: homeMenuSections, tint: model.accent, label: "Go to another tab",
-                            opener: homeMenuOpener)
+                            menuInset: homeWordWidth, opener: homeMenuOpener)
         }
     }
 
