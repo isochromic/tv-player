@@ -4,6 +4,7 @@ import OrkaCore
 struct SportsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// iPhone shows Live now and the leagues in two columns to shorten the page (Alex, Dec 2026); My teams stays
     /// full width. One column at the accessibility text sizes, where half a screen is too narrow.
@@ -17,50 +18,103 @@ struct SportsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    if let updated = model.sportsUpdated {
-                        Text("Updated \(updated.formatted(date: .omitted, time: .shortened))")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    myTeams
-                    let live = model.liveGames()
-                    if !live.isEmpty { section("Live now", live, showLeague: true) }
-                    ForEach(League.allCases, id: \.self) { league in
-                        let list = model.games[league] ?? []
-                        if !list.isEmpty { section(league.label, model.sorted(list), showLeague: false) }
-                    }
-                    if model.games.isEmpty {
-                        if model.sportsLoading {
-                            HStack(spacing: 10) { ProgressView(); Text("Loading games…").foregroundStyle(.secondary) }
-                        } else if let error = model.sportsError {
-                            VStack(spacing: 12) {
-                                Text(error).foregroundStyle(.secondary)
-                                Button("Try again") { Task { await model.refreshSports() } }
-                                    .buttonStyle(.glassProminent)
-                            }
-                            .frame(maxWidth: .infinity)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Group {
+                        if twoColumns {
+                            // Not lazy, so a jump to a league lands exactly on it (the grids inside still are lazy).
+                            VStack(alignment: .leading, spacing: 24) { content(proxy) }
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 24) { content(proxy) }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
-            }
-            .scrollIndicators(.hidden)
-            .miniPlayerInset()
-            .background(OrkaBackground())
-            .tabTitle("Sports")
-            .refreshable { await model.refreshSports() }
-            .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
-            .searchButton {
-                Button {
-                    model.setShowScores(!model.showScores)
-                } label: {
-                    Image(systemName: model.showScores ? "eye" : "eye.slash")
+                .scrollIndicators(.hidden)
+                .miniPlayerInset()
+                .background(OrkaBackground())
+                .tabTitle("Sports")
+                .refreshable { await model.refreshSports() }
+                .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
+                .searchButton {
+                    Button {
+                        model.setShowScores(!model.showScores)
+                    } label: {
+                        Image(systemName: model.showScores ? "eye" : "eye.slash")
+                    }
+                    .accessibilityLabel(model.showScores ? "Hide scores" : "Show scores")
                 }
-                .accessibilityLabel(model.showScores ? "Hide scores" : "Show scores")
             }
         }
+    }
+
+    @ViewBuilder
+    private func content(_ proxy: ScrollViewProxy) -> some View {
+        if let updated = model.sportsUpdated {
+            Text("Updated \(updated.formatted(date: .omitted, time: .shortened))")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        myTeams
+        let live = model.liveGames()
+        if !live.isEmpty { section("Live now", live, showLeague: true) }
+        let leagues = League.allCases.filter { !(model.games[$0] ?? []).isEmpty }
+        if showsLeagueButtons, leagues.count > 1 { leagueButtons(leagues, proxy) }
+        // Each section's id is its league: what the buttons scroll to.
+        ForEach(leagues, id: \.self) { league in
+            section(league.label, model.sorted(model.games[league] ?? []), showLeague: false)
+        }
+        if model.games.isEmpty {
+            if model.sportsLoading {
+                HStack(spacing: 10) { ProgressView(); Text("Loading games…").foregroundStyle(.secondary) }
+            } else if let error = model.sportsError {
+                VStack(spacing: 12) {
+                    Text(error).foregroundStyle(.secondary)
+                    Button("Try again") { Task { await model.refreshSports() } }
+                        .buttonStyle(.glassProminent)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// Logo buttons after Live now that jump down to a league's section (Alex, Dec 2026). iPhone only. They scroll
+    /// away with the page.
+    private var showsLeagueButtons: Bool {
+        #if os(iOS)
+        !Device.isPad
+        #else
+        false
+        #endif
+    }
+
+    private func leagueButtons(_ leagues: [League], _ proxy: ScrollViewProxy) -> some View {
+        HStack(spacing: 10) {
+            // Ids are text here, so they can't be mistaken for the sections' ids.
+            ForEach(leagues, id: \.rawValue) { league in
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+                        proxy.scrollTo(league, anchor: .top)
+                    }
+                } label: {
+                    VStack(spacing: 6) {
+                        LeagueLogo(league: league).frame(width: 44, height: 34)
+                        Text(league.label)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, minHeight: 76)
+                    .glassCard(cornerRadius: 20, interactive: true)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Jump to \(league.label) games")
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     @ViewBuilder
@@ -108,6 +162,21 @@ struct SportsView: View {
                 ForEach(games) { game in
                     NavigationLink(value: game) { GameCard(game: game) }.buttonStyle(.plain)
                 }
+            }
+        }
+    }
+}
+
+/// ESPN's logo of a league. It has none for college football, so the NCAA's comes with the app.
+private struct LeagueLogo: View {
+    let league: League
+
+    var body: some View {
+        if league == .ncaaf {
+            Image("league_ncaa").resizable().aspectRatio(contentMode: .fit)
+        } else {
+            RemoteImage(url: URL(string: "https://a.espncdn.com/i/teamlogos/leagues/500/\(league.rawValue.lowercased()).png")) {
+                Color.clear
             }
         }
     }
