@@ -97,6 +97,8 @@ struct RemoteImage<Placeholder: View>: View {
     var whiteIfDark = false
     /// Pixels across to keep (`BackdropImage` asks for more; everything else is small on screen).
     var width: CGFloat = ImageLoader.smallWidth
+    /// Fade the picture in when it arrives instead of popping it in.
+    var fades = false
     @ViewBuilder var placeholder: () -> Placeholder
     /// The picture and the address it came from: when a reused view gets a new address (a list re-sorted under it),
     /// the old picture must not stay (Alex, Dec 2026: sorting changed the titles but not the posters).
@@ -120,6 +122,7 @@ struct RemoteImage<Placeholder: View>: View {
                 placeholder()
             }
         }
+        .animation(fades ? .easeOut(duration: 0.3) : nil, value: image != nil)
         .task(id: url) {
             guard let url else { loaded = nil; return }
             if loaded?.url == url { return }
@@ -146,10 +149,10 @@ struct BackdropImage<Placeholder: View>: View {
     var body: some View {
         let quick = address.flatMap { URL(string: BackdropURL.sized($0, width: 1280)) }
         let sharp = address.flatMap { URL(string: BackdropURL.sized($0, width: Self.pixels)) }
-        RemoteImage(url: sharp, fill: true, width: CGFloat(Self.pixels)) {
+        RemoteImage(url: sharp, fill: true, width: CGFloat(Self.pixels), fades: quick == sharp) {
             // A provider's own address has one size, so there is nothing quicker to show first.
             if quick != sharp {
-                RemoteImage(url: quick, fill: true, width: 1280, placeholder: placeholder)
+                RemoteImage(url: quick, fill: true, width: 1280, fades: true, placeholder: placeholder)
             } else {
                 placeholder()
             }

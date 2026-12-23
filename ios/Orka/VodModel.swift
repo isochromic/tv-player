@@ -311,9 +311,27 @@ final class VodModel {
         let id = "\(p.id):\(item.id)"
         if let known = tmdbBackdrops[id] { return known.isEmpty ? nil : known }
         let found = await TMDB.fetchBackdrop(item, tmdbId: tmdbId, year: date.flatMap { Int($0.prefix(4)) }, key: key)
+        if found == nil, Task.isCancelled { return nil } // gave up waiting (`pageBackdrop`): not an answer to keep
         tmdbBackdrops[id] = found ?? ""
         return found
     }
+
+    /// The wide picture for a title's page, decided once so it doesn't change in front of you: TMDB's for an IPTV title
+    /// when it answers within 2 seconds, else the provider's.
+    func pageBackdrop(_ item: VodItem, current: String?, tmdbId: Int?, date: String?, playlist p: Playlist) async -> String? {
+        let lookup = Task { await tmdbBackdrop(item, current: current, tmdbId: tmdbId, date: date, playlist: p) }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { lookup.cancel() }
+        }
+        let sharp = await lookup.value
+        limit.cancel()
+        return sharp ?? current
+    }
+
+    /// Details from an earlier visit: shown at once while the server is asked again.
+    func savedMovie(_ item: VodItem) -> MovieInfo? { movieInfos[item.id] }
+    func savedSeries(_ item: VodItem) -> SeriesInfo? { seriesInfos[item.id] }
 
     /// Settings > Library > Movie / Show categories: the saved list, else just the categories from the
     /// provider (one small request, saved; never the full catalog).
@@ -453,11 +471,13 @@ final class VodModel {
         return info
     }
 
-    func seriesInfo(_ item: VodItem, playlist p: Playlist) async throws -> SeriesInfo {
+    /// `onDetails`: the show's own details, ahead of its episodes (Jellyfin).
+    func seriesInfo(_ item: VodItem, playlist p: Playlist,
+                    onDetails: (@MainActor @Sendable (SeriesInfo) -> Void)? = nil) async throws -> SeriesInfo {
         if !p.isJellyfin, let hit = seriesInfos[item.id] { return hit }
         if p.isJellyfin {
             let fetched: (SeriesInfo, [String: JellyfinUserData])
-            do { fetched = try await jellyfin.seriesInfo(p, item: item) } catch {
+            do { fetched = try await jellyfin.seriesInfo(p, item: item, onDetails: onDetails) } catch {
                 if let hit = seriesInfos[item.id] { return hit }
                 throw error
             }

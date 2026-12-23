@@ -27,6 +27,12 @@ struct TitleHero<Details: View>: View {
     let poster: String?
     let logo: String?
     let name: String
+    // Nothing stands in for what is still on its way (Alex, Dec 2026: a blurred poster and the plain name showed first,
+    // then were swapped).
+    /// Whether the picture is decided: without one, the blurred poster shows from then on.
+    let settled: Bool
+    /// Whether the details are here: without title art, the name shows from then on.
+    let known: Bool
     let wide: Bool
     let size: CGSize
     /// Height of the status bar and top bar, which the art runs behind.
@@ -38,15 +44,14 @@ struct TitleHero<Details: View>: View {
             ZStack(alignment: .bottomLeading) {
                 art
                     .frame(width: size.width, height: max(420, size.height * 0.68) + top)
-                    .clipped()
-                    .blur(radius: backdrop == nil ? 30 : 0)
                     .overlay(LinearGradient(stops: [.init(color: .black.opacity(0.92), location: 0),
                                                     .init(color: .black.opacity(0.6), location: 0.45),
                                                     .init(color: .clear, location: 1)],
                                             startPoint: .leading, endPoint: .trailing))
                     .overlay(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom))
+                    .mask(bottomFade)
                 VStack(alignment: .leading, spacing: 12) {
-                    TitleArt(logo: logo, name: name, height: 96)
+                    TitleArt(logo: logo, name: name, height: 96, settled: known)
                     details
                 }
                 .frame(maxWidth: 620, alignment: .leading)
@@ -58,15 +63,14 @@ struct TitleHero<Details: View>: View {
                 ZStack(alignment: .bottomLeading) {
                     art
                         .frame(width: size.width, height: 260 + top)
-                        .clipped()
-                        .blur(radius: backdrop == nil ? 30 : 0)
                         // A little shade at the top too, so the clock and battery stay readable on a bright picture.
                         .overlay(LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0),
                                                         .init(color: .clear, location: 0.3),
                                                         .init(color: .clear, location: 0.5),
                                                         .init(color: .black.opacity(0.9), location: 1)],
                                                 startPoint: .top, endPoint: .bottom))
-                    TitleArt(logo: logo, name: name, height: 70)
+                        .mask(bottomFade)
+                    TitleArt(logo: logo, name: name, height: 70, settled: known)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 10)
                 }
@@ -77,13 +81,24 @@ struct TitleHero<Details: View>: View {
         }
     }
 
-    @ViewBuilder
+    /// The picture melts into the page, so there is no line where it ends.
+    private var bottomFade: LinearGradient {
+        LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Clear until the picture is here; it then fades in. The frame is set by the caller.
     private var art: some View {
-        if let backdrop {
-            BackdropImage(address: backdrop) { Color.white.opacity(0.04) }
-        } else {
-            RemoteImage(url: poster.flatMap(URL.init(string:)), fill: true) { Color.white.opacity(0.04) }
-        }
+        Color.clear
+            .overlay {
+                if let backdrop {
+                    BackdropImage(address: backdrop) { Color.clear }
+                } else if settled {
+                    RemoteImage(url: poster.flatMap(URL.init(string:)), fill: true, fades: true) { Color.clear }
+                        .blur(radius: 30)
+                }
+            }
+            .clipped()
     }
 }
 
@@ -125,5 +140,20 @@ struct CastRow: View {
 
     private func initials(_ name: String) -> String {
         name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined()
+    }
+}
+
+/// A spinner for a wait that is really noticeable: a quick load shows nothing at all.
+struct LateSpinner: View {
+    @State private var visible = false
+
+    var body: some View {
+        ProgressView()
+            .opacity(visible ? 1 : 0)
+            .animation(.easeOut(duration: 0.2), value: visible)
+            .task {
+                try? await Task.sleep(for: .seconds(0.8))
+                if !Task.isCancelled { visible = true }
+            }
     }
 }

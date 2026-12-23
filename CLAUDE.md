@@ -465,6 +465,9 @@ it, tap again to play; on iPhone (not wide) the season page is instead a vertica
 summary, full-width Play + Download/heart, Cast & Crew = cast then directors and writers, More like this). Shared parts are in `Views/TitlePageParts.swift`
 (`TitleHero`, `CastRow`, `artBehindTopBar()`: the picture runs behind the status bar on both pages; pass `geo.safeAreaInsets.top`). Title art, photos and
 More like this come from Jellyfin only; IPTV movies show the name and cast initials. Android TV movies still use the old `MovieBody`.
+Opening a page (Alex, Dec 2026: no stand-ins that get swapped): `VodItem.logo`/`backdrop` come with Jellyfin's lists, so art shows at once; until the
+details arrive nothing stands in for the name, facts or picture (`TitleHero.known`/`settled`), then things fade in. A show's details arrive before its
+episodes (`seriesInfo(onDetails:)`). The picture is decided once (`VodModel.pageBackdrop`, TMDB gets 2s), and melts into the page (no line under it).
 Background pictures (Alex, Dec 2026): `BackdropImage` (ImageLoader.swift) for every full-width movie/show picture (both pages, season page, Home
 Spotlight): 1280 px first, then 2048 px on iPhone / up to 3840 on iPad and Mac via `BackdropURL.sized` (OrkaCore/Backdrop.swift, tested; Jellyfin `maxWidth`,
 TMDB "original"). `ImageLoader` shrinks every other picture to 400 px, so never use plain `RemoteImage` for a big picture. IPTV titles: `VodModel.tmdbBackdrop`

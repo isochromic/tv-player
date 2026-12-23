@@ -332,7 +332,7 @@ public struct JellyfinClient: Sendable {
 
     func itemsQuery(_ p: Playlist, _ extra: [String: String]) -> [String: String] {
         var q = ["userId": p.jellyfin?.userId ?? "", "Recursive": "true", "Fields": Self.listFields,
-                 "EnableImageTypes": "Primary,Backdrop,Thumb", "ImageTypeLimit": "1"]
+                 "EnableImageTypes": "Primary,Backdrop,Thumb,Logo", "ImageTypeLimit": "1"]
         q.merge(extra) { $1 }
         return q
     }
@@ -437,7 +437,7 @@ public struct JellyfinClient: Sendable {
     public func nextUp(_ p: Playlist, limit: Int = 20) async throws -> [JellyfinEntry] {
         let data = try await get(p, ["/Shows/NextUp"], query: [
             "userId": p.jellyfin?.userId ?? "", "Limit": String(limit), "Fields": Self.listFields + ",Overview",
-            "EnableImageTypes": "Primary,Backdrop,Thumb", "ImageTypeLimit": "1",
+            "EnableImageTypes": "Primary,Backdrop,Thumb,Logo", "ImageTypeLimit": "1",
         ])
         return Self.parseEntries(data, server: p.server)
     }
@@ -454,10 +454,12 @@ public struct JellyfinClient: Sendable {
         return Self.movieInfo(o, server: p.server, fallback: item)
     }
 
-    /// A show's page: details plus every episode (one request), and the watch state of each episode.
-    public func seriesInfo(_ p: Playlist, item: VodItem) async throws -> (SeriesInfo, [String: JellyfinUserData]) {
+    /// A show's page: details plus every episode (one request), and the watch state of each episode. `onDetails` gets
+    /// the show's own details as soon as they arrive: the episode list of a long show takes much longer.
+    public func seriesInfo(_ p: Playlist, item: VodItem,
+                           onDetails: (@MainActor @Sendable (SeriesInfo) -> Void)? = nil) async throws -> (SeriesInfo, [String: JellyfinUserData]) {
         async let episodes = get(p, ["/Shows/\(item.itemId)/Episodes"], query: [
-            "userId": p.jellyfin?.userId ?? "", "Fields": "Overview,MediaSources,MediaStreams",
+            "userId": p.jellyfin?.userId ?? "", "Fields": "Overview,MediaSources", // the sources carry their streams
             "EnableImageTypes": "Primary,Thumb", "ImageTypeLimit": "1",
         ])
         // Season posters are optional: an older server or a failure just shows the show's poster.
@@ -465,6 +467,7 @@ public struct JellyfinClient: Sendable {
             "userId": p.jellyfin?.userId ?? "", "EnableImageTypes": "Primary", "ImageTypeLimit": "1",
         ])
         let o = try await fetchItem(p, id: item.itemId)
+        if let onDetails { await onDetails(Self.seriesInfo(o, episodes: [], server: p.server, fallback: item).0) }
         let eps = Self.parseEntries(try await episodes, server: p.server)
         let seasonList = (await seasons).map { Self.parseList($0) } ?? []
         return Self.seriesInfo(o, episodes: eps, server: p.server, fallback: item, seasons: seasonList)
@@ -474,7 +477,7 @@ public struct JellyfinClient: Sendable {
     public func similar(_ p: Playlist, item: VodItem, limit: Int = 16) async throws -> [VodItem] {
         let data = try await get(p, ["/Items/\(item.itemId)/Similar"], query: [
             "userId": p.jellyfin?.userId ?? "", "Limit": String(limit), "Fields": Self.listFields,
-            "EnableImageTypes": "Primary", "ImageTypeLimit": "1",
+            "EnableImageTypes": "Primary,Backdrop,Logo", "ImageTypeLimit": "1",
         ])
         return Self.parseEntries(data, server: p.server).filter { $0.episode == nil && $0.item.kind == item.kind }.map(\.item)
     }
@@ -844,7 +847,13 @@ public struct JellyfinClient: Sendable {
             let seriesTag = o.str("SeriesPrimaryImageTag")
             let show = VodItem(kind: .series, itemId: seriesId, name: o.str("SeriesName") ?? name, categoryId: "",
                                poster: imageURL(server, itemId: seriesId, kind: .primary, tag: seriesTag, maxWidth: 400),
-                               rating: nil, year: nil, added: nil, ext: nil)
+                               rating: nil, year: nil, added: nil, ext: nil,
+                               logo: parentLogo(o, seriesId: seriesId, server: server),
+                               backdrop: (o["ParentBackdropImageTags"] as? [String])?.first.flatMap { tag in
+                                   o.str("ParentBackdropItemId").map {
+                                       imageURL(server, itemId: $0, kind: .backdrop, tag: tag, maxWidth: 1280)
+                                   }
+                               })
             let still: String?
             if let tag = primaryTag(o) {
                 still = imageURL(server, itemId: id, kind: .primary, tag: tag, maxWidth: 640)
@@ -863,7 +872,8 @@ public struct JellyfinClient: Sendable {
             let item = VodItem(kind: kind, itemId: id, name: name, categoryId: "",
                                poster: tag == nil ? nil : imageURL(server, itemId: id, kind: .primary, tag: tag, maxWidth: 400),
                                rating: rating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }, year: year, added: added,
-                               ext: kind == .movies ? container(o) : nil)
+                               ext: kind == .movies ? container(o) : nil,
+                               logo: logo(o, itemId: id, server: server), backdrop: backdrop(o, server: server))
             return JellyfinEntry(item: item, episode: nil, userData: ud, duration: duration)
         default:
             return nil
@@ -916,6 +926,12 @@ public struct JellyfinClient: Sendable {
     }
 
     /// The title art ("Friends" as drawn on its posters), when the server has it.
+    /// The show's title art, on an episode.
+    static func parentLogo(_ o: [String: Any], seriesId: String, server: String) -> String? {
+        guard let tag = o.str("ParentLogoImageTag") else { return nil }
+        return imageURL(server, itemId: o.str("ParentLogoItemId") ?? seriesId, kind: .logo, tag: tag, maxWidth: 600)
+    }
+
     static func logo(_ o: [String: Any], itemId: String, server: String) -> String? {
         (o["ImageTags"] as? [String: Any])?.str("Logo").map {
             imageURL(server, itemId: itemId, kind: .logo, tag: $0, maxWidth: 600)

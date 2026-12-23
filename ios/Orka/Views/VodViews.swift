@@ -511,6 +511,8 @@ private struct MoviePageView: View {
     let item: VodItem
     @Environment(AppModel.self) private var model
     @State private var movie: MovieInfo?
+    @State private var backdrop: String?
+    @State private var settled = false
     @State private var error: String?
     @State private var similar: [VodItem] = []
 
@@ -519,14 +521,16 @@ private struct MoviePageView: View {
             let wide = geo.size.width > 700
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    TitleHero(backdrop: movie?.backdrop, poster: item.poster, logo: movie?.logo, name: movie?.name ?? item.name,
-                              wide: wide, size: geo.size, top: geo.safeAreaInsets.top) { details(wide: wide) }
+                    TitleHero(backdrop: backdrop ?? item.backdrop, poster: item.poster, logo: movie?.logo ?? item.logo,
+                              name: movie?.name ?? item.name, settled: settled, known: movie != nil || settled, wide: wide, size: geo.size, top: geo.safeAreaInsets.top) {
+                        if movie != nil || settled { details(wide: wide) }
+                    }
                     if let people = movie?.people, !people.isEmpty { CastRow(people: people, wide: wide) }
                     if !similar.isEmpty { VodShelf(title: "More like this", items: similar, seeAll: nil) }
                     if let error {
                         Text(error).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, wide ? 32 : 16)
                     } else if movie == nil {
-                        ProgressView().frame(maxWidth: .infinity)
+                        LateSpinner().frame(maxWidth: .infinity)
                     }
                 }
                 .padding(.bottom, 28)
@@ -546,14 +550,22 @@ private struct MoviePageView: View {
 
     private func load() async {
         guard let p = model.vodSource else { return }
+        // Seen before: at once, then refreshed in place.
+        if let saved = model.vod.savedMovie(item) {
+            movie = saved
+            if p.isJellyfin { backdrop = saved.backdrop; settled = true }
+        }
         do {
             let info = try await model.vod.movieInfo(item, playlist: p)
-            movie = info
-            Task {
-                if let sharp = await model.vod.tmdbBackdrop(item, current: info.backdrop, tmdbId: info.tmdbId,
-                                                            date: info.releaseDate, playlist: p) { movie?.backdrop = sharp }
+            withAnimation(.easeOut(duration: 0.25)) { movie = info }
+            let picture = await model.vod.pageBackdrop(item, current: info.backdrop, tmdbId: info.tmdbId,
+                                                       date: info.releaseDate, playlist: p)
+            withAnimation(.easeOut(duration: 0.25)) {
+                backdrop = picture
+                settled = true
             }
         } catch {
+            settled = true
             self.error = "Couldn't load the details: \(VodModel.friendly(error))"
         }
         similar = await model.vod.similar(item, playlist: p)

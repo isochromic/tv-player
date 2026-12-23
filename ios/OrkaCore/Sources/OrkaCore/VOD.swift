@@ -19,6 +19,10 @@ public struct VodItem: Codable, Hashable, Identifiable, Sendable {
     public var added: Date?
     /// File type of a movie ("mp4", "mkv"...). Nil for shows (each episode has its own).
     public var ext: String?
+    /// Title art and wide picture, when the list already carries them (Jellyfin), so the title's page can show them
+    /// at once instead of after its details arrive.
+    public var logo: String?
+    public var backdrop: String?
 
     public var id: String { "\(kind.rawValue):\(itemId)" }
 
@@ -26,7 +30,9 @@ public struct VodItem: Codable, Hashable, Identifiable, Sendable {
     public var playsOnApple: Bool { VodFormat.playsOnApple(ext) }
 
     public init(kind: ContentKind, itemId: String, name: String, categoryId: String, poster: String?,
-                rating: Double?, year: Int?, added: Date?, ext: String?) {
+                rating: Double?, year: Int?, added: Date?, ext: String?, logo: String? = nil, backdrop: String? = nil) {
+        self.logo = logo
+        self.backdrop = backdrop
         self.kind = kind
         self.itemId = itemId
         self.name = name

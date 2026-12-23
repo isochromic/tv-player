@@ -22,14 +22,36 @@ struct TitleArt: View {
     let logo: String?
     let name: String
     let height: CGFloat
+    /// False while it isn't known yet whether there is title art (then nothing shows, rather than a name that is swapped).
+    var settled = true
+    /// The art that arrived, or the one the name stands in for because it is broken or slow.
+    @State private var arrived: String?
+    @State private var missing: String?
 
     var body: some View {
         if let logo, let url = URL(string: logo) {
-            RemoteImage(url: url) { nameText }
-                .frame(maxWidth: height * 3.6, maxHeight: height, alignment: .leading)
-                .accessibilityLabel(name)
-        } else {
-            nameText
+            let ready = arrived == logo || ImageLoader.shared.cached(url) != nil
+            ZStack(alignment: .bottomLeading) {
+                RemoteImage(url: url) { Color.clear }
+                    // A fixed height, so nothing moves when the art arrives.
+                    .frame(maxWidth: height * 3.6, minHeight: height, maxHeight: height, alignment: .bottomLeading)
+                    .opacity(ready ? 1 : 0)
+                if missing == logo, !ready { nameText }
+            }
+            .animation(.easeOut(duration: 0.25), value: ready)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .task(id: logo) {
+                let slow = Task {
+                    try? await Task.sleep(for: .seconds(3))
+                    if !Task.isCancelled { missing = logo }
+                }
+                let image = await ImageLoader.shared.load(url)
+                slow.cancel()
+                if image != nil { arrived = logo } else { missing = logo }
+            }
+        } else if settled {
+            nameText.transition(.opacity)
         }
     }
 
@@ -73,7 +95,12 @@ private struct SeasonRoute: Hashable, Identifiable {
 struct ShowPageView: View {
     let item: VodItem
     @Environment(AppModel.self) private var model
+    /// The show's own details, which arrive before its episodes.
+    @State private var details: SeriesInfo?
+    /// Everything, episodes included.
     @State private var series: SeriesInfo?
+    @State private var backdrop: String?
+    @State private var settled = false
     @State private var error: String?
     @State private var similar: [VodItem] = []
     @State private var openSeason: SeasonRoute?
@@ -93,7 +120,7 @@ struct ShowPageView: View {
                     } else if let error {
                         Text(error).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                     } else {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
+                        LateSpinner().frame(maxWidth: .infinity).padding(.top, 20)
                     }
                 }
                 .padding(.bottom, 28)
@@ -116,14 +143,33 @@ struct ShowPageView: View {
 
     private func load() async {
         guard let p = model.vodSource else { return }
+        // Seen before: at once, then refreshed in place.
+        if let saved = model.vod.savedSeries(item) {
+            details = saved
+            series = saved
+            if p.isJellyfin { backdrop = saved.backdrop; settled = true }
+        }
         do {
-            let info = try await model.vod.seriesInfo(item, playlist: p)
-            series = info
-            Task {
-                if let sharp = await model.vod.tmdbBackdrop(item, current: info.backdrop, tmdbId: info.tmdbId,
-                                                            date: info.releaseDate, playlist: p) { series?.backdrop = sharp }
+            let info = try await model.vod.seriesInfo(item, playlist: p) { early in
+                withAnimation(.easeOut(duration: 0.25)) {
+                    details = early
+                    backdrop = early.backdrop
+                    settled = true
+                }
+            }
+            withAnimation(.easeOut(duration: 0.25)) {
+                details = info
+                series = info
+            }
+            let picture = await model.vod.pageBackdrop(item, current: info.backdrop, tmdbId: info.tmdbId,
+                                                       date: info.releaseDate, playlist: p)
+            withAnimation(.easeOut(duration: 0.25)) {
+                backdrop = picture
+                series?.backdrop = picture // the season page uses it too
+                settled = true
             }
         } catch {
+            settled = true
             self.error = "Couldn't load the episodes: \(VodModel.friendly(error))"
         }
         similar = await model.vod.similar(item, playlist: p)
@@ -132,13 +178,15 @@ struct ShowPageView: View {
     // MARK: Top: art, facts, summary, buttons
 
     private func hero(wide: Bool, size: CGSize, top: CGFloat) -> some View {
-        TitleHero(backdrop: series?.backdrop, poster: item.poster, logo: series?.logo, name: series?.name ?? item.name,
-                  wide: wide, size: size, top: top) { headerText(wide: wide) }
+        TitleHero(backdrop: backdrop ?? item.backdrop, poster: item.poster, logo: details?.logo ?? item.logo,
+                  name: details?.name ?? item.name, settled: settled, known: details != nil || settled, wide: wide, size: size, top: top) {
+            if details != nil || settled { headerText(wide: wide) }
+        }
     }
 
     @ViewBuilder
     private func headerText(wide: Bool) -> some View {
-        let s = series
+        let s = details
         VStack(alignment: .leading, spacing: 6) {
             let facts = dotLine([
                 s?.years ?? item.year.map { String($0) },
@@ -157,7 +205,7 @@ struct ShowPageView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
             }
-            if let s { buttons(s).padding(.top, 10) }
+            if let full = series { buttons(full).padding(.top, 10) }
         }
     }
 

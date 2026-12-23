@@ -131,6 +131,24 @@ final class JellyfinTests: XCTestCase {
         XCTAssertEqual(states["e1"]?.position, 30)
     }
 
+    /// The lists carry the title art and wide picture, so a title's page shows them right away.
+    func testListItemsCarryLogoAndBackdrop() {
+        let movie = JellyfinClient.entry([
+            "Id": "m1", "Type": "Movie", "Name": "A", "ImageTags": ["Primary": "p", "Logo": "lt"], "BackdropImageTags": ["bt"],
+        ], server: server)?.item
+        XCTAssertEqual(movie?.logo, "\(server)/Items/m1/Images/Logo?maxWidth=600&quality=90&tag=lt")
+        XCTAssertEqual(movie?.backdrop, "\(server)/Items/m1/Images/Backdrop/0?maxWidth=1280&quality=90&tag=bt")
+        let show = JellyfinClient.entry([
+            "Id": "e1", "Type": "Episode", "Name": "Pilot", "SeriesId": "s1", "SeriesName": "Show",
+            "ParentLogoItemId": "s1", "ParentLogoImageTag": "sl", "ParentBackdropItemId": "s1", "ParentBackdropImageTags": ["sb"],
+        ], server: server)?.item
+        XCTAssertEqual(show?.logo, "\(server)/Items/s1/Images/Logo?maxWidth=600&quality=90&tag=sl")
+        XCTAssertEqual(show?.backdrop, "\(server)/Items/s1/Images/Backdrop/0?maxWidth=1280&quality=90&tag=sb")
+        let plain = JellyfinClient.entry(["Id": "m2", "Type": "Movie", "Name": "B"], server: server)?.item
+        XCTAssertNil(plain?.logo)
+        XCTAssertNil(plain?.backdrop)
+    }
+
     func testMoviePageHasLogoAndCastThenCrew() {
         let movie: [String: Any] = [
             "Id": "m1", "Name": "Moana", "Type": "Movie", "OfficialRating": "PG", "RunTimeTicks": 64_200_000_000,

@@ -36,10 +36,24 @@ wait_ready() {
 }
 shot() { sleep "${2:-2}"; xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png"; echo "shot $1"; }
 
+film_start() { xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/ios-$1.mp4" & FILM=$!; sleep 2; }
+film_stop() {
+  kill -INT "$FILM" 2>/dev/null || true
+  for i in $(seq 1 15); do kill -0 "$FILM" 2>/dev/null || break; sleep 1; done
+  kill "$FILM" 2>/dev/null || true
+  wait "$FILM" || true
+}
+
 # Movie and show pages, from Jellyfin's public demo server (iPhone, then iPad).
 title_pages() {
   launch -orkaJellyfin "https://demo.jellyfin.org/stable|demo|" -orkaTitle movies; wait_ready 60; shot "$1movie-page" 3
+  # Filmed too: how the page fills in while it opens.
+  film_start "$1show-page-opening"
   launch -orkaTitle shows; wait_ready 60; shot "$1show-page" 3
+  film_stop
+  film_start "$1movie-page-opening"
+  launch -orkaTitle movies -orkaTitleRank 2; wait_ready 60
+  film_stop
 }
 
 if [ "${WHICH:-both}" = "ios-titles" ]; then
