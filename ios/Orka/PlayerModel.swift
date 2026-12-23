@@ -144,6 +144,18 @@ final class PlayerModel {
         if let c = current { onTuned?(c) }
     }
 
+    /// Fills in the episodes around the one playing without touching the video. `list` must hold that episode;
+    /// ignored when something else plays by now. `carryOn`: if it has ended meanwhile, offer the next one.
+    func surroundCurrent(with list: [Channel], carryOn: Bool = false) {
+        guard let c = current, c.isVod, let i = list.firstIndex(where: { $0.id == c.id }) else { return }
+        var next = list
+        next[i] = c // keeps the address that is playing
+        queue = next
+        index = i
+        nextCache = nil
+        if carryOn, status == "Finished", upNext == nil, vodDuration > 0, vodPosition >= vodDuration { offerNextEpisode() }
+    }
+
     /// Channel up/down. A short delay lets you flick through several channels without starting each stream.
     func zap(_ delta: Int) {
         guard !queue.isEmpty else { return }
@@ -987,7 +999,11 @@ final class PlayerModel {
         if vodDuration > 0 { vodPosition = vodDuration }
         reportVodProgress(ending: true)
         updateNowPlaying()
-        // Shows: the next episode starts after a countdown (Settings > Movies and Shows; on by default).
+        offerNextEpisode()
+    }
+
+    /// Shows: the next episode starts after a countdown (Settings > Movies and Shows; on by default).
+    private func offerNextEpisode() {
         if UserDefaults.standard.object(forKey: "autoplay_next") as? Bool ?? true, let next = nextEpisode() {
             startUpNext(next)
         }

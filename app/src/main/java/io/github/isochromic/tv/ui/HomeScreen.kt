@@ -932,7 +932,7 @@ private fun ContinueCard(vm: AppViewModel, r: AppViewModel.VodResume, jellyfin: 
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(250.dp)) {
         Surface(
-            onClick = { vm.vodChannel(r.item, r.episode)?.let { vm.playVod(listOf(it), 0) } },
+            onClick = { vm.resumeVod(r.item, r.episode) },
             onLongClick = { vm.vodDetail = r.item },
             modifier = Modifier.width(250.dp).height(140.dp).onFocusChanged { focused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(shape),

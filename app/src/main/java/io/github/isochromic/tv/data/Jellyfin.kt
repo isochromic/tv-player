@@ -113,6 +113,8 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
     companion object {
         /** Jellyfin's run time unit: 10,000,000 ticks a second. */
         const val TICKS_PER_SECOND = 10_000_000.0
+        /** Same name as the iPhone app's. */
+        private const val SHUFFLE_KEY = "kromaShuffle"
         private val JSON = "application/json".toMediaType()
 
         /**
@@ -822,6 +824,33 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
         val uid = p.jellyfin?.userId ?: ""
         post(p, listOf("/UserItems/$itemId/UserData", "/Users/$uid/Items/$itemId/UserData"), mapOf("userId" to uid),
             json = JSONObject().put("PlaybackPositionTicks", 0))
+    }
+
+    // ---- Shuffle ----
+    // Kept in this user's own display preferences on the server (what other Jellyfin apps use for their view
+    // settings), one entry per show under Kroma's name, so every Kroma signed in as the same user can pick it up.
+
+    private fun shufflePath(showId: String) = "/DisplayPreferences/kroma-shuffle-$showId"
+    private fun shuffleQuery(p: Playlist) = mapOf("userId" to (p.jellyfin?.userId ?: ""), "client" to "Kroma")
+
+    private suspend fun shufflePrefs(p: Playlist, showId: String): JSONObject =
+        JSONObject(get(p, listOf(shufflePath(showId)), shuffleQuery(p)))
+
+    private fun shuffleMark(prefs: JSONObject): ShuffleMark? =
+        ShuffleMark.decode(prefs.optJSONObject("CustomPrefs")?.str(SHUFFLE_KEY))
+
+    suspend fun shuffleMark(p: Playlist, showId: String): ShuffleMark? = shuffleMark(shufflePrefs(p, showId))
+
+    /** Keeps the show's shuffle on the server, unless the server has a newer one (another device). */
+    suspend fun saveShuffleMark(p: Playlist, showId: String, mark: ShuffleMark) {
+        val prefs = shufflePrefs(p, showId)
+        val there = shuffleMark(prefs)
+        if (there != null && there.updatedMs >= mark.updatedMs) return
+        if (there?.on != true && !mark.on) return // nothing to turn off
+        // The server replaces the whole entry, so everything it sent goes back with it.
+        val custom = prefs.optJSONObject("CustomPrefs") ?: JSONObject()
+        prefs.put("CustomPrefs", custom.put(SHUFFLE_KEY, mark.encoded))
+        post(p, listOf(shufflePath(showId)), shuffleQuery(p), json = prefs)
     }
 
     enum class PlaybackEvent { START, PROGRESS, STOPPED }

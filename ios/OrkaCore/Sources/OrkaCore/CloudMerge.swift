@@ -13,7 +13,7 @@ public enum CloudMerge {
     ]
     /// Per-playlist UserDefaults keys (`<prefix><playlistId>`) that sync.
     public static let playlistPrefixes = ["hidden_groups_", "featured_groups_", "hidden_vod_movies_",
-                                          "hidden_vod_series_", "vod_resume_"]
+                                          "hidden_vod_series_", "vod_resume_", "vod_shuffle_"]
 
     public static func isSynced(_ key: String) -> Bool {
         keys.contains(key) || playlistPrefixes.contains { key.hasPrefix($0) && key.count > $0.count }
@@ -21,7 +21,7 @@ public enum CloudMerge {
 
     /// Combines this device's value with iCloud's when both exist and this device has never synced
     /// the key. Lists are joined (this device's items first, no duplicates; Recently watched keeps 20),
-    /// Continue watching keeps the newer resume point per title, anything else takes iCloud's value.
+    /// Continue watching keeps the newer resume point per title (and shuffle the newer mark per show), anything else takes iCloud's value.
     public static func merge(key: String, local: Any, remote: Any) -> Any {
         guard let l = local as? Data, let r = remote as? Data,
               let lj = try? JSONSerialization.jsonObject(with: l),
@@ -29,7 +29,7 @@ public enum CloudMerge {
         let out: Any
         if let la = lj as? [Any], let ra = rj as? [Any] {
             out = joinLists(la, ra, limit: key == "recents" ? 20 : nil)
-        } else if key.hasPrefix("vod_resume_"), let ld = lj as? [String: Any], let rd = rj as? [String: Any] {
+        } else if key.hasPrefix("vod_resume_") || key.hasPrefix("vod_shuffle_"), let ld = lj as? [String: Any], let rd = rj as? [String: Any] {
             out = newerEntries(ld, rd)
         } else {
             return remote

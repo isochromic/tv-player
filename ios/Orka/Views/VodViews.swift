@@ -337,8 +337,7 @@ struct VodResumeCard: View {
 
     var body: some View {
         Button {
-            guard let p = model.vodSource, let ch = model.vod.channel(for: resume.item, episode: resume.episode, playlist: p) else { return }
-            model.playVod([ch], index: 0)
+            model.resumeVod(resume.item, episode: resume.episode)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .bottom) {

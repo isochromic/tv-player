@@ -216,7 +216,7 @@ struct ShowPageView: View {
         HStack(spacing: 10) {
             if let target {
                 Button {
-                    play(target.0, in: s, fromStart: false)
+                    if target.resumes { model.resumeVod(item, episode: target.0) } else { play(target.0, in: s, fromStart: false) }
                 } label: {
                     Label(target.1, systemImage: "play.fill")
                         .font(.headline)
@@ -248,16 +248,16 @@ struct ShowPageView: View {
     }
 
     /// Resume where you were, else the first episode not watched yet, else the first.
-    private func playTarget(_ s: SeriesInfo) -> (Episode, String)? {
+    private func playTarget(_ s: SeriesInfo) -> (Episode, String, resumes: Bool)? {
         if let last = model.vod.lastEpisode(of: item), let ep = last.episode,
            s.episodes[ep.season]?.contains(where: { $0.id == ep.id }) == true, ep.playsOnApple {
-            return (ep, "\(last.finished ? "Watch again" : "Resume") S\(ep.season) E\(ep.number)")
+            return (ep, "\(last.finished ? "Watch again" : "Resume") S\(ep.season) E\(ep.number)", !last.finished)
         }
         let regular = s.seasons.filter { $0 != 0 }
         let order = (regular.isEmpty ? s.seasons : regular).flatMap { s.episodes[$0] ?? [] }.filter(\.playsOnApple)
         guard let ep = order.first(where: { !model.vod.isWatched(item, $0) }) ?? order.first else { return nil }
         let isFirst = ep.id == order.first?.id
-        return (ep, isFirst ? "Play" : "Play S\(ep.season) E\(ep.number)")
+        return (ep, isFirst ? "Play" : "Play S\(ep.season) E\(ep.number)", false)
     }
 
     private func play(_ ep: Episode, in s: SeriesInfo, fromStart: Bool) {
@@ -268,12 +268,14 @@ struct ShowPageView: View {
         model.playVod(channels, index: i, fromStart: fromStart)
     }
 
-    /// Every episode of every season, in random order, as one queue; each starts from the beginning.
+    /// Every episode of every season, in random order, as one queue; the first starts from the beginning. The order is
+    /// remembered, so Continue watching goes on with it.
     private func shuffle(_ episodes: [Episode]) {
         guard let p = model.vodSource else { return }
-        let channels = episodes.shuffled().compactMap { model.vod.channel(for: item, episode: $0, playlist: p) }
+        let order = model.vod.startShuffle(item, episodes: episodes, playlist: p)
+        let channels = order.compactMap { model.vod.channel(for: item, episode: $0, playlist: p) }
         guard !channels.isEmpty else { return }
-        model.playVod(channels, index: 0, fromStart: true)
+        model.playVod(channels, index: 0, fromStart: true, shuffled: true)
     }
 
     // MARK: Rows

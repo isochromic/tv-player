@@ -956,11 +956,15 @@ final class AppModel {
     }
 
     /// Plays a movie or an episode (a queue of episodes lets CH+/CH- move between them).
-    func playVod(_ queue: [Channel], index: Int, fromStart: Bool = false) {
+    /// `shuffled`: the queue is a show's shuffle. Anything else picked by hand puts the show back in its normal order.
+    func playVod(_ queue: [Channel], index: Int, fromStart: Bool = false, shuffled: Bool = false) {
         guard queue.indices.contains(index) else { return }
         vod.pauseForPlayback()
         let target = queue[index]
+        if !shuffled { vod.endShuffle(target) }
         if player.current?.id == target.id {
+            // Already playing: only what comes after it can change.
+            if queue.count > 1 { player.surroundCurrent(with: queue) }
             if fromStart { player.seek(to: 0) }
             showPlayer = true
             return
@@ -968,6 +972,31 @@ final class AppModel {
         if fromStart { vod.startOver(target) }
         player.start(queue: queue, index: index)
         showPlayer = true
+    }
+
+    /// Continue watching (and a show page's Resume): starts the title at once, then lines up the episodes around it,
+    /// in the show's shuffled order if that's how it was being watched (here or on another device).
+    func resumeVod(_ item: VodItem, episode: Episode?) {
+        guard let p = vodSource else { return }
+        let sid = VodModel.streamId(item, episode)
+        if let c = player.current, c.playlistId == p.id, c.streamId == sid {
+            showPlayer = true
+            return
+        }
+        guard let ch = vod.channel(for: item, episode: episode, playlist: p) else { return }
+        vod.pauseForPlayback()
+        player.start(queue: [ch], index: 0)
+        showPlayer = true
+        guard let episode else { return }
+        Task { [weak self] in
+            guard let list = await self?.vod.episodesAround(episode, of: item, playlist: p) else { return }
+            guard let self, self.player.current?.id == ch.id else { return }
+            // The playing one keeps its own channel (building it again would start a second session on the server).
+            let channels = list.compactMap { ep in
+                ep.id == episode.id ? ch : self.vod.channel(for: item, episode: ep, playlist: p)
+            }
+            self.player.surroundCurrent(with: channels, carryOn: true)
+        }
     }
 
     func stopPlayback() {
