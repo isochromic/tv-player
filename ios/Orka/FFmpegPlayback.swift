@@ -50,6 +50,10 @@ final class FFmpegPlayback {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.onAudioTracks?() }
             .store(in: &cancellables)
+        e.$subtitleTracks.combineLatest(e.$activeSubtitleTrackIndex)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.onAudioTracks?() }
+            .store(in: &cancellables)
         engine = e
         return e
     }
@@ -67,6 +71,20 @@ final class FFmpegPlayback {
     var activeAudioTrack: Int? { engine?.activeAudioTrackIndex }
 
     func selectAudioTrack(_ id: Int) { engine?.selectAudioTrack(index: id) }
+
+    /// The stream's subtitle tracks (ids = the engine's). The engine hands back the words; `FFmpegSubtitles` draws them.
+    var subtitleTracks: [SubtitleTrack] {
+        guard let engine, engine.videoRoute != .remoteBypass else { return [] }
+        return engine.subtitleTracks.map {
+            SubtitleTrack(id: $0.id, language: $0.language, title: $0.name.isEmpty ? nil : $0.name, codec: $0.codec,
+                          isDefault: $0.isDefault, isForced: $0.isForced, isHearingImpaired: $0.isHearingImpaired,
+                          isExternal: $0.isExternal)
+        }
+    }
+
+    var activeSubtitleTrack: Int? { engine?.activeSubtitleTrackIndex }
+    func selectSubtitleTrack(_ id: Int) { engine?.selectSubtitleTrack(index: id) }
+    func clearSubtitle() { engine?.clearSubtitle() }
 
     /// False if the engine couldn't be created (the caller stays on AVPlayer).
     /// [audioLanguage]: two-letter code of the language to start with ("" = the file's default track).
@@ -132,16 +150,64 @@ final class FFmpegPlayback {
     }
 }
 
-/// The FFmpeg engine's video surface (it swaps its own layer in per stream).
+/// The FFmpeg engine's video surface (it swaps its own layer in per stream), with its subtitles on top.
 struct FFmpegSurface: View {
     let playback: FFmpegPlayback
 
     var body: some View {
         if let engine = playback.engine {
             AetherPlayerSurface(engine: engine)
+                .overlay { FFmpegSubtitles(engine: engine, clock: engine.clock) }
         } else {
             Color.black
         }
+    }
+}
+
+/// The engine only decodes subtitles; this draws the ones due now near the bottom of the picture.
+private struct FFmpegSubtitles: View {
+    @ObservedObject var engine: AetherEngine
+    @ObservedObject var clock: PlaybackClock
+
+    var body: some View {
+        // Cues carry the stream's own clock (source time), not the time shown on the seek bar.
+        let now = clock.sourceTime
+        let due = engine.activeSubtitleTrackIndex == nil ? [] : engine.subtitleCues.filter { now >= $0.startTime && now <= $0.endTime }
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                Color.clear
+                VStack(spacing: 4) {
+                    ForEach(due) { cue in
+                        switch cue.body {
+                        case .text(let text):
+                            line(text, width: geo.size.width)
+                        case .richText(let runs):
+                            line(runs.map(\.text).joined(), width: geo.size.width)
+                        case .image(let image):
+                            Image(decorative: image.cgImage, scale: 1)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: geo.size.width * 0.9,
+                                       maxHeight: geo.size.height * 0.3)
+                        @unknown default:
+                            EmptyView()
+                        }
+                    }
+                }
+                .padding(.bottom, geo.size.height * 0.06)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func line(_ text: String, width: CGFloat) -> some View {
+        Text(text)
+            .font(.system(size: max(15, min(30, width / 34)), weight: .semibold))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .shadow(color: .black, radius: 2)
+            .shadow(color: .black.opacity(0.8), radius: 4)
+            .padding(.horizontal, 24)
     }
 }
 
@@ -157,6 +223,10 @@ final class FFmpegPlayback {
     var audioTracks: [AudioTrack] { [] }
     var activeAudioTrack: Int? { nil }
     func selectAudioTrack(_ id: Int) {}
+    var subtitleTracks: [SubtitleTrack] { [] }
+    var activeSubtitleTrack: Int? { nil }
+    func selectSubtitleTrack(_ id: Int) {}
+    func clearSubtitle() {}
     func load(url: URL, headers: [String: String], isLive: Bool, startPosition: Double?, audioLanguage: String) -> Bool { false }
     func play() {}
     func pause() {}

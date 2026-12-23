@@ -138,6 +138,8 @@ public struct JellyfinMediaInfo: Sendable, Equatable {
     public var audio: String? = nil
     /// Every audio track in the file (ids = the server's stream index, for `AudioStreamIndex`).
     public var audioTracks: [AudioTrack] = []
+    /// Every subtitle track, inside the file or next to it (ids = the server's stream index, `SubtitleStreamIndex`).
+    public var subtitleTracks: [SubtitleTrack] = []
 
     /// The last part of `path`.
     public var fileName: String? {
@@ -618,7 +620,20 @@ public struct JellyfinClient: Sendable {
             width: (video?["Width"] as? NSNumber)?.intValue,
             videoCodec: (video?["Codec"] as? String)?.uppercased(),
             audio: audioLine(streams),
-            audioTracks: audioTracks(streams))
+            audioTracks: audioTracks(streams),
+            subtitleTracks: subtitleTracks(streams))
+    }
+
+    /// The file's subtitle tracks (embedded and external); `id` = the server's stream index.
+    public static func subtitleTracks(_ streams: [[String: Any]]) -> [SubtitleTrack] {
+        streams.filter { ($0["Type"] as? String) == "Subtitle" }.compactMap { t in
+            guard let index = (t["Index"] as? NSNumber)?.intValue else { return nil }
+            let title = (t["Title"] as? String) ?? (t["DisplayTitle"] as? String)
+            let sdh = (t["IsHearingImpaired"] as? Bool) == true || (title ?? "").lowercased().contains("sdh")
+            return SubtitleTrack(id: index, language: t["Language"] as? String, title: title, codec: t["Codec"] as? String,
+                                 isDefault: (t["IsDefault"] as? Bool) == true, isForced: (t["IsForced"] as? Bool) == true,
+                                 isHearingImpaired: sdh, isExternal: (t["IsExternal"] as? Bool) == true)
+        }
     }
 
     /// The file's audio tracks; `id` = the server's stream index (`AudioStreamIndex` in a stream address).
@@ -671,14 +686,20 @@ public struct JellyfinClient: Sendable {
     }
 
     /// [audioStreamIndex]: which audio track the server's HLS carries (it carries one; nil = the file's default).
-    /// Ignored for direct play, where the player picks among the file's own tracks.
+    /// [subtitle]: the subtitle track it carries (nil = none): text ones as a WebVTT rendition, picture ones (PGS)
+    /// drawn into the video by the server. Both ignored for direct play, where the player uses the file's own tracks.
     public static func streamURL(_ p: Playlist, itemId: String, container: String?, mode: StreamMode,
-                                 playSessionId: String, deviceId: String, audioStreamIndex: Int? = nil) -> URL? {
+                                 playSessionId: String, deviceId: String, audioStreamIndex: Int? = nil,
+                                 subtitle: SubtitleTrack? = nil) -> URL? {
         guard let login = p.jellyfin else { return nil }
         var q: [String: String] = [
             "MediaSourceId": itemId, "api_key": login.token, "DeviceId": deviceId, "PlaySessionId": playSessionId,
         ]
         if mode == .hls, let audioStreamIndex { q["AudioStreamIndex"] = String(audioStreamIndex) }
+        if mode == .hls, let subtitle {
+            q["SubtitleStreamIndex"] = String(subtitle.id)
+            q["SubtitleMethod"] = subtitle.isImage ? "Encode" : "Hls"
+        }
         let path: String
         switch mode {
         case .direct:
@@ -882,6 +903,8 @@ public struct JellyfinClient: Sendable {
         let audios = all.filter { $0.str("Type") == "Audio" }
         let tracks = audioTracks(all)
         if !tracks.isEmpty { ep.audioTracks = tracks }
+        let subTracks = subtitleTracks(all)
+        if !subTracks.isEmpty { ep.subtitleTracks = subTracks }
         if let a = audios.first(where: { ($0["IsDefault"] as? Bool) == true }) ?? audios.first {
             ep.audio = MediaLabels.audio(language: a.str("Language"), codec: a.str("Codec"), profile: a.str("Profile"),
                                          channels: int(a, "Channels"), others: audios.count - 1)
@@ -936,7 +959,8 @@ public struct JellyfinClient: Sendable {
             poster: e?.item.poster ?? fallback.poster,
             backdrop: backdrop(o, server: server),
             ext: container(o) ?? fallback.ext,
-            audioTracks: { let t = audioTracks(streams(o)); return t.isEmpty ? nil : t }()
+            audioTracks: { let t = audioTracks(streams(o)); return t.isEmpty ? nil : t }(),
+            subtitleTracks: { let t = subtitleTracks(streams(o)); return t.isEmpty ? nil : t }()
         )
         return (info, userData(o))
     }

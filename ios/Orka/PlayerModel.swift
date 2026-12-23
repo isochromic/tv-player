@@ -341,10 +341,9 @@ final class PlayerModel {
         pendingSeek = nil
         seekingTo = nil
         seekCheck?.cancel()
-        localAudio = []
-        selectedLocalAudio = nil
-        audioSource = .none
+        resetLocalTracks()
         audioOverride = nil
+        subtitleOverride = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         // Hand the audio back so music or podcasts can resume. (The Mac has no audio session.)
         #if os(iOS)
@@ -404,44 +403,64 @@ final class PlayerModel {
         ]
     }
 
-    // MARK: Audio tracks (Alex, Dec 2026: pick the language while playing; English first unless changed)
+    // MARK: Audio and subtitle tracks (Alex, Dec 2026: pick them while playing; audio in English unless changed)
 
-    /// Where the current stream's track list comes from.
-    private enum AudioSource {
+    /// Where the current stream's track lists come from.
+    private enum TrackSource {
         case none
         /// AVPlayer's own list (HLS renditions, the tracks of an MP4).
         case apple(AVMediaSelectionGroup)
         /// AetherEngine's list (MKV and the rest).
         case engine
     }
-    @ObservationIgnored private var audioSource: AudioSource = .none
-    /// Tracks the player itself found in the stream (only kept when there are two or more).
+    @ObservationIgnored private var audioSource: TrackSource = .none
+    @ObservationIgnored private var subtitleSource: TrackSource = .none
+    /// Tracks the player itself found in the stream (audio only kept when there are two or more).
     private var localAudio: [AudioTrack] = []
     private var selectedLocalAudio: Int?
+    private var localSubtitles: [SubtitleTrack] = []
+    private var selectedLocalSubtitle: Int?
     /// A language picked by hand: following episodes start in it too, until playback stops.
     @ObservationIgnored private(set) var audioOverride: String?
-    /// Jellyfin's converted (HLS) streams carry one audio track; the server lists the file's tracks and
-    /// switching means asking for the stream again with another one. AppModel answers from the server's list.
-    @ObservationIgnored var serverAudioFor: (@MainActor (Channel) -> (tracks: [AudioTrack], selected: Int?)?)?
-    /// Builds the same movie/episode with another server audio track (nil if it can't).
-    @ObservationIgnored var serverAudioSwitch: (@MainActor (Channel, Int) -> Channel?)?
+    /// Subtitles picked by hand (two-letter code; "" = turned off): following episodes keep it, until playback stops.
+    @ObservationIgnored private(set) var subtitleOverride: String?
+    /// Jellyfin's converted (HLS) streams carry one audio track and at most one subtitle track; the server lists
+    /// the file's tracks and switching means asking for the stream again. AppModel answers from the server's list.
+    @ObservationIgnored var serverTracksFor: (@MainActor (Channel) -> ServerTracks?)?
+    /// Builds the same movie/episode carrying other server tracks (nil if it can't).
+    @ObservationIgnored var serverTracksSwitch: (@MainActor (Channel, ServerTracks) -> Channel?)?
 
     /// Two-letter code to start streams in: a hand-picked one, else Settings > Player > Audio language
     /// (English unless changed; "" = the file's own default).
     var preferredAudioLanguage: String { audioOverride ?? AudioLanguage.saved() }
+    /// Subtitles to turn on for the next episode (nil = off): only once picked by hand.
+    var preferredSubtitleLanguage: String? { subtitleOverride.flatMap { $0.isEmpty ? nil : $0 } }
+
+    private var serverTracks: ServerTracks? { current.flatMap { serverTracksFor?($0) } }
 
     /// The audio tracks of what's playing, when there's a choice (two or more), else empty.
     var audioTracks: [AudioTrack] {
         if localAudio.count >= 2 { return localAudio }
-        guard let c = current, let server = serverAudioFor?(c), server.tracks.count >= 2 else { return [] }
-        return server.tracks
+        guard let server = serverTracks, server.audio.count >= 2 else { return [] }
+        return server.audio
     }
 
     /// The id (in `audioTracks`) of the track playing.
     var selectedAudioTrack: Int? {
         if localAudio.count >= 2 { return selectedLocalAudio }
-        guard let c = current else { return nil }
-        return serverAudioFor?(c)?.selected
+        return serverTracks?.selectedAudio
+    }
+
+    /// The subtitle tracks of what's playing (Jellyfin's list for its converted streams, else the stream's own).
+    var subtitleTracks: [SubtitleTrack] {
+        if let server = serverTracks, !server.subtitles.isEmpty { return server.subtitles }
+        return localSubtitles
+    }
+
+    /// The id (in `subtitleTracks`) of the subtitles showing; nil = off.
+    var selectedSubtitleTrack: Int? {
+        if let server = serverTracks, !server.subtitles.isEmpty { return server.selectedSubtitle }
+        return selectedLocalSubtitle
     }
 
     func selectAudioTrack(_ id: Int) {
@@ -461,11 +480,41 @@ final class PlayerModel {
             }
             return
         }
-        guard let c = current, let next = serverAudioSwitch?(c, id) else { return }
-        replaceCurrent(next)
+        guard let c = current, var wanted = serverTracks else { return }
+        wanted.selectedAudio = id
+        if let next = serverTracksSwitch?(c, wanted) { replaceCurrent(next) }
     }
 
-    /// Same movie or episode with a new address (another server audio track): picks up where it was.
+    /// Turns subtitles on with track [id], or off with nil.
+    func selectSubtitleTrack(_ id: Int?) {
+        let track = id.flatMap { i in subtitleTracks.first { $0.id == i } }
+        if id != nil && track == nil { return }
+        subtitleOverride = track.map { $0.languageCode ?? "" } ?? ""
+        if let server = serverTracks, !server.subtitles.isEmpty {
+            guard let c = current, server.selectedSubtitle != id else { return }
+            var wanted = server
+            wanted.selectedSubtitle = id
+            if let next = serverTracksSwitch?(c, wanted) { replaceCurrent(next) }
+            return
+        }
+        switch subtitleSource {
+        case .apple(let group):
+            guard let item = avPlayer.currentItem else { return }
+            if let id, group.options.indices.contains(id) {
+                item.select(group.options[id], in: group)
+            } else {
+                item.select(nil, in: group)
+            }
+            selectedLocalSubtitle = id
+        case .engine:
+            if let id { ffmpeg.selectSubtitleTrack(id) } else { ffmpeg.clearSubtitle() }
+            selectedLocalSubtitle = id
+        case .none:
+            break
+        }
+    }
+
+    /// Same movie or episode with a new address (other server tracks): picks up where it was.
     func replaceCurrent(_ channel: Channel) {
         guard queue.indices.contains(index), queue[index].streamId == channel.streamId else { return }
         queue[index] = channel
@@ -475,6 +524,15 @@ final class PlayerModel {
         retries = 0
         status = ""
         reload()
+    }
+
+    private func resetLocalTracks() {
+        localAudio = []
+        selectedLocalAudio = nil
+        audioSource = .none
+        localSubtitles = []
+        selectedLocalSubtitle = nil
+        subtitleSource = .none
     }
 
     /// AVPlayer picks the preferred language by itself among HLS renditions and MP4 tracks.
@@ -490,25 +548,57 @@ final class PlayerModel {
             audioSource = list.count >= 2 ? .engine : .none
             localAudio = list.count >= 2 ? list : []
             selectedLocalAudio = ffmpeg.activeAudioTrack
+            let subs = ffmpeg.subtitleTracks
+            subtitleSource = subs.isEmpty ? .none : .engine
+            localSubtitles = subs
+            selectedLocalSubtitle = ffmpeg.activeSubtitleTrack
+            // A language picked by hand on the episode before.
+            if selectedLocalSubtitle == nil, !subs.isEmpty, let lang = preferredSubtitleLanguage,
+               !appliedSubtitlePreference, let pick = SubtitleChoice.best(subs, language: lang) {
+                appliedSubtitlePreference = true
+                ffmpeg.selectSubtitleTrack(pick.id)
+                selectedLocalSubtitle = pick.id
+            }
             return
         }
         guard let item = avPlayer.currentItem else { return }
         Task { [weak self] in
-            guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible),
-                  let self, item === self.avPlayer.currentItem, self.activeEngine == .apple else { return }
-            let options = group.options.filter(\.isPlayable)
-            guard options.count >= 2 else { return }
-            let list = group.options.enumerated().map { i, o in
-                AudioTrack(id: i, language: o.extendedLanguageTag ?? o.locale?.identifier, title: o.displayName,
-                           isDefault: group.defaultOption == o,
-                           isCommentary: o.hasMediaCharacteristic(.isAuxiliaryContent))
+            let audible = try? await item.asset.loadMediaSelectionGroup(for: .audible)
+            let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+            guard let self, item === self.avPlayer.currentItem, self.activeEngine == .apple else { return }
+            if let group = audible, group.options.filter(\.isPlayable).count >= 2 {
+                self.audioSource = .apple(group)
+                self.localAudio = group.options.enumerated().map { i, o in
+                    AudioTrack(id: i, language: o.extendedLanguageTag ?? o.locale?.identifier, title: o.displayName,
+                               isDefault: group.defaultOption == o,
+                               isCommentary: o.hasMediaCharacteristic(.isAuxiliaryContent))
+                }
+                let chosen = item.currentMediaSelection.selectedMediaOption(in: group)
+                self.selectedLocalAudio = chosen.flatMap { group.options.firstIndex(of: $0) }
             }
-            self.audioSource = .apple(group)
-            self.localAudio = list
-            let chosen = item.currentMediaSelection.selectedMediaOption(in: group)
-            self.selectedLocalAudio = chosen.flatMap { group.options.firstIndex(of: $0) }
+            if let group = legible, !group.options.isEmpty {
+                self.subtitleSource = .apple(group)
+                self.localSubtitles = group.options.enumerated().map { i, o in
+                    SubtitleTrack(id: i, language: o.extendedLanguageTag ?? o.locale?.identifier, title: o.displayName,
+                                  isForced: o.hasMediaCharacteristic(.containsOnlyForcedSubtitles),
+                                  isHearingImpaired: o.hasMediaCharacteristic(.describesMusicAndSoundForAccessibility)
+                                      || o.hasMediaCharacteristic(.transcribesSpokenDialogForAccessibility))
+                }
+                // Jellyfin's converted stream carries only the subtitles asked for: show them.
+                if let server = self.serverTracks, server.selectedSubtitle != nil, let first = group.options.first {
+                    item.select(first, in: group)
+                } else if let lang = self.preferredSubtitleLanguage, !self.appliedSubtitlePreference,
+                          let pick = SubtitleChoice.best(self.localSubtitles, language: lang) {
+                    self.appliedSubtitlePreference = true
+                    item.select(group.options[pick.id], in: group)
+                }
+                let chosen = item.currentMediaSelection.selectedMediaOption(in: group)
+                self.selectedLocalSubtitle = chosen.flatMap { group.options.firstIndex(of: $0) }
+            }
         }
     }
+    /// The hand-picked subtitle language was applied to the current stream already (once per stream).
+    @ObservationIgnored private var appliedSubtitlePreference = false
 
     // MARK: Picture in picture
 
@@ -776,9 +866,8 @@ final class PlayerModel {
         seekingTo = nil
         seekGeneration += 1
         hasPlayed = false
-        localAudio = []
-        selectedLocalAudio = nil
-        audioSource = .none
+        resetLocalTracks()
+        appliedSubtitlePreference = false
         if activeEngine == .ffmpeg {
             itemCancellable = nil
             endCancellable = nil

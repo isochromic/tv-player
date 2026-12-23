@@ -254,7 +254,7 @@ struct PlayerView: View {
         }
         .onDisappear { hideTask?.cancel() }
         .sheet(isPresented: $audioSheet, onDismiss: { poke() }) {
-            AudioTrackList(player: player) { audioSheet = false }
+            TracksSheet(player: player) { audioSheet = false }
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(.dark)
         }
@@ -347,9 +347,9 @@ struct PlayerView: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    // Two or more audio tracks: the playing language, tap to pick another (Alex, Dec 2026).
-                    if !player.audioTracks.isEmpty {
-                        AudioTrackButton(player: player) {
+                    // Audio and subtitles (Alex, Dec 2026): every movie/episode, live TV when the stream has a choice.
+                    if player.showsTrackButton {
+                        TracksButton(player: player) {
                             hideTask?.cancel()
                             audioSheet = true
                         }

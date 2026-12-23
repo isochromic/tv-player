@@ -128,3 +128,73 @@ public enum AudioLanguage {
         defaults.string(forKey: settingKey) ?? defaultCode
     }
 }
+
+/// One subtitle track of a movie, episode or channel (Alex, Dec 2026: pick subtitles in the player).
+public struct SubtitleTrack: Codable, Hashable, Sendable, Identifiable {
+    /// The player's or server's own number for it (Jellyfin stream index, AetherEngine stream index,
+    /// or the position in AVPlayer's list).
+    public var id: Int
+    public var language: String?
+    public var title: String?
+    /// "subrip", "ass", "pgssub", "webvtt"…
+    public var codec: String?
+    public var isDefault: Bool
+    public var isForced: Bool
+    public var isHearingImpaired: Bool
+    /// A separate file next to the video on the server (an .srt), not inside it.
+    public var isExternal: Bool
+
+    public init(id: Int, language: String? = nil, title: String? = nil, codec: String? = nil, isDefault: Bool = false,
+                isForced: Bool = false, isHearingImpaired: Bool = false, isExternal: Bool = false) {
+        self.id = id
+        self.language = language
+        self.title = title
+        self.codec = codec
+        self.isDefault = isDefault
+        self.isForced = isForced
+        self.isHearingImpaired = isHearingImpaired
+        self.isExternal = isExternal
+    }
+
+    public var languageCode: String? { AudioLanguage.code(language) }
+
+    /// Picture subtitles (Blu-ray PGS, DVD): the server has to draw them into the video to stream them.
+    public var isImage: Bool {
+        let c = (codec ?? "").lowercased()
+        return ["pgssub", "pgs", "hdmv_pgs_subtitle", "dvdsub", "dvd_subtitle", "vobsub", "dvbsub", "dvb_subtitle"].contains(c)
+    }
+
+    /// "English", "English · SDH", "Spanish · Forced", "Subtitle 3".
+    public var label: String {
+        var name = AudioLanguage.name(language) ?? ""
+        if name.isEmpty, let t = title, !t.isEmpty { name = t }
+        if name.isEmpty { name = "Subtitle \(id + 1)" }
+        if isForced { name += " · Forced" } else if isHearingImpaired { name += " · SDH" }
+        return name
+    }
+
+    /// "SRT", "PGS · separate file".
+    public var detail: String? {
+        var parts: [String] = []
+        if let c = codec?.lowercased(), !c.isEmpty {
+            let names = ["subrip": "SRT", "srt": "SRT", "ass": "ASS", "ssa": "SSA", "webvtt": "WebVTT", "vtt": "WebVTT",
+                         "mov_text": "Text", "pgssub": "PGS", "hdmv_pgs_subtitle": "PGS", "dvdsub": "DVD", "dvd_subtitle": "DVD"]
+            parts.append(names[c] ?? c.uppercased())
+        }
+        if isExternal { parts.append("separate file") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+public enum SubtitleChoice {
+    /// The track to turn on for [language] (two-letter code; nil = subtitles off): full subtitles first, then SDH,
+    /// then forced ones; nil when the video has none in that language.
+    public static func best(_ tracks: [SubtitleTrack], language: String?) -> SubtitleTrack? {
+        guard let want = AudioLanguage.code(language) else { return nil }
+        let matching = tracks.filter { $0.languageCode == want }
+        return matching.first { !$0.isForced && !$0.isHearingImpaired && !$0.isImage }
+            ?? matching.first { !$0.isForced && !$0.isImage }
+            ?? matching.first { !$0.isForced }
+            ?? matching.first
+    }
+}
