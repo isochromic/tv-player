@@ -1,8 +1,5 @@
-Orka.xcodeproj/
 .build/
 .swiftpm/
+xcuserdata/
 *.xcuserstate
 build.log
-Mac/Info.plist
-Mac/Kroma.entitlements
-Orka/Orka.entitlements

@@ -31,6 +31,8 @@ targets:
   Orka:
     type: application
     platform: iOS
+    # A shared scheme, saved in the project: Xcode Cloud only sees shared ones.
+    scheme: {}
     sources:
       - path: Orka
     dependencies:
@@ -103,6 +105,7 @@ targets:
   KromaMac:
     type: application
     platform: macOS
+    scheme: {}
     sources:
       - path: Orka
         excludes:
