@@ -125,7 +125,8 @@ iPad navigation (Alex, Dec 2026; mockups artifact "Kroma iPad navigation mockups
 (`padTabs` in RootView). Top bar = Home, Guide, Sports, Movies, Shows, Favorites, Search; Downloads, Settings and the
 server's other libraries (`TabSection` "More from <server>", `AppTab.padLibrary(id)` → `PadLibraryTab`) are
 `.tabPlacement(.sidebarOnly)`. No Home ⌄ menu, no Home Settings/Search buttons and no per-screen Search button on iPad
-(`Device.isPad` in HomeView / `SearchButtonModifier`). iPhone unchanged.
+(`Device.isPad` in HomeView / `SearchButtonModifier`). Home shows no title on iPad (Alex, Dec 2026); every other iPad tab, Live TV's
+grid and Settings included, uses `tabTitle`. iPhone unchanged.
 iPhone Sports (Alex, Dec 2026): Live now and the league sections are two columns (`SportsView.twoColumns`, `GameCard(compact:)`: no
 team records, one network, league name only in Live now; roomy height, about 144pt, Alex's ask); My teams stays full width. League logo
 buttons after Live now (after My teams when nothing is live) jump to a league's section; only leagues with games, not pinned. iPad, Mac and accessibility text sizes keep one column.

@@ -76,10 +76,11 @@ struct MacGuideView: View {
             }
             .background(OrkaBackground())
             .miniPlayerInset()
-            .navigationTitle(model.groupName(model.guideGroup))
+            // iPad: the tab's name in the same font as the other tabs; the groups column shows which group is open.
+            .tabTitle(Device.isPad ? "Live TV" : model.groupName(model.guideGroup))
             .searchable(text: $filter, placement: .toolbar, prompt: "Filter this group")
             .toolbar {
-                ToolbarItemGroup(placement: .navigation) {
+                ToolbarItemGroup(placement: Self.timeButtons) {
                     Button { shift(-1) } label: { Label("Earlier", systemImage: "chevron.left") }
                         .help("Earlier")
                     Button { windowStart = Self.halfHourFloor(Date()) } label: { Text("Now") }
@@ -93,6 +94,15 @@ struct MacGuideView: View {
             }
             .onChange(of: model.guideGroup) { _, _ in selected = nil }
         }
+    }
+
+    /// Earlier / Now / Later: at the left on the Mac; at the right on iPad, where the title is at the left.
+    private static var timeButtons: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarTrailing
+        #else
+        .navigation
+        #endif
     }
 
     private var timeHeader: some View {

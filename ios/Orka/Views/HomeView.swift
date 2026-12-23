@@ -94,7 +94,7 @@ struct HomeView: View {
                         showVod: { path.append($0) })
     }
 
-    /// The usual large "Home" title, with the Compact slider (or the Mac's spotlight card) on top.
+    /// The usual "Home" title (none on iPad), with the Compact slider (or the Mac's spotlight card) on top.
     private func standardPage(_ items: [FeaturedItem], compact: Bool, macSpotlight: Bool = false) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
@@ -110,7 +110,7 @@ struct HomeView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .tabTitle("Home")
+        .modifier(HomePageTitle())
     }
 
     #if os(iOS)
@@ -138,13 +138,8 @@ struct HomeView: View {
     @ViewBuilder
     private func titleRow(top: CGFloat) -> some View {
         if Device.isPad {
-            // iPad: a plain title. The sidebar already holds every place, Settings and Search (Alex, Dec 2026).
-            TabTitleText(title: "Home")
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-                .frame(height: 44)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.top, top)
+            // iPad: no "Home" title (Alex, Dec 2026). The tab bar and sidebar name the page and hold every place.
+            EmptyView()
         } else {
             phoneTitleRow(top: top)
         }
@@ -339,3 +334,19 @@ struct HomeView: View {
 }
 
 struct FavoritesRoute: Hashable {}
+
+/// The page's title when Home has no Spotlight: like every other tab, except on iPad, which shows none
+/// (Alex, Dec 2026). The name is still set there, for back buttons and VoiceOver.
+private struct HomePageTitle: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if Device.isPad {
+            content.navigationTitle("Home").toolbar(.hidden, for: .navigationBar)
+        } else {
+            content.tabTitle("Home")
+        }
+        #else
+        content.tabTitle("Home")
+        #endif
+    }
+}

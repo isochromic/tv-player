@@ -39,8 +39,7 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(OrkaBackground())
-            .navigationTitle("Settings")
-            .inlineNavigationTitle()
+            .tabOrPageTitle("Settings", isTab: inSidebar)
             .toolbar {
                 if !inSidebar {
                     ToolbarItem(placement: .confirmationAction) {
