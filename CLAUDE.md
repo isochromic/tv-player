@@ -251,7 +251,8 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
 - Spotlight look (Alex's "Spotlight Concept AFA", Dec 2026, like the Apple TV app; canvas row "as I'd build it"):
   iPhone Spotlight ~60% of the screen (`artHeight`), chips/title/subtitle/Watch button/dots centered, the kind starts
   the subtitle ("Movies · 2024"); "Home" (Krona 28) is back in the top row, level with Search/Settings. All other iPhone
-  tabs use `tabTitle()`, so their titles sit beside their buttons; Home's word (not its pill) lines up with them.
+  tabs use `tabTitle()`, so their titles sit beside their buttons; Home is plain text too, with a 32pt round
+  arrow button after it (Alex, Dec 2026; the word and the arrow open the same menu).
   TV still uses the earlier "option 4" (no Home title, kind chip leading each slide). The art fills the whole slide: Movies/Shows = wide backdrop (TMDB's when trending, else
   the provider's `get_vod_info`/`get_series_info` backdrop, asked for only when that slide shows, `loadBackdrop`; poster
   until then / when none), Sports = the two ESPN team colors (`Team.color`, near-black/white skipped) split diagonally
@@ -593,7 +594,7 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   `ios/Orka/Fonts/KronaOne-Regular.ttf` via `UIAppFonts`, `Brand.font(...)`) only for the name
   (menu wordmark, About, Welcome, TV banner) and screen titles (`ScreenTitle`) on Android. One weight, very wide:
   never use it for body text or lists. On iPhone/iPad it is for **tab titles only** (Alex, Dec 2026), not page titles,
-  About or Welcome: use `.tabTitle("...")` for a tab (iPhone draws `TabTitleText`, the same text as Home's pill, as a
+  About or Welcome: use `.tabTitle("...")` for a tab (iPhone draws `TabTitleText`, the same text as Home's title, as a
   toolbar item because the system title lost the font on Live TV; iPad keeps the system large title) and `.tabOrPageTitle`
   for pages that are tabs only on iPad. A tab with `tabTitle` can't also have `.searchable` (the field sits open under the title). Pages that show their own name (movie, show) use `.hiddenNavigationTitle`.
 - Internal names (`OrkaCore`, `ios/Orka/`, the Xcode target/scheme `Orka`, `.OrkaLauncher`,
