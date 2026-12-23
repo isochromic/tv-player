@@ -157,6 +157,8 @@ struct PlayerView: View {
     @State private var sheetOpen = false
     /// The audio track list is open (it stays up even when the controls hide).
     @State private var audioSheet = false
+    /// The ⋯ menu (Favorite, Download, Lock) is open.
+    @State private var moreOpen = false
     /// When the app last stopped being active (Control Center, Notification Center, an alert).
     @State private var lastInactive = Date.distantPast
     @Environment(\.scenePhase) private var scenePhase
@@ -171,7 +173,10 @@ struct PlayerView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    if showInfo { withAnimation(.snappy) { showInfo = false } } else { toggleControls() }
+                    if moreOpen {
+                        withAnimation(.snappy) { moreOpen = false }
+                        poke()
+                    } else if showInfo { withAnimation(.snappy) { showInfo = false } } else { toggleControls() }
                 }
                 .gesture(
                     DragGesture(minimumDistance: 40, coordinateSpace: .global).onEnded { value in
@@ -282,32 +287,8 @@ struct PlayerView: View {
                     roundButton("chevron.down", label: "Close") { model.showPlayer = false }
                 }
                 Spacer(minLength: 0)
-                if let channel = player.current {
-                    if !channel.isVod {
-                        roundButton(model.isFavorite(channel) ? "star.fill" : "star", label: "Favorite") {
-                            model.toggleFavorite(channel)
-                            poke()
-                        }
-                    } else if let p = model.jellyfinServer(for: channel), let entry = model.vod.playing(channel) {
-                        // Jellyfin: favorite the movie (or this episode) on the server, and download it.
-                        let fav = entry.episode.map { model.vod.isFavorite($0, playlistId: p.id) }
-                            ?? model.vod.isFavorite(entry.item, playlistId: p.id)
-                        roundButton(fav ? "heart.fill" : "heart",
-                                    label: fav ? "Remove from favorites" : (entry.episode == nil ? "Add to favorites" : "Add episode to favorites")) {
-                            if let ep = entry.episode {
-                                model.vod.toggleFavorite(ep, playlist: p)
-                            } else {
-                                model.vod.toggleFavorite(entry.item, playlist: p)
-                            }
-                            poke()
-                        }
-                        DownloadButton(item: entry.item, episode: entry.episode, compact: true, playlist: p) { open in
-                            sheetOpen = open
-                            if open { hideTask?.cancel() } else { poke() }
-                        }
-                            .foregroundStyle(.white)
-                    }
-                }
+                // Favorite, Download and Lock live in the ⋯ menu by the timeline (Alex's pick, Dec 2026: "Audio and ⋯
+                // by the timeline"); the top row keeps AirPlay, Cast, PiP and ✕.
                 AirPlayButton(player: player.avPlayer)
                     .frame(width: 44, height: 44)
                     .glassEffect(.regular.interactive(), in: .circle)
@@ -321,16 +302,6 @@ struct PlayerView: View {
                 if AVPictureInPictureController.isPictureInPictureSupported() {
                     roundButton("pip.enter", label: "Picture in picture") { goToPictureInPicture() }
                 }
-                #if os(iOS)
-                roundButton("lock", label: "Lock screen") {
-                    hideTask?.cancel()
-                    withAnimation(.snappy) {
-                        showInfo = false
-                        showControls = false
-                        locked = true
-                    }
-                }
-                #endif
                 // ✕ stops, on every stream (Alex, Dec 2026); live TV also keeps ⌄ on the left for channel surfing.
                 roundButton("xmark", label: "Stop and close") { model.stopPlayback() }
             }
@@ -347,13 +318,6 @@ struct PlayerView: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    // Audio and subtitles (Alex, Dec 2026): every movie/episode, live TV when the stream has a choice.
-                    if player.showsTrackButton {
-                        TracksButton(player: player) {
-                            hideTask?.cancel()
-                            audioSheet = true
-                        }
-                    }
                 }
                 .shadow(radius: 6)
                 .padding(.horizontal, 20)
@@ -370,6 +334,29 @@ struct PlayerView: View {
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(player.failed ? .red : .white)
                     }
+                    // Audio/subtitles and ⋯ (Favorite, Download, Lock), right above the timeline, in thumb reach.
+                    HStack(spacing: 10) {
+                        Spacer(minLength: 0)
+                        if player.showsTrackButton {
+                            TracksButton(player: player) {
+                                moreOpen = false
+                                hideTask?.cancel()
+                                audioSheet = true
+                            }
+                        }
+                        roundButton(moreOpen ? "ellipsis.circle.fill" : "ellipsis", label: "More") {
+                            withAnimation(.snappy) { moreOpen.toggle() }
+                            if moreOpen { hideTask?.cancel() } else { poke() }
+                        }
+                        .overlay(alignment: .bottomTrailing) {
+                            if moreOpen {
+                                moreMenu(player, channel: channel)
+                                    .offset(y: -56)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomTrailing)))
+                            }
+                        }
+                    }
+                    .zIndex(1)
                     // Live TV: channel down · play/pause · channel up (no 15s skips until DVR exists, Alex Dec 2026).
                     // Movies/episodes: previous · back 15s · play/pause · ahead 15s · next episode.
                     if player.isVod && player.vodDuration > 0 {
@@ -432,6 +419,70 @@ struct PlayerView: View {
         return parts.joined(separator: "  ·  ")
     }
 
+    /// The ⋯ menu: Favorite (a channel's star, or the Jellyfin title's heart), Download (Jellyfin), Lock screen.
+    /// Drawn by us rather than a system menu so it stays open while the controls would otherwise hide.
+    @ViewBuilder
+    private func moreMenu(_ player: PlayerModel, channel: Channel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !channel.isVod {
+                let fav = model.isFavorite(channel)
+                menuRow(fav ? "star.fill" : "star", fav ? "Remove from favorites" : "Add to favorites") {
+                    model.toggleFavorite(channel)
+                }
+            } else if let p = model.jellyfinServer(for: channel), let entry = model.vod.playing(channel) {
+                let fav = entry.episode.map { model.vod.isFavorite($0, playlistId: p.id) }
+                    ?? model.vod.isFavorite(entry.item, playlistId: p.id)
+                menuRow(fav ? "heart.fill" : "heart",
+                        fav ? "Remove from favorites" : (entry.episode == nil ? "Add to favorites" : "Add episode to favorites")) {
+                    if let ep = entry.episode {
+                        model.vod.toggleFavorite(ep, playlist: p)
+                    } else {
+                        model.vod.toggleFavorite(entry.item, playlist: p)
+                    }
+                }
+                Divider().overlay(.white.opacity(0.12))
+                DownloadButton(item: entry.item, episode: entry.episode, playlist: p) { open in
+                    sheetOpen = open
+                    if !open { poke() }
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+            #if os(iOS)
+            if channel.isVod ? model.jellyfinServer(for: channel) != nil : true {
+                Divider().overlay(.white.opacity(0.12))
+            }
+            menuRow("lock", "Lock screen") {
+                hideTask?.cancel()
+                withAnimation(.snappy) {
+                    moreOpen = false
+                    showInfo = false
+                    showControls = false
+                    locked = true
+                }
+            }
+            #endif
+        }
+        .frame(width: 250)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .fixedSize()
+    }
+
+    private func menuRow(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: 24)
+                Text(title).font(.body).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func roundButton(_ icon: String, size: CGFloat = 44, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
@@ -476,7 +527,7 @@ struct PlayerView: View {
             try? await Task.sleep(for: .seconds(4))
             if Task.isCancelled { return }
             let p = model.player
-            if !p.failed && !p.isPaused && !showInfo && !sheetOpen && !audioSheet {
+            if !p.failed && !p.isPaused && !showInfo && !sheetOpen && !audioSheet && !moreOpen {
                 withAnimation { showControls = false }
             }
         }
