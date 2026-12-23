@@ -497,7 +497,7 @@ private fun GuideHeader(focusState: State<GuideFocus?>, now: Long, reserveEnd: D
     Column(Modifier.fillMaxWidth().height(height).padding(end = reserveEnd)) {
         val focus = focusState.value
         if (focus == null) {
-            ScreenTitle("TV Guide", "OK to watch  ·  Hold OK to favorite  ·  ◀ ▶ through time  ·  ◀ on a channel for groups")
+            ScreenTitle("Live TV", "OK to watch  ·  Hold OK to favorite  ·  ◀ ▶ through time  ·  ◀ on a channel for groups")
             return@Column
         }
         val p = focus.program

@@ -367,7 +367,7 @@ struct KromaCommands: Commands {
 
         CommandMenu("Go") {
             Button("Home") { model.tab = .home }.keyboardShortcut("1")
-            Button("Guide") { model.tab = .guide }.keyboardShortcut("2")
+            Button("Live TV") { model.tab = .guide }.keyboardShortcut("2")
             Button("Sports") { model.tab = .sports }.keyboardShortcut("3")
             Button("Movies") { model.tab = .movies }.keyboardShortcut("4")
             Button("Shows") { model.tab = .shows }.keyboardShortcut("5")

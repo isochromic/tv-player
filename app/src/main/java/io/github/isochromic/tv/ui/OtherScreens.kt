@@ -273,7 +273,7 @@ fun SettingsScreen(vm: AppViewModel) {
         item { AccentPicker(vm) }
         item {
             SettingToggle(
-                title = "TV Guide layout",
+                title = "Live TV layout",
                 value = if (vm.guideList) "List" else "Grid",
                 hint = "Grid shows shows over time. List shows bigger channel rows with what's on now.",
                 onClick = { vm.updateGuideList(!vm.guideList) },

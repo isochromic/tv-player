@@ -21,7 +21,7 @@ struct MacMainView: View {
             // selection always uses the Mac's own accent color and ignores the app's theme.
             List {
                 sidebarRow("Home", "house", .home)
-                sidebarRow("Guide", "list.bullet.rectangle", .guide)
+                sidebarRow("Live TV", "list.bullet.rectangle", .guide)
                 sidebarRow("Sports", "sportscourt", .sports)
                 sidebarRow("Movies", "film", .movies)
                 sidebarRow("Shows", "tv", .shows)

@@ -57,10 +57,16 @@ struct RootView: View {
     /// iPhone: five tabs (Settings > Home > Tabs picks Movies + Shows or Library + Search).
     @ViewBuilder
     private var phoneTabs: some View {
-        @Bindable var model = model
-        TabView(selection: $model.tab) {
+        // Tapping the tab that is already open sets the same value again: on Live TV that resets the guide.
+        let selection = Binding<AppTab>(
+            get: { model.tab },
+            set: { tab in
+                if tab == model.tab, tab == .guide { model.liveTVReset += 1 }
+                model.tab = tab
+            })
+        TabView(selection: selection) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
-            // "Live TV" on iPhone: its own compact time grid (PhoneGuideView, Dec 2026); the iPad and Mac keep "Guide".
+            // "Live TV" on iPhone: its own compact time grid (PhoneGuideView, Dec 2026); iPad and Mac also say "Live TV" (Alex, Dec 2026).
             Tab("Live TV", systemImage: "list.bullet.rectangle", value: AppTab.guide) { PhoneGuideView() }
             Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
             // The iPhone tab bar holds five items and a search tab counts as one. Default: Movies and
@@ -94,7 +100,7 @@ struct RootView: View {
         let libs = model.vod.otherLibraries
         return TabView(selection: $model.tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
-            Tab("Guide", systemImage: "list.bullet.rectangle", value: AppTab.guide) { PadGuideView() }
+            Tab("Live TV", systemImage: "list.bullet.rectangle", value: AppTab.guide) { PadGuideView() }
             Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
             Tab("Movies", systemImage: "film", value: AppTab.movies) { VodBrowseView(kind: .movies) }
             Tab("Shows", systemImage: "tv", value: AppTab.shows) { VodBrowseView(kind: .series) }
