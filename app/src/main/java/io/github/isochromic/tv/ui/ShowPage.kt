@@ -321,17 +321,19 @@ private fun ShowButtons(vm: AppViewModel, item: VodItem, i: SeriesInfo, jelly: B
             label,
             onClick = {
                 val e = target ?: return@WatchButton
+                // Resume goes on the way the show was being watched (in order, or shuffled).
+                if (resumeEp != null && last?.finished != true) { vm.resumeVod(item, e); return@WatchButton }
                 val eps = i.episodes[e.season].orEmpty().distinctBy { it.id }
                 val idx = eps.indexOfFirst { it.id == e.id }
                 if (idx >= 0) vm.playVod(eps.mapNotNull { vm.vodChannel(item, it) }, idx)
             },
             modifier = Modifier.focusRequester(playFocus),
         )
-        // Shuffle (Alex): every episode of every season, in random order, from the start of each.
+        // Shuffle (Alex): every episode of every season, in random order. Continue watching goes on with that order.
         RoundButton(PlayerIcons.Shuffle, "Shuffle", hint) {
-            val all = i.seasons.flatMap { s -> i.episodes[s].orEmpty() }.distinctBy { it.id }.shuffled()
-            val queue = all.mapNotNull { vm.vodChannel(item, it) }
-            if (queue.isNotEmpty()) vm.playVod(queue, 0, fromStart = true)
+            val all = i.seasons.flatMap { s -> i.episodes[s].orEmpty() }.distinctBy { it.id }
+            val queue = vm.startShuffle(item, all).mapNotNull { vm.vodChannel(item, it) }
+            if (queue.isNotEmpty()) vm.playVod(queue, 0, fromStart = true, shuffled = true)
         }
         if (jelly) {
             val allWatched = i.episodes.values.flatten().let { eps -> eps.isNotEmpty() && eps.all { vm.isJellyfinPlayed(it.id) } }

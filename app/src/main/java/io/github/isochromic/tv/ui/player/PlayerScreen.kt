@@ -177,6 +177,9 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         audioPick = choice.language
     }
 
+    // The title that ended, by key (`ended` stays on for a moment after moving to another one).
+    var endedKey by remember { mutableStateOf<String?>(null) }
+
     fun showOverlay() {
         showInfo = true
         infoToken++
@@ -226,6 +229,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         if (vm.currentChannel?.isVod == true) {
                             // A movie or episode reached its end.
                             ended = true
+                            endedKey = vm.currentChannel?.key
                             status = "Finished"
                             showOverlay()
                             if (vm.autoplayNext) vm.nextEpisode()?.let { upNext = it; upNextSecs = UP_NEXT_SECONDS }
@@ -330,6 +334,11 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
         while (upNextSecs > 0) { delay(1_000); upNextSecs-- }
         upNext = null
         vm.playNextEpisode()
+    }
+
+    // Continue watching lines up the next episodes a moment after it starts: if this one had already ended, go on now.
+    LaunchedEffect(vm.playQueue) {
+        if (ended && endedKey == vm.currentChannel?.key && upNext == null && vm.autoplayNext) vm.nextEpisode()?.let { upNext = it; upNextSecs = UP_NEXT_SECONDS }
     }
 
     LaunchedEffect(infoToken) {

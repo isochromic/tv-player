@@ -11,6 +11,7 @@ final class CloudMergeTests: XCTestCase {
         XCTAssertTrue(CloudMerge.isSynced("hidden_groups_ab12cd34"))
         XCTAssertTrue(CloudMerge.isSynced("vod_resume_ab12cd34"))
         XCTAssertTrue(CloudMerge.isSynced("hidden_vod_series_ab12cd34"))
+        XCTAssertTrue(CloudMerge.isSynced("vod_shuffle_ab12cd34"))
         XCTAssertFalse(CloudMerge.isSynced("hidden_groups_"))
         XCTAssertFalse(CloudMerge.isSynced("active_playlist"))
         XCTAssertFalse(CloudMerge.isSynced("tmdb_trending_movies"))
@@ -44,6 +45,17 @@ final class CloudMergeTests: XCTestCase {
         let out = obj(CloudMerge.merge(key: "vod_resume_p", local: json(l), remote: json(r))) as! [String: [String: Double]]
         XCTAssertEqual(out["vod.m.1"]?["position"], 100)
         XCTAssertEqual(Set(out.keys), ["vod.m.1", "vod.m.2", "vod.m.3"])
+    }
+
+    func testShuffleKeepsTheNewerMark() throws {
+        let old = ShuffleMark(seed: "old", on: true, updated: Date(timeIntervalSince1970: 100))
+        let new = ShuffleMark(seed: "new", on: true, updated: Date(timeIntervalSince1970: 200))
+        let l = try JSONEncoder().encode(["show": old, "mine": old])
+        let r = try JSONEncoder().encode(["show": new])
+        let out = CloudMerge.merge(key: "vod_shuffle_p", local: l, remote: r) as! Data
+        let marks = try JSONDecoder().decode([String: ShuffleMark].self, from: out)
+        XCTAssertEqual(marks["show"], new)
+        XCTAssertEqual(marks["mine"], old)
     }
 
     func testOtherValuesTakeICloud() {

@@ -503,6 +503,43 @@ public struct JellyfinClient: Sendable {
                        query: ["userId": uid], json: ["PlaybackPositionTicks": 0])
     }
 
+    // MARK: Shuffle
+
+    /// Where a show's shuffle is kept: this user's own display preferences on the server (what other Jellyfin apps
+    /// use for their view settings), one entry per show under Kroma's name, so every Kroma signed in as the same
+    /// user can pick it up.
+    private static let prefsClient = "Kroma"
+    static let shuffleKey = "kromaShuffle"
+    private static func shufflePath(_ showId: String) -> String { "/DisplayPreferences/kroma-shuffle-\(showId)" }
+
+    private func shufflePrefs(_ p: Playlist, showId: String) async throws -> [String: Any] {
+        let data = try await get(p, [Self.shufflePath(showId)],
+                                 query: ["userId": p.jellyfin?.userId ?? "", "client": Self.prefsClient])
+        return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
+
+    static func shuffleMark(_ prefs: [String: Any]) -> ShuffleMark? {
+        ((prefs["CustomPrefs"] as? [String: Any])?[shuffleKey] as? String).flatMap(ShuffleMark.init(encoded:))
+    }
+
+    public func shuffleMark(_ p: Playlist, showId: String) async throws -> ShuffleMark? {
+        Self.shuffleMark(try await shufflePrefs(p, showId: showId))
+    }
+
+    /// Keeps the show's shuffle on the server, unless the server has a newer one (another device).
+    public func saveShuffleMark(_ p: Playlist, showId: String, mark: ShuffleMark) async throws {
+        var prefs = try await shufflePrefs(p, showId: showId)
+        let there = Self.shuffleMark(prefs)
+        if let there, !mark.isNewer(than: there) { return }
+        if there?.on != true && !mark.on { return } // nothing to turn off
+        // The server replaces the whole entry, so everything it sent goes back with it.
+        var custom = (prefs["CustomPrefs"] as? [String: Any]) ?? [:]
+        custom[Self.shuffleKey] = mark.encoded
+        prefs["CustomPrefs"] = custom
+        try await post(p, [Self.shufflePath(showId)],
+                       query: ["userId": p.jellyfin?.userId ?? "", "client": Self.prefsClient], json: prefs)
+    }
+
     public enum PlaybackEvent: String, Sendable { case start, progress, stopped }
 
     /// Tells the server what's playing, so its Continue watching and watched marks stay right

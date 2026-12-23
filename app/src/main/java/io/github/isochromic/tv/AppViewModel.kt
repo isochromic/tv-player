@@ -66,6 +66,8 @@ import io.github.isochromic.tv.data.DownloadState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import io.github.isochromic.tv.data.MediaSegment
 import io.github.isochromic.tv.data.PendingWatchUpdate
+import io.github.isochromic.tv.data.ShuffleMark
+import io.github.isochromic.tv.data.ShuffleOrder
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.LazyListState
 import org.json.JSONObject
@@ -562,6 +564,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.saveRecents(recents)
         prefs.saveFeaturedGroups(id, emptyList())
         prefs.putString("vod_resume_$id", null)
+        prefs.putString("vod_shuffle_$id", null)
         VodKind.values().forEach { prefs.saveHiddenVod(it.key, id, emptySet()) }
         if (activeId == id || playlists.none { it.id == activeId }) {
             val next = playlists.firstOrNull()
@@ -1207,13 +1210,149 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return Channel(playlistId = p.id, streamId = sid, num = 0, name = name, logo = item.poster, categoryId = "", epgId = null, url = url)
     }
 
-    fun playVod(queue: List<Channel>, index: Int, fromStart: Boolean = false) {
+    /** [shuffled]: the queue is a show's shuffle. Anything else picked by hand puts the show back in its normal order. */
+    fun playVod(queue: List<Channel>, index: Int, fromStart: Boolean = false, shuffled: Boolean = false) {
         val ch = queue.getOrNull(index) ?: return
+        if (!shuffled) endShuffle(ch)
         if (fromStart && vodResumes.containsKey(ch.streamId)) {
             vodResumes = vodResumes - ch.streamId
             saveVodResumes()
         }
         play(queue, index)
+    }
+
+    /**
+     * Continue watching (and a show page's Resume): starts the title at once, then lines up the episodes around it,
+     * in the show's shuffled order if that's how it was being watched (here or on another device).
+     */
+    fun resumeVod(item: VodItem, episode: Episode?) {
+        val p = vodSource ?: return
+        val sid = if (episode != null) "vod.e.${episode.id}" else "vod.m.${item.itemId}"
+        if (currentChannel?.let { it.playlistId == p.id && it.streamId == sid } == true) {
+            maximizePlayer()
+            return
+        }
+        val ch = vodChannel(item, episode) ?: return
+        play(listOf(ch), 0)
+        if (episode == null) return
+        viewModelScope.launch {
+            val list = episodesAround(p, item, episode) ?: return@launch
+            if (vodSource?.id != p.id || currentChannel?.key != ch.key) return@launch
+            // The playing one keeps its own channel (its server session is running).
+            val queue = list.mapNotNull { if (it.id == episode.id) ch else vodChannel(item, it) }
+            val at = queue.indexOf(ch)
+            if (at < 0) return@launch
+            playQueue = queue
+            playIndex = at
+        }
+    }
+
+    // ---- Shuffle that carries on (rules in data/ShuffleOrder.kt) ----
+    // One mark per show being shuffled, in Prefs `vod_shuffle_<playlistId>`; Jellyfin shows also keep theirs on
+    // the server, where the iPhone, iPad and Mac apps find it.
+
+    private val shuffleSends = kotlinx.coroutines.sync.Mutex()
+
+    private fun shuffleMarks(playlistId: String): Map<String, ShuffleMark> = runCatching {
+        val o = JSONObject(prefs.string("vod_shuffle_$playlistId") ?: "{}")
+        buildMap<String, ShuffleMark> {
+            o.keys().forEach { k -> ShuffleMark.decode(o.optString(k))?.let { put(k, it) } }
+        }
+    }.getOrDefault(emptyMap())
+
+    private fun saveShuffleMark(playlistId: String, showId: String, mark: ShuffleMark) {
+        val o = JSONObject()
+        (shuffleMarks(playlistId) + (showId to mark)).entries.sortedByDescending { it.value.updatedMs }.take(200)
+            .forEach { (k, m) -> o.put(k, m.encoded) }
+        prefs.putString("vod_shuffle_$playlistId", o.toString())
+    }
+
+    /** The Shuffle button: a new order for the show, remembered so Continue watching can go on with it. */
+    fun startShuffle(item: VodItem, episodes: List<Episode>): List<Episode> {
+        val p = vodSource ?: return emptyList()
+        val mark = ShuffleMark.fresh()
+        saveShuffleMark(p.id, item.itemId, mark)
+        sendShuffleMark(p, item.itemId)
+        return ShuffleOrder.sorted(episodes, mark.seed) { it.id }
+    }
+
+    /** An episode was picked by hand: its show plays in the normal order from now on. */
+    private fun endShuffle(ch: Channel) {
+        val (item, episode) = vodNowPlaying[ch.streamId] ?: return
+        val p = vodSource?.takeIf { it.id == ch.playlistId } ?: return
+        if (episode == null) return
+        val mine = shuffleMarks(p.id)[item.itemId]
+        // Another device can have started a shuffle this one hasn't heard of: only a server can tell.
+        if (mine?.on != true && !p.isJellyfin) return
+        saveShuffleMark(p.id, item.itemId, ShuffleMark(mine?.seed ?: "", false, System.currentTimeMillis()))
+        sendShuffleMark(p, item.itemId)
+    }
+
+    /** Sends the show's newest mark to the Jellyfin server, one at a time so they can't overtake each other. */
+    private fun sendShuffleMark(p: Playlist, showId: String) {
+        if (!p.isJellyfin) return
+        viewModelScope.launch {
+            shuffleSends.lock()
+            try {
+                shuffleMarks(p.id)[showId]?.let { jf.saveShuffleMark(p, showId, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Not reachable: sent the next time the show is resumed.
+            } finally {
+                shuffleSends.unlock()
+            }
+        }
+    }
+
+    /** The show's shuffle, from this device or a newer one from the server. */
+    private suspend fun currentShuffle(p: Playlist, item: VodItem): ShuffleMark? {
+        if (!p.isJellyfin) return shuffleMarks(p.id)[item.itemId]
+        shuffleSends.lock()
+        val there = try {
+            jf.shuffleMark(p, item.itemId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            shuffleSends.unlock()
+        }
+        val mine = shuffleMarks(p.id)[item.itemId]
+        val newest = ShuffleMark.newer(mine, there)
+        if (newest != null && newest != mine) saveShuffleMark(p.id, item.itemId, newest)
+        else if (mine != null && there != mine) sendShuffleMark(p, item.itemId) // started while the server couldn't be reached
+        return newest
+    }
+
+    /**
+     * The episodes to line up around one being resumed: the whole show in its shuffled order if it was being
+     * shuffled, else its season. Without the server, the show's downloaded episodes. Null when unknown.
+     */
+    private suspend fun episodesAround(p: Playlist, item: VodItem, episode: Episode): List<Episode>? {
+        val info = try {
+            seriesInfo(item)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val mark = currentShuffle(p, item)
+        val all = if (info != null) {
+            info.seasons.flatMap { info.episodes[it].orEmpty() }
+        } else {
+            DownloadCenter.load(getApplication())
+            DownloadCenter.records
+                .filter { it.playlistId == p.id && it.item.itemId == item.itemId && it.state == DownloadState.DONE }
+                .mapNotNull { it.episode }
+                .sortedWith(compareBy({ it.season }, { it.number }))
+        }.distinctBy { it.id }
+        val list = when {
+            mark?.on == true -> ShuffleOrder.sorted(all, mark.seed) { it.id }
+            info != null -> all.filter { it.season == episode.season }
+            else -> all
+        }
+        return list.takeIf { l -> l.any { it.id == episode.id } }
     }
 
     /** Where the player should start (a few seconds before where you stopped). */

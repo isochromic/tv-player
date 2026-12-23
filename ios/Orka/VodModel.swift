@@ -153,6 +153,7 @@ final class VodModel {
         if storeFor == id { reset() }
         VodStore.remove(playlistId: id)
         UserDefaults.standard.removeObject(forKey: "vod_resume_\(id)")
+        UserDefaults.standard.removeObject(forKey: Self.shuffleKey(id))
         downloads.deleteAll(playlistId: id)
         UserDefaults.standard.removeObject(forKey: Self.otherLibrariesKey(id))
         if otherLibrariesFor == id { otherLibraries = []; otherLibrariesFor = nil }
@@ -554,6 +555,95 @@ final class VodModel {
     static func streamId(_ item: VodItem, _ episode: Episode?) -> String {
         if let episode { return "vod.e.\(episode.id)" }
         return "vod.m.\(item.itemId)"
+    }
+
+    // MARK: Shuffle that carries on (rules in OrkaCore/ShuffleOrder.swift)
+
+    /// Per show being shuffled, by show id. Read from UserDefaults each time (small, and iCloud can change it).
+    /// Jellyfin shows also keep theirs on the server, for Android and other people's devices with the same login.
+    static func shuffleKey(_ playlistId: String) -> String { "vod_shuffle_\(playlistId)" }
+    @ObservationIgnored private var shuffleSend: Task<Void, Never>?
+
+    private func shuffleMarks(_ playlistId: String) -> [String: ShuffleMark] {
+        UserDefaults.standard.data(forKey: Self.shuffleKey(playlistId))
+            .flatMap { try? JSONDecoder().decode([String: ShuffleMark].self, from: $0) } ?? [:]
+    }
+
+    private func saveShuffleMark(_ mark: ShuffleMark, showId: String, playlistId: String) {
+        var marks = shuffleMarks(playlistId)
+        marks[showId] = mark
+        if marks.count > 200, let oldest = marks.min(by: { $0.value.updated < $1.value.updated }) { marks[oldest.key] = nil }
+        if let data = try? JSONEncoder().encode(marks) { UserDefaults.standard.set(data, forKey: Self.shuffleKey(playlistId)) }
+    }
+
+    /// The Shuffle button: a new order for the show, remembered so Continue watching can go on with it.
+    func startShuffle(_ item: VodItem, episodes: [Episode], playlist p: Playlist) -> [Episode] {
+        let mark = ShuffleMark.fresh()
+        saveShuffleMark(mark, showId: item.itemId, playlistId: p.id)
+        sendShuffleMark(item.itemId, playlist: p)
+        return ShuffleOrder.sorted(episodes, seed: mark.seed)
+    }
+
+    /// An episode was picked by hand: its show plays in the normal order from now on.
+    func endShuffle(_ channel: Channel) {
+        guard let (item, episode) = nowPlaying[channel.streamId], episode != nil,
+              let p = activePlaylist?(), p.id == channel.playlistId else { return }
+        let mine = shuffleMarks(p.id)[item.itemId]
+        // Another device can have started a shuffle this one hasn't heard of: only a server can tell.
+        guard mine?.on == true || p.isJellyfin else { return }
+        saveShuffleMark(ShuffleMark(seed: mine?.seed ?? "", on: false), showId: item.itemId, playlistId: p.id)
+        sendShuffleMark(item.itemId, playlist: p)
+    }
+
+    /// Sends the show's newest mark to the Jellyfin server, one request at a time so they can't overtake each other.
+    private func sendShuffleMark(_ showId: String, playlist p: Playlist) {
+        guard p.isJellyfin else { return }
+        let client = jellyfin
+        let before = shuffleSend
+        shuffleSend = Task { [weak self] in
+            await before?.value
+            guard let mark = self?.shuffleMarks(p.id)[showId] else { return }
+            try? await client.saveShuffleMark(p, showId: showId, mark: mark)
+        }
+    }
+
+    /// The show's shuffle, from this device or a newer one from the server.
+    private func currentShuffle(_ item: VodItem, playlist p: Playlist) async -> ShuffleMark? {
+        guard p.isJellyfin else { return shuffleMarks(p.id)[item.itemId] }
+        await shuffleSend?.value
+        let answer = try? await jellyfin.shuffleMark(p, showId: item.itemId)
+        let mine = shuffleMarks(p.id)[item.itemId]
+        let newest = ShuffleMark.newer(mine, answer)
+        if let newest, newest != mine {
+            saveShuffleMark(newest, showId: item.itemId, playlistId: p.id)
+        } else if mine != nil, answer != mine {
+            sendShuffleMark(item.itemId, playlist: p) // started while the server couldn't be reached
+        }
+        return newest
+    }
+
+    /// The episodes to line up around one being resumed: the whole show in its shuffled order if it was being
+    /// shuffled, else its season. Without the server, the show's downloaded episodes. Nil when unknown.
+    func episodesAround(_ episode: Episode, of item: VodItem, playlist p: Playlist) async -> [Episode]? {
+        async let shuffle = currentShuffle(item, playlist: p)
+        let info = try? await seriesInfo(item, playlist: p)
+        let mark = await shuffle
+        let all: [Episode]
+        if let info {
+            all = info.seasons.flatMap { info.episodes[$0] ?? [] }.filter(\.playsOnApple)
+        } else {
+            all = downloads.records
+                .filter { $0.playlistId == p.id && $0.item.itemId == item.itemId && $0.state == .done }
+                .compactMap(\.episode)
+                .sorted { ($0.season, $0.number) < ($1.season, $1.number) }
+        }
+        let list: [Episode]
+        if let mark, mark.on {
+            list = ShuffleOrder.sorted(all, seed: mark.seed)
+        } else {
+            list = info == nil ? all : all.filter { $0.season == episode.season }
+        }
+        return list.contains { $0.id == episode.id } ? list : nil
     }
 
     /// The episode after [channel]'s when its season ends: the first of the next season, from the show's
