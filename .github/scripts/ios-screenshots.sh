@@ -13,6 +13,8 @@ if [ -z "$UDID" ]; then
 fi
 echo "Simulator: $UDID"
 xcrun simctl boot "$UDID" || true
+# Matters on the owner's MacBook, which isn't wiped after the run.
+trap 'xcrun simctl shutdown "$UDID" || true' EXIT
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
   --wifiBars 3 --cellularMode active --cellularBars 4 || true

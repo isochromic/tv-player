@@ -9,10 +9,16 @@ on:
       - 'ios/**'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Which Mac builds it (macbook = the owner's MacBook, which must be awake)
+        type: choice
+        options: [github, macbook]
+        default: github
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.mac == 'macbook' && fromJSON('["self-hosted","macOS","ARM64"]') || 'xcode-27' }}
     steps:
       - uses: actions/checkout@v4
 

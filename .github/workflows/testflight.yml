@@ -11,6 +11,12 @@ on:
       - 'ios/**'
       - '.github/workflows/testflight.yml'
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Which Mac builds it (macbook = the owner's MacBook, which must be awake)
+        type: choice
+        options: [github, macbook]
+        default: github
 
 concurrency: testflight
 
@@ -38,7 +44,7 @@ jobs:
             archive_signing: CODE_SIGNING_ALLOWED=NO
             entitlements: Mac/Kroma.entitlements
     name: Upload ${{ matrix.app }}
-    runs-on: xcode-27
+    runs-on: ${{ inputs.mac == 'macbook' && fromJSON('["self-hosted","macOS","ARM64"]') || 'xcode-27' }}
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
