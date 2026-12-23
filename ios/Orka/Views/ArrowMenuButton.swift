@@ -81,6 +81,9 @@ final class ArrowMenuControl: UIButton {
     /// Invisible strip under the row that the menu grows out of. The system puts the open menu at the strip's top left
     /// corner and starts the animation at its middle, so it begins at the word's left edge and is centered on the arrow.
     private let menuOrigin = UIView()
+    /// Lights the circle up while pressed.
+    private let glow = UIView()
+    private var pressedAt = Date.distantPast
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -100,7 +103,11 @@ final class ArrowMenuControl: UIButton {
         circle.isUserInteractionEnabled = false
         circle.isAccessibilityElement = false
         menuOrigin.isUserInteractionEnabled = false
+        glow.backgroundColor = .white
+        glow.alpha = 0
+        glow.isUserInteractionEnabled = false
         addSubview(circle)
+        circle.addSubview(glow)
         addSubview(menuOrigin)
     }
 
@@ -110,8 +117,37 @@ final class ArrowMenuControl: UIButton {
         super.layoutSubviews()
         let d = ArrowMenuButton.diameter
         circle.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+        glow.frame = circle.bounds
+        glow.layer.cornerRadius = d / 2
         circle.center = CGPoint(x: bounds.maxX - ArrowMenuButton.tapSize / 2, y: bounds.midY)
         menuOrigin.frame = CGRect(x: 0, y: bounds.maxY, width: 2 * circle.center.x, height: 16)
+    }
+
+    /// The circle lights up, swells and springs back like the app's other glass buttons (Alex, Dec 2026). Done here
+    /// because the touch lands on this button, never on the circle's own glass.
+    override var isHighlighted: Bool {
+        didSet {
+            guard isHighlighted != oldValue else { return }
+            if isHighlighted {
+                pressedAt = Date()
+                showPressed(true)
+            } else {
+                // A quick tap still gets a visible bounce.
+                let wait = max(0, 0.14 - Date().timeIntervalSince(pressedAt))
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                    guard let self, !self.isHighlighted else { return }
+                    self.showPressed(false)
+                }
+            }
+        }
+    }
+
+    private func showPressed(_ pressed: Bool) {
+        let swell: CGFloat = UIAccessibility.isReduceMotionEnabled ? 1 : 1.2
+        UIView.animate(springDuration: pressed ? 0.2 : 0.45, bounce: pressed ? 0.2 : 0.5, options: .allowUserInteraction) {
+            self.circle.transform = pressed ? CGAffineTransform(scaleX: swell, y: swell) : .identity
+            self.glow.alpha = pressed ? 0.25 : 0
+        }
     }
 
     override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
