@@ -539,22 +539,27 @@ final class VodModel {
             // A downloaded copy plays from the device (works offline); progress still goes to the server.
             let local = downloads.localURL(playlistId: p.id, itemId: itemId)
             let sid = Self.streamId(item, episode)
-            // The server's HLS carries one audio track: ask for the preferred language's from the start when the
-            // file's tracks are already known (show page episodes, movie page). Otherwise it's fixed once known.
+            // The server's HLS carries one audio track and at most one subtitle track: ask for the preferred ones from
+            // the start when the file's tracks are already known (show page episodes, movie page). Otherwise they're
+            // fixed once known (`learnServerTracks`).
             var audioIndex: Int?
+            var subtitle: SubtitleTrack?
+            serverTracks[sid] = nil
             if local == nil, mode == .hls {
-                let tracks = episode?.audioTracks ?? (episode == nil ? movieInfos[item.id]?.audioTracks : nil)
+                let audio = episode?.audioTracks ?? (episode == nil ? movieInfos[item.id]?.audioTracks : nil)
                     ?? fileInfo[sid]?.audioTracks ?? []
-                if tracks.count >= 2 {
-                    audioIndex = AudioLanguage.best(tracks, preferred: preferredAudioLanguage())?.id
-                    serverAudio[sid] = ServerAudio(tracks: tracks, selected: audioIndex ?? Self.defaultTrack(tracks)?.id)
-                } else {
-                    serverAudio[sid] = nil
+                let subs = episode?.subtitleTracks ?? (episode == nil ? movieInfos[item.id]?.subtitleTracks : nil)
+                    ?? fileInfo[sid]?.subtitleTracks ?? []
+                if audio.count >= 2 || !subs.isEmpty {
+                    audioIndex = audio.count >= 2 ? AudioLanguage.best(audio, preferred: preferredAudioLanguage())?.id : nil
+                    subtitle = SubtitleChoice.best(subs, language: preferredSubtitleLanguage())
+                    serverTracks[sid] = ServerTracks(audio: audio, selectedAudio: audioIndex ?? Self.defaultTrack(audio)?.id,
+                                                     subtitles: subs, selectedSubtitle: subtitle?.id)
                 }
             }
             address = local ?? JellyfinClient.streamURL(p, itemId: itemId, container: container, mode: mode,
                                                         playSessionId: session, deviceId: JellyfinDevice.current.id,
-                                                        audioStreamIndex: audioIndex)
+                                                        audioStreamIndex: audioIndex, subtitle: subtitle)
             serverSessions[sid] = ServerSession(playlist: p, itemId: itemId, sessionId: session,
                                                 transcoding: local == nil && mode == .hls)
         } else if let episode {
@@ -570,56 +575,60 @@ final class VodModel {
                        categoryId: "", epgId: nil, url: url.absoluteString)
     }
 
-    // MARK: Audio tracks of the server's converted streams (Jellyfin HLS)
+    // MARK: Audio and subtitle tracks of the server's converted streams (Jellyfin HLS)
 
-    struct ServerAudio: Equatable {
-        var tracks: [AudioTrack]
-        /// The track the stream carries (server stream index).
-        var selected: Int?
-    }
-    /// Per stream id, only for Jellyfin titles streamed as the server's HLS with two or more audio tracks.
-    private(set) var serverAudio: [String: ServerAudio] = [:]
-    /// The language to start in (the player's hand-picked one, else the setting). Set by AppModel.
+    /// Per stream id, only for Jellyfin titles streamed as the server's HLS (which carries one audio track and at
+    /// most one subtitle track, so switching means asking for the stream again).
+    private(set) var serverTracks: [String: ServerTracks] = [:]
+    /// The languages to start in (the player's hand-picked ones, else the settings). Set by AppModel.
     @ObservationIgnored var preferredAudioLanguage: @MainActor () -> String = { AudioLanguage.saved() }
-    /// Swaps the playing stream for one carrying the preferred language (when it was found out after starting).
-    @ObservationIgnored var onServerAudioFixed: (@MainActor (Channel) -> Void)?
+    /// Subtitles to turn on (two-letter code), nil = off.
+    @ObservationIgnored var preferredSubtitleLanguage: @MainActor () -> String? = { nil }
+    /// Swaps the playing stream for one carrying the preferred tracks (when they were found out after starting).
+    @ObservationIgnored var onServerTracksFixed: (@MainActor (Channel) -> Void)?
 
     private static func defaultTrack(_ tracks: [AudioTrack]) -> AudioTrack? {
         tracks.first(where: \.isDefault) ?? tracks.first
     }
 
-    /// The same movie or episode, with the server's stream carrying audio track [index]. Nil if it isn't
-    /// a server-converted Jellyfin stream.
-    func switchServerAudio(_ channel: Channel, to index: Int) -> Channel? {
+    /// The same movie or episode, with the server's stream carrying [wanted]'s audio and subtitle tracks. Nil if
+    /// it isn't a server-converted Jellyfin stream.
+    func switchServerTracks(_ channel: Channel, to wanted: ServerTracks) -> Channel? {
         let sid = channel.streamId
-        guard var audio = serverAudio[sid], audio.tracks.contains(where: { $0.id == index }),
-              var session = serverSessions[sid], session.transcoding,
+        guard serverTracks[sid] != nil, var session = serverSessions[sid], session.transcoding,
               let (item, episode) = nowPlaying[sid] else { return nil }
         let container = episode?.ext ?? (episode == nil ? item.ext : nil)
-        // A new play session: the server starts a fresh conversion instead of handing back the old track's parts.
+        let subtitle = wanted.subtitles.first { $0.id == wanted.selectedSubtitle }
+        // A new play session: the server starts a fresh conversion instead of handing back the old tracks' parts.
         let newSession = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         guard let url = JellyfinClient.streamURL(session.playlist, itemId: session.itemId, container: container, mode: .hls,
                                                  playSessionId: newSession, deviceId: JellyfinDevice.current.id,
-                                                 audioStreamIndex: index) else { return nil }
+                                                 audioStreamIndex: wanted.audio.count >= 2 ? wanted.selectedAudio : nil,
+                                                 subtitle: subtitle) else { return nil }
         session.sessionId = newSession
         serverSessions[sid] = session
-        audio.selected = index
-        serverAudio[sid] = audio
+        serverTracks[sid] = wanted
         var c = channel
         c.url = url.absoluteString
         return c
     }
 
     /// The file's tracks arrived after the stream started (Continue watching, Home): note them, and if the
-    /// preferred language isn't the one playing, switch to it.
-    private func learnServerAudio(_ channel: Channel, _ info: JellyfinMediaInfo) {
+    /// preferred language or subtitles aren't the ones playing, switch to them.
+    private func learnServerTracks(_ channel: Channel, _ info: JellyfinMediaInfo) {
         let sid = channel.streamId
-        guard serverAudio[sid] == nil, serverSessions[sid]?.transcoding == true, info.audioTracks.count >= 2 else { return }
-        let playing = Self.defaultTrack(info.audioTracks)?.id
-        serverAudio[sid] = ServerAudio(tracks: info.audioTracks, selected: playing)
-        if let best = AudioLanguage.best(info.audioTracks, preferred: preferredAudioLanguage()), best.id != playing,
-           let next = switchServerAudio(channel, to: best.id) {
-            onServerAudioFixed?(next)
+        guard serverTracks[sid] == nil, serverSessions[sid]?.transcoding == true,
+              info.audioTracks.count >= 2 || !info.subtitleTracks.isEmpty else { return }
+        let playing = ServerTracks(audio: info.audioTracks, selectedAudio: Self.defaultTrack(info.audioTracks)?.id,
+                                   subtitles: info.subtitleTracks, selectedSubtitle: nil)
+        serverTracks[sid] = playing
+        var wanted = playing
+        if info.audioTracks.count >= 2, let best = AudioLanguage.best(info.audioTracks, preferred: preferredAudioLanguage()) {
+            wanted.selectedAudio = best.id
+        }
+        wanted.selectedSubtitle = SubtitleChoice.best(info.subtitleTracks, language: preferredSubtitleLanguage())?.id
+        if wanted != playing, let next = switchServerTracks(channel, to: wanted) {
+            onServerTracksFixed?(next)
         }
     }
 
@@ -690,7 +699,7 @@ final class VodModel {
             }
             if self?.fileInfo[sid] == nil, let info = try? await client.mediaInfo(p, itemId: itemId) {
                 self?.fileInfo[sid] = info
-                self?.learnServerAudio(channel, info)
+                self?.learnServerTracks(channel, info)
             }
             if self?.segments[sid] == nil {
                 let list = await client.segments(p, itemId: itemId)
@@ -1207,4 +1216,13 @@ extension JellyfinDevice {
 extension Channel {
     /// A movie or episode played through the live player (see VodModel.channel(for:)).
     var isVod: Bool { streamId.hasPrefix("vod.") }
+}
+
+/// What a Jellyfin server-converted stream can carry, and what it carries now (server stream indexes).
+struct ServerTracks: Equatable {
+    var audio: [AudioTrack]
+    var selectedAudio: Int?
+    var subtitles: [SubtitleTrack]
+    /// nil = no subtitles.
+    var selectedSubtitle: Int?
 }

@@ -130,34 +130,36 @@ extension AppModel {
     }
 }
 
-// MARK: Audio language (Alex, Dec 2026)
+// MARK: Audio and subtitles (Alex, Dec 2026)
 
-/// "🔊 English ⌄" beside the title when the stream has two or more audio tracks.
-struct AudioTrackButton: View {
+extension PlayerModel {
+    /// The audio/subtitles button shows for every movie or episode (so a one-track file says so), and on live TV
+    /// when the stream has a choice.
+    var showsTrackButton: Bool { isVod || !audioTracks.isEmpty || !subtitleTracks.isEmpty }
+}
+
+/// The player's speech-bubble button: opens the audio and subtitle lists.
+struct TracksButton: View {
     let player: PlayerModel
+    var size: CGFloat = 44
     let action: () -> Void
 
     var body: some View {
-        let tracks = player.audioTracks
-        let current = tracks.first { $0.id == player.selectedAudioTrack }
+        let on = player.selectedSubtitleTrack != nil
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "speaker.wave.2.fill").font(.system(size: 12, weight: .semibold))
-                Text(current?.label ?? "Audio").font(.subheadline.weight(.semibold)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .contentShape(Capsule())
+            Image(systemName: on ? "captions.bubble.fill" : "captions.bubble")
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .frame(width: size, height: size)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .accessibilityLabel("Audio: \(current?.label ?? "choose a track")")
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("Audio and subtitles")
     }
 }
 
-/// The list of audio tracks; picking one switches to it (the language then sticks for the next episodes).
-struct AudioTrackList: View {
+/// Audio tracks and subtitles; picking one switches to it (the choice then sticks for the next episodes).
+struct TracksSheet: View {
     let player: PlayerModel
     let done: () -> Void
 
@@ -165,32 +167,43 @@ struct AudioTrackList: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(player.audioTracks) { track in
-                        Button {
-                            if track.id != player.selectedAudioTrack { player.selectAudioTrack(track.id) }
-                            done()
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(track.label).foregroundStyle(.primary)
-                                    if let d = track.detail ?? track.title, d != track.label {
-                                        Text(d).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                if track.id == player.selectedAudioTrack {
-                                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                    let audio = player.audioTracks
+                    if audio.isEmpty {
+                        Text("This video has one audio track.").foregroundStyle(.secondary)
                     }
+                    ForEach(audio) { track in
+                        row(track.label, detail: track.detail ?? track.title, selected: track.id == player.selectedAudioTrack) {
+                            if track.id != player.selectedAudioTrack { player.selectAudioTrack(track.id) }
+                        }
+                    }
+                } header: {
+                    Text("Audio")
                 } footer: {
-                    Text(Self.footer)
+                    Text(Self.audioFooter)
+                }
+                Section {
+                    let subs = player.subtitleTracks
+                    if subs.isEmpty {
+                        Text("This video has no subtitles.").foregroundStyle(.secondary)
+                    } else {
+                        row("Off", detail: nil, selected: player.selectedSubtitleTrack == nil) {
+                            player.selectSubtitleTrack(nil)
+                        }
+                        ForEach(subs) { track in
+                            row(track.label, detail: track.detail, selected: track.id == player.selectedSubtitleTrack) {
+                                player.selectSubtitleTrack(track.id)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Subtitles")
+                } footer: {
+                    if player.subtitleTracks.contains(where: \.isImage) {
+                        Text("PGS and DVD subtitles are pictures: from a server, the video is converted with them drawn in, so they can take a moment to start.")
+                    }
                 }
             }
-            .navigationTitle("Audio")
+            .navigationTitle("Audio and subtitles")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -202,9 +215,31 @@ struct AudioTrackList: View {
         }
     }
 
-    static var footer: String {
+    private func row(_ title: String, detail: String?, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            done()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(.primary)
+                    if let detail, detail != title {
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    static var audioFooter: String {
         let saved = AudioLanguage.saved()
         let name = saved.isEmpty ? "the file's default" : (AudioLanguage.name(saved) ?? saved)
-        return "Videos start in \(name) when they have it (Settings > Player > Audio language). A language picked here carries on to the next episodes."
+        return "Videos start in \(name) when they have it (Settings > Player > Audio language). What you pick here carries on to the next episodes."
     }
 }

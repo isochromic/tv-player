@@ -58,4 +58,33 @@ final class AudioTracksTests: XCTestCase {
                                               deviceId: "d", audioStreamIndex: 2)?.absoluteString ?? ""
         XCTAssertFalse(direct.contains("AudioStreamIndex"))
     }
+
+    func testSubtitles() {
+        let streams: [[String: Any]] = [
+            ["Type": "Subtitle", "Index": 3, "Language": "eng", "Codec": "subrip", "IsForced": true],
+            ["Type": "Subtitle", "Index": 4, "Language": "eng", "Codec": "PGSSUB"],
+            ["Type": "Subtitle", "Index": 5, "Language": "eng", "Codec": "subrip", "Title": "English SDH"],
+            ["Type": "Subtitle", "Index": 6, "Language": "eng", "Codec": "subrip", "IsExternal": true],
+            ["Type": "Subtitle", "Index": 7, "Language": "spa", "Codec": "ass"],
+        ]
+        let subs = JellyfinClient.subtitleTracks(streams)
+        XCTAssertEqual(subs.map(\.id), [3, 4, 5, 6, 7])
+        XCTAssertTrue(subs[1].isImage)
+        XCTAssertTrue(subs[2].isHearingImpaired)
+        XCTAssertEqual(subs[0].label, "English · Forced")
+        XCTAssertEqual(subs[3].detail, "SRT · separate file")
+        // Plain text English first, not forced, SDH or pictures.
+        XCTAssertEqual(SubtitleChoice.best(subs, language: "en")?.id, 6)
+        XCTAssertEqual(SubtitleChoice.best(subs, language: "es")?.id, 7)
+        XCTAssertNil(SubtitleChoice.best(subs, language: nil))
+
+        let p = Playlist(id: "j", name: "Den", server: "http://10.0.0.2:8096", username: "alex", password: "",
+                         jellyfin: JellyfinLogin(userId: "u", token: "t", serverId: "s"))
+        let text = JellyfinClient.streamURL(p, itemId: "abc", container: "mkv", mode: .hls, playSessionId: "x",
+                                            deviceId: "d", subtitle: subs[3])?.absoluteString ?? ""
+        XCTAssertTrue(text.contains("SubtitleStreamIndex=6") && text.contains("SubtitleMethod=Hls"))
+        let pgs = JellyfinClient.streamURL(p, itemId: "abc", container: "mkv", mode: .hls, playSessionId: "x",
+                                           deviceId: "d", subtitle: subs[1])?.absoluteString ?? ""
+        XCTAssertTrue(pgs.contains("SubtitleMethod=Encode"))
+    }
 }

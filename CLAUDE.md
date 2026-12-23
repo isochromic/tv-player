@@ -410,8 +410,15 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   its remoteBypass route), and Jellyfin's server HLS, which carries ONE track: `streamURL(audioStreamIndex:)` picks it, known
   up front from `Episode.audioTracks`/`MovieInfo.audioTracks`, else fixed once `mediaInfo` arrives (`learnServerAudio` →
   `player.replaceCurrent`); switching = new PlaySessionId + reload at the same spot (`VodModel.switchServerAudio`). A hand
-  pick (`audioOverride`) carries to later episodes until playback stops. UI: "🔊 English ⌄" capsule beside the title
-  (iPhone, `AudioTrackButton` → `AudioTrackList` sheet; shown only with 2+ tracks); Mac: speaker menu in the control bar.
+  pick (`audioOverride`) carries to later episodes until playback stops. 
+  Subtitles (Alex, Dec 2026): `SubtitleTrack`/`SubtitleChoice` (same file, tested), off by default; a hand pick
+  (`subtitleOverride`, "" = off) carries to later episodes. Sources: AVPlayer's legible group (AVPlayerLayer draws them),
+  AetherEngine (`selectSubtitleTrack`/`clearSubtitle`; the engine only decodes, `FFmpegSubtitles` in FFmpegPlayback.swift
+  draws `subtitleCues` against `clock.sourceTime`), and Jellyfin server HLS: `streamURL(subtitle:)` adds
+  `SubtitleStreamIndex` + `SubtitleMethod=Hls` (text, WebVTT rendition, selected after load) or `Encode` (PGS/DVD burned
+  in). Server lists win over the stream's own (`ServerTracks` in VodModel.swift, `serverTracksFor/Switch`). UI: one
+  speech-bubble button (`TracksButton` → `TracksSheet`, Audio + Subtitles sections) at the right of the title row, shown
+  for every movie/episode ("This video has one audio track") and for live TV with a choice; Mac: same in a control-bar menu.
   Android TV/tablets (Dec 2026): Favorites screen also shows the Jellyfin source's favorite Movies/Shows/Episodes above the
   channels (`vm.loadJellyfinFavorites`, `JellyfinFavoriteRows` in VodScreens.kt; hold OK on an episode removes it), like the iPhone's page.
   Android TV/tablets (Dec 2026): Settings > Playback > Audio language (Prefs `audio_language`, same choices; rules ported in
