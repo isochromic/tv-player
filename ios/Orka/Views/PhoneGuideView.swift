@@ -168,7 +168,9 @@ struct PhoneGuideView: View {
     private var pickedGroup: String? {
         let g = model.guideGroup
         if g != AppModel.allGroup && g != AppModel.favoritesGroup { return g }
-        return lastGroup
+        // Gone once the group is hidden, or another playlist without it is in use.
+        guard let last = lastGroup, model.isGroupVisible(last), (model.library.counts[last] ?? 0) > 0 else { return nil }
+        return last
     }
 
     private func chip(_ id: String, _ name: String, symbol: String? = nil) -> some View {

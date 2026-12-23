@@ -61,9 +61,12 @@ struct SportsView: View {
         if !live.isEmpty { section("Live now", live, showLeague: true) }
         let leagues = League.allCases.filter { !(model.games[$0] ?? []).isEmpty }
         if showsLeagueButtons, leagues.count > 1 { leagueButtons(leagues, proxy) }
-        // Each section's id is its league: what the buttons scroll to.
+        // What the buttons scroll to starts 10pt above the title, so it doesn't land right against the top bar.
         ForEach(leagues, id: \.self) { league in
             section(league.label, model.sorted(model.games[league] ?? []), showLeague: false)
+                .padding(.top, 10)
+                .id("jump-\(league.rawValue)")
+                .padding(.top, -10)
         }
         if model.games.isEmpty {
             if model.sportsLoading {
@@ -95,7 +98,7 @@ struct SportsView: View {
             ForEach(leagues, id: \.rawValue) { league in
                 Button {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
-                        proxy.scrollTo(league, anchor: .top)
+                        proxy.scrollTo("jump-\(league.rawValue)", anchor: .top)
                     }
                 } label: {
                     VStack(spacing: 6) {
