@@ -398,6 +398,16 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   Optional auto-skip (keys `auto_skip_intros` (intro+recap) / `auto_skip_credits`, both default OFF) uses the same Jellyfin
   segments as the Skip button, once per segment, with a "Skipped intro" note; credits skip = next episode if any, else
   segment end. iOS keys sync over iCloud (CloudMerge.keys).
+- Continue watching keeps the way you were watching (Alex, Dec 2026, all apps): `resumeVod(item, episode)` (AppModel / AppViewModel)
+  starts the episode at once as a one-item queue, then `episodesAround` lines up its season, or the whole show in its shuffled
+  order, without touching the video (`PlayerModel.surroundCurrent`; the playing item keeps its own channel, a rebuilt one would
+  start a second server session). Used by the Continue watching cards and a show page's Resume. Shuffle = a seed per show, not a
+  saved list: `ShuffleOrder.sorted` sorts by a hash of seed + episode id (`OrkaCore/ShuffleOrder.swift`, tested;
+  `data/ShuffleOrder.kt` must sort identically). The mark (`ShuffleMark` seed/on/updated, newest wins) is saved in
+  `vod_shuffle_<playlistId>` (iCloud-synced on Apple) and, for Jellyfin, in the user's display preferences on the server
+  (`/DisplayPreferences/kroma-shuffle-<showId>?client=Kroma`, CustomPrefs `kromaShuffle` = "1|seed|ms"), which is how Apple and
+  Android share it. IPTV logins have no such place: Apple devices share by iCloud, each Android device keeps its own. Picking an
+  episode by hand (any `playVod` without `shuffled`) turns the show's shuffle off.
 - Download season (Alex, Dec 2026, all apps): every episode of a season at one size. Rules `SeasonDownload` (OrkaCore
   Downloads.swift, tested; Android data/Downloads.kt): skip episodes already downloaded/downloading, optional "Only ones not
   watched", qualities judged by the season's best file, sizes summed (converted copy capped at the file size). TV/tablets: round
