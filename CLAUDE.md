@@ -417,8 +417,12 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   draws `subtitleCues` against `clock.sourceTime`), and Jellyfin server HLS: `streamURL(subtitle:)` adds
   `SubtitleStreamIndex` + `SubtitleMethod=Hls` (text, WebVTT rendition, selected after load) or `Encode` (PGS/DVD burned
   in). Server lists win over the stream's own (`ServerTracks` in VodModel.swift, `serverTracksFor/Switch`). UI: one
-  speech-bubble button (`TracksButton` → `TracksSheet`, Audio + Subtitles sections) at the right of the title row, shown
-  for every movie/episode ("This video has one audio track") and for live TV with a choice; Mac: same in a control-bar menu.
+  speech-bubble button (`TracksButton` → `TracksSheet`, Audio + Subtitles sections), shown for every movie/episode
+  ("This video has one audio track") and for live TV with a choice; Mac: same in a control-bar menu.
+  iPhone/iPad player layout (Alex's pick, Dec 2026, mockups "Kroma player controls mockups", option "Audio and ⋯ by the
+  timeline"): top row = (live ⌄) · AirPlay · Cast · PiP · ✕; right above the seek bar (live: above the buttons) a row with
+  the speech bubble and ⋯. ⋯ = our own drawn menu (`moreMenu`, stays open while the controls would hide; tap outside closes):
+  channel star or Jellyfin heart, Download (`DownloadButton`), Lock screen.
   Android TV/tablets (Dec 2026): Favorites screen also shows the Jellyfin source's favorite Movies/Shows/Episodes above the
   channels (`vm.loadJellyfinFavorites`, `JellyfinFavoriteRows` in VodScreens.kt; hold OK on an episode removes it), like the iPhone's page.
   Android TV/tablets (Dec 2026): Settings > Playback > Audio language (Prefs `audio_language`, same choices; rules ported in
