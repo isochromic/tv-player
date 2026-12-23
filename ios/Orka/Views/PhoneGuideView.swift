@@ -20,6 +20,7 @@ struct PhoneGuideView: View {
     @State private var built = false
     @State private var windowStart = PhoneGuideView.defaultStart()
     @State private var slider = GuideSlide()
+    @State private var scroller = FastScrollState()
     @State private var schedule: ScheduleTarget?
 
     /// Logo with the channel's name under it (Alex, Dec 2026, "Fix 2 + 5" on the guide mockups canvas).
@@ -100,6 +101,11 @@ struct PhoneGuideView: View {
             .overlay(alignment: .bottomTrailing) { nowButton(pps: pps) }
         }
         .miniPlayerInset()
+        .onChange(of: model.liveTVReset) { _, _ in
+            // Live TV tapped again while open: back to now (the grid also scrolls to the top).
+            slider.x = 0
+            withAnimation(.snappy) { windowStart = Self.defaultStart() }
+        }
         .onAppear {
             // Back after a while and the shown hours are over: start from now again.
             if Date() > windowStart.addingTimeInterval(span) { windowStart = Self.defaultStart() }
@@ -114,6 +120,7 @@ struct PhoneGuideView: View {
                         Color.clear.frame(height: 0).id("top")
                         ForEach(list) { ch in
                             LogoCell(channel: ch, queue: list)
+                                .id(ch.id)
                         }
                     }
                     .frame(width: Self.logoColumn)
@@ -135,7 +142,21 @@ struct PhoneGuideView: View {
             }
             .simultaneousGesture(swipe(pps: pps))
             .simultaneousGesture(pinch)
+            // Where the list is, for the fast scroller's thumb. Kept in its own observable object, so
+            // scrolling redraws only the thumb, never this view.
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                let range = g.contentSize.height - g.containerSize.height
+                return range > 0 ? min(1, max(0, (g.contentOffset.y + g.contentInsets.top) / range)) : 0
+            } action: { _, f in
+                if !scroller.dragging { scroller.fraction = f }
+            }
+            .overlay(alignment: .trailing) {
+                if list.count > 30 {
+                    FastScroller(state: scroller, list: list) { ch in proxy.scrollTo(ch.id, anchor: .top) }
+                }
+            }
             .onChange(of: model.guideGroup) { _, _ in proxy.scrollTo("top", anchor: .top) }
+            .onChange(of: model.liveTVReset) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
         }
     }
 
@@ -367,6 +388,73 @@ struct PhoneGuideView: View {
 
 /// The sideways slide while swiping. Only `Sliding` reads `x`, so moving a finger redraws nothing but
 /// the offset (not the screen, not the rows).
+@Observable
+final class FastScrollState {
+    var fraction: CGFloat = 0
+    var dragging = false
+}
+
+/// Fast scroller (Alex, Dec 2026): a thumb on the right edge that follows the list. Touch and hold it,
+/// then drag up or down to jump through the channels; a bubble shows the channel you're at.
+/// Only the thumb takes touches until a drag starts, so the grid under the edge still works.
+private struct FastScroller: View {
+    let state: FastScrollState
+    let list: [Channel]
+    let jump: (Channel) -> Void
+    @State private var held = false
+    @State private var index = -1
+    private let thumb: CGFloat = 44
+
+    var body: some View {
+        GeometryReader { geo in
+            let track = max(1, geo.size.height - thumb - 16)
+            let top = 8 + state.fraction * track
+            ZStack(alignment: .topTrailing) {
+                if held, list.indices.contains(index) {
+                    Text(ChannelSearch.withoutPrefix(list[index].name))
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .frame(maxWidth: 220)
+                        .glassEffect(.regular, in: .capsule)
+                        .offset(x: -30, y: top + (thumb - 34) / 2)
+                        .allowsHitTesting(false)
+                }
+                Capsule()
+                    .fill(.white.opacity(held ? 0.85 : 0.35))
+                    .frame(width: held ? 8 : 5, height: thumb)
+                    .frame(width: 30, height: thumb)
+                    .contentShape(Rectangle())
+                    .offset(y: top)
+                    .gesture(
+                        LongPressGesture(minimumDuration: 0.2)
+                            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("fastScroller")))
+                            .onChanged { value in
+                                guard case .second(true, let drag) = value else { return }
+                                if !held { held = true; state.dragging = true }
+                                guard let drag else { return }
+                                let f = min(1, max(0, (drag.location.y - 8 - thumb / 2) / track))
+                                state.fraction = f
+                                let i = min(list.count - 1, Int(f * CGFloat(list.count - 1) + 0.5))
+                                if i != index { index = i; jump(list[i]) }
+                            }
+                            .onEnded { _ in
+                                held = false
+                                state.dragging = false
+                                index = -1
+                            }
+                    )
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topTrailing)
+            .coordinateSpace(.named("fastScroller"))
+        }
+        .frame(width: 260)
+        .animation(.snappy(duration: 0.15), value: held)
+        .sensoryFeedback(.selection, trigger: index) { _, new in new >= 0 }
+    }
+}
+
 @Observable
 final class GuideSlide {
     var x: CGFloat = 0

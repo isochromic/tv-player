@@ -106,13 +106,15 @@ Movies and Series must NEVER sync at launch: they are separate `ContentKind` syn
 below), started from Settings > Library or the Movies/Shows screens, on both Android and iOS.
 
 **iOS UX decisions:** opens to Home (live/upcoming games summary, recently watched, favorites);
-tabs Home (plain "Home" large title — no logo in the UI, per Apple's guidance), Live TV (tab named "Guide" until Dec 2026; code still says guide; Mac and TV keep "Guide"), Sports, Favorites, Search; Settings is a sheet from Home.
+tabs Home (plain "Home" large title — no logo in the UI, per Apple's guidance), Live TV (named "Guide" until Dec 2026; code still says guide; since 23 Dec 2026 iPad, Mac and Android TV say "Live TV" too, Alex), Sports, Favorites, Search; Settings is a sheet from Home.
 The iPhone Live TV tab is its OWN design (Alex, Dec 2026, "mini grid"; mockups artifact "Kroma iPhone guide mockups"):
 `Views/PhoneGuideView.swift`, a compact time grid (92pt column: logo + channel name under it, name without the "EN|" tag via
 `ChannelSearch.withoutPrefix`; logos under 3:1 on the dark tile (WCAG AA for graphics, `OrkaCore/LogoContrast.swift`, tested; see-through
 logos only) are drawn white via `ChannelLogo(adaptive:)` → `RemoteImage.whiteIfDark`, Alex's "Fix 2 + 5"; 2 hours across, pinch = 1–4 h saved in `phone_guide_hours`,
 lime now line, only three pills (Alex, Dec 2026: ♥ Favorites icon, All channels, and the group last picked with the Groups button; no filter field, the magnifying glass searches channels), "Today ⌄" jump menu, "Now" button). Swipe sideways = move in time, settling on a quarter hour;
-only `GuideSlide.x` changes while the finger moves (rows redraw once it settles; keep it so). Tap a logo = watch, hold =
+only `GuideSlide.x` changes while the finger moves (rows redraw once it settles; keep it so). Tapping the Live TV tab while it is open scrolls to the top and back to now (`AppModel.liveTVReset`, set from
+the tab selection binding in RootView). Fast scroller (Alex, Dec 2026): `FastScroller` thumb on the right edge (lists over 30
+channels), hold 0.2s then drag; a bubble names the channel; thumb position in `FastScrollState` so scrolling redraws only it. Tap a logo = watch, hold =
 favorite, tap a program = `ChannelScheduleSheet` (today/tomorrow, Watch, Favorite). iPad narrow windows and the Mac's List
 mode still use the old list `GuideView` (group tiles, one list with pinned group headers); its empty/loading states are
 `GuideView.States`, shared with the grid.

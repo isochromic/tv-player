@@ -98,7 +98,7 @@ import java.util.concurrent.TimeUnit
 
 enum class Section(val label: String) {
     HOME("Home"),
-    GUIDE("TV Guide"),
+    GUIDE("Live TV"),
     SPORTS("Sports"),
     MOVIES("Movies"),
     SHOWS("Shows"),

@@ -132,6 +132,8 @@ final class AppModel {
     }
     var searchQuery = ""
     var guideGroup = AppModel.allGroup
+    /// Goes up each time the iPhone's Live TV tab is tapped while already open: the guide scrolls to the top and back to now.
+    var liveTVReset = 0
 
     // MARK: Playlists
     private(set) var playlists: [Playlist] = []
