@@ -538,7 +538,7 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   launch args `-orka*`). Android is started through the exported `.OrkaLauncher` alias (MainActivity
   isn't exported, so `am start` of it is refused); the script then drives the remote with
   `adb shell input keyevent`. iOS relaunches per screen and waits for `tmp/orka_demo_ready`.
-- `which` = `ios-titles` photographs only a movie page and a show page (iPhone, then iPad) from Jellyfin's public demo server (`-orkaJellyfin`, `-orkaTitle`).
+- `which` = `ios-titles` photographs only a movie page and a show page (iPhone, then iPad) from Jellyfin's public demo server (`-orkaJellyfin`, `-orkaTitle`). **No horror titles** (Alex's rule, Dec 2026) in example pictures, screenshots or mockups: the pick skips them; check rows and grids by eye too.
 - Debug builds skip the automatic update check (their version number is a throwaway).
 - Search on the TV: don't press RIGHT into the search box in the script (opens the keyboard).
 - Both apps show the real guide (XMLTV) and live ESPN data from the runners' internet access.
