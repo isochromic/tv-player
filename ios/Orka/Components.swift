@@ -212,20 +212,23 @@ struct TeamLine: View {
     let game: Game
     let showScore: Bool
     var big = false
+    /// Half-width cards (iPhone Sports): smaller, and no win-loss record.
+    var compact = false
 
     var body: some View {
         let other = team.home ? game.away : game.home
         let leading = showScore && game.state == .post && (Int(team.score ?? "") ?? 0) > (Int(other.score ?? "") ?? 0)
-        HStack(spacing: 10) {
-            TeamLogo(team: team.team, size: big ? 40 : 24)
+        HStack(spacing: compact ? 8 : 10) {
+            TeamLogo(team: team.team, size: big ? 40 : (compact ? 22 : 24))
             Text(big ? team.team.displayName : team.team.shortName)
-                .font(big ? Font.title3 : Font.body)
+                .font(big ? Font.title3 : (compact ? Font.subheadline : Font.body))
                 .fontWeight(leading ? Font.Weight.bold : Font.Weight.medium)
                 .lineLimit(1)
-            Spacer(minLength: 8)
+                .minimumScaleFactor(compact ? 0.8 : 1)
+            Spacer(minLength: compact ? 4 : 8)
             if showScore, let score = team.score {
                 Text(score).font(big ? Font.title.bold() : Font.headline.bold()).monospacedDigit()
-            } else if game.state == .pre, let record = team.record {
+            } else if !compact, game.state == .pre, let record = team.record {
                 Text(record).font(big ? Font.subheadline : Font.caption).foregroundStyle(.secondary)
             }
         }
@@ -252,37 +255,47 @@ struct TeamLogo: View {
 struct GameCard: View {
     @Environment(AppModel.self) private var model
     let game: Game
+    /// Half-width version for two columns (iPhone Sports): one network and no team records.
+    var compact = false
+    /// Off where the section's title already names the league.
+    var showLeague = true
 
     var body: some View {
         let showScore = model.showScores && game.state != .pre
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(game.league.label).font(.caption).foregroundStyle(.secondary)
-                Spacer()
+        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+            HStack(spacing: compact ? 4 : nil) {
+                if showLeague {
+                    Text(game.league.label).font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
                 StatusLabel(game: game)
             }
-            TeamLine(team: game.away, game: game, showScore: showScore)
-            TeamLine(team: game.home, game: game, showScore: showScore)
+            .lineLimit(1)
+            .minimumScaleFactor(compact ? 0.8 : 1)
+            TeamLine(team: game.away, game: game, showScore: showScore, compact: compact)
+            TeamLine(team: game.home, game: game, showScore: showScore, compact: compact)
             Text(footer)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(14)
+        .padding(compact ? 12 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(cornerRadius: 22)
+        .glassCard(cornerRadius: compact ? 20 : 22)
         .contentShape(Rectangle())
     }
 
     private var footer: String {
-        let net = game.networks.prefix(2).joined(separator: ", ")
+        let net = game.networks.prefix(compact ? 1 : 2).joined(separator: ", ")
         var parts: [String] = []
         if !net.isEmpty { parts.append(net) }
         if model.matcher != nil {
             let n = model.channels(for: game).count
-            parts.append(n == 0 ? "No channel found" : (n == 1 ? "1 channel" : "\(n) channels"))
+            parts.append(n == 0 ? (compact ? "No channel" : "No channel found") : (n == 1 ? "1 channel" : "\(n) channels"))
         }
-        return parts.joined(separator: "  ·  ")
+        // A blank line rather than nothing, so cards side by side stay the same height.
+        if compact, parts.isEmpty { return " " }
+        return parts.joined(separator: compact ? " · " : "  ·  ")
     }
 }
 

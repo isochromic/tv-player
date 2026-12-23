@@ -25,8 +25,11 @@ ship them as installable builds.
   thread in `rebuildVisible` (use them as `remember` keys: `vm.matcherVersion`, `vm.channelIndex`).
 - After pushing, check the run at https://github.com/isochromic/tv-player/actions and fix
   any compile errors before telling the owner a build is ready.
-- **Push straight to `main`** (owner's choice, "Option A"): even when a session is
-  assigned a `claude/...` branch, put finished work on `main` so it builds, then
+- **Don't start builds on your own** (Alex, 23 Dec 2026): make the change, hold the build, remind Alex what is waiting
+  and ask; build only on Alex's go-ahead. A push to `main` that touches app code starts a build by itself, so keep
+  finished work on its `claude/...` branch until then (iPhone changes there build nothing; `app/**` changes start `android-check.yml`,
+  so put `[skip ci]` in that commit message).
+- **After the go-ahead, push straight to `main`** (owner's choice, "Option A"): it builds from there; then
   confirm the Actions run succeeded. No pull requests needed. If the app is ever
   opened to other users, switch to PRs plus separate test vs stable releases.
 - If the owner enables wireless debugging on a box, `adb connect <ip>:5555`, then
@@ -124,6 +127,8 @@ iPad navigation (Alex, Dec 2026; mockups artifact "Kroma iPad navigation mockups
 server's other libraries (`TabSection` "More from <server>", `AppTab.padLibrary(id)` → `PadLibraryTab`) are
 `.tabPlacement(.sidebarOnly)`. No Home ⌄ menu, no Home Settings/Search buttons and no per-screen Search button on iPad
 (`Device.isPad` in HomeView / `SearchButtonModifier`). iPhone unchanged.
+iPhone Sports (Alex, Dec 2026): Live now and the league sections are two columns (`SportsView.twoColumns`, `GameCard(compact:)`: no
+team records, one network, league name only in Live now); My teams stays full width. iPad, Mac and accessibility text sizes keep one column.
 Back out of the player = mini player bar above the tab bar. Long lists use light `listPanel`
 instead of glass for smoothness; glass is for cards, controls and the mini player.
 
