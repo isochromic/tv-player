@@ -38,8 +38,7 @@ struct SportsView: View {
             .scrollIndicators(.hidden)
             .miniPlayerInset()
             .background(OrkaBackground())
-            .navigationTitle("Sports")
-            .largeNavigationTitle()
+            .tabTitle("Sports")
             .refreshable { await model.refreshSports() }
             .navigationDestination(for: Game.self) { GameDetailView(game: $0) }
             .searchButton {

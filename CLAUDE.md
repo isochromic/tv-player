@@ -248,7 +248,7 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
 - Spotlight look (Alex's "Spotlight Concept AFA", Dec 2026, like the Apple TV app; canvas row "as I'd build it"):
   iPhone Spotlight ~60% of the screen (`artHeight`), chips/title/subtitle/Watch button/dots centered, the kind starts
   the subtitle ("Movies · 2024"); "Home" (Krona 28) is back in the top row, level with Search/Settings. All other iPhone
-  tabs use `toolbarTitleDisplayMode(.inlineLarge)` (`largeNavigationTitle()`), so their titles sit beside their buttons.
+  tabs use `tabTitle()`, so their titles sit beside their buttons; Home's word (not its pill) lines up with them.
   TV still uses the earlier "option 4" (no Home title, kind chip leading each slide). The art fills the whole slide: Movies/Shows = wide backdrop (TMDB's when trending, else
   the provider's `get_vod_info`/`get_series_info` backdrop, asked for only when that slide shows, `loadBackdrop`; poster
   until then / when none), Sports = the two ESPN team colors (`Team.color`, near-black/white skipped) split diagonally
@@ -343,7 +343,7 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   AirPlay (`AirPlayButton`, all streams), and for Jellyfin titles a heart (server favorite of the movie/show,
   `vod.toggleFavorite`) and `DownloadButton`. Skip intro/recap/credits (`SkipSegmentButton`, `Views/PlayerExtras.swift`)
   from `/MediaSegments/{id}` (Jellyfin 10.10+, Intro Skipper fills it), else Intro Skipper's `/Episode/{id}/IntroSkipperSegments`
-  or `/IntroTimestamps/v1`; in an episode's credits with a next one queued it says "Next episode". Nav titles: Krona 24 (was 28).
+  or `/IntroTimestamps/v1`; in an episode's credits with a next one queued it says "Next episode".
 - Chromecast (iPhone only, Alex OK'd Google's kit, Dec 2026): SPM `GoogleCast` (SRG SSR mirror of Google's dynamic
   xcframework, exactVersion in project.yml, Orka target only) + NSBonjourServices `_googlecast._tcp`/`_CC1AD845._googlecast._tcp`.
   `Orka/CastController.swift` (`#if canImport(GoogleCast)`): Cast kit set up only when a player shows `CastButton`, discovery
@@ -566,8 +566,11 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
 - Fonts: Inter for all text (static TTFs in `res/font`, applied via `LocalTextStyle` in `Theme.kt`);
   **Krona One** (brand font, `res/font/krona_one.ttf`, `KronaOne` in `Theme.kt`; iOS
   `ios/Orka/Fonts/KronaOne-Regular.ttf` via `UIAppFonts`, `Brand.font(...)`) only for the name
-  (menu wordmark, About, Welcome, TV banner) and screen titles (`ScreenTitle`; iOS navigation titles
-  via `Brand.styleNavigationTitles()`). One weight, very wide: never use it for body text or lists.
+  (menu wordmark, About, Welcome, TV banner) and screen titles (`ScreenTitle`) on Android. One weight, very wide:
+  never use it for body text or lists. On iPhone/iPad it is for **tab titles only** (Alex, Dec 2026), not page titles,
+  About or Welcome: use `.tabTitle("...")` for a tab (iPhone draws `TabTitleText`, the same text as Home's pill, as a
+  toolbar item because the system title lost the font on Live TV; iPad keeps the system large title) and `.tabOrPageTitle`
+  for pages that are tabs only on iPad. Pages that show their own name (movie, show) use `.hiddenNavigationTitle`.
 - Internal names (`OrkaCore`, `ios/Orka/`, the Xcode target/scheme `Orka`, `.OrkaLauncher`,
   `OrkaIcons`, `OrkaDemo`) are leftovers from the Orka name and are kept on purpose:
   renaming them gains nothing visible and risks breaking builds, the launcher alias or the screenshot scripts.

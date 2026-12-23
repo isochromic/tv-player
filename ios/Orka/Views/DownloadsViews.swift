@@ -98,8 +98,7 @@ struct DownloadsView: View {
         .scrollContentBackground(.hidden)
         .miniPlayerInset()
         .background(OrkaBackground())
-        .navigationTitle("Downloads")
-        .largeNavigationTitle()
+        .tabOrPageTitle("Downloads")
         .navigationDestination(for: DownloadedShowRoute.self) { DownloadedShowView(route: $0) }
         .task {
             dl.loadIfNeeded()

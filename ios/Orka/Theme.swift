@@ -41,14 +41,15 @@ enum Brand {
     static let live = Color(hex: 0xFF4D4D)
     static let star = Color(hex: 0xFFC94D)
 
-    /// Krona One, the Kroma brand font (bundled, listed under UIAppFonts). Used for the name and
-    /// screen titles only; everything else stays in the system font. Scales with Dynamic Type.
+    /// Krona One, the Kroma brand font (bundled, listed under UIAppFonts). Used for tab
+    /// titles only (Alex, Dec 2026); everything else stays in the system font. Scales with Dynamic Type.
     static let fontName = "KronaOne-Regular"
     static func font(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
         .custom(fontName, size: size, relativeTo: style)
     }
 
-    /// Puts screen titles (the big "Home", "Guide"... and the small ones while scrolling) in Krona One.
+    /// Puts the system's large titles in Krona One. Only iPad tabs use those (`tabTitle`; the iPhone draws its
+    /// own `TabTitleText`). The small centered titles of other pages keep the system font.
     static func styleNavigationTitles() {
         #if os(iOS)
         let bar = UINavigationBar.appearance()
@@ -56,10 +57,22 @@ enum Brand {
         if let large = UIFont(name: fontName, size: 22) {
             bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large, maximumPointSize: 26)]
         }
-        if let small = UIFont(name: fontName, size: 16) {
-            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small, maximumPointSize: 19)]
-        }
         #endif
+    }
+}
+
+/// The text of a tab's title, the same on Home and every other tab. Krona One is very wide, so big Dynamic
+/// Type sizes stop growing it.
+struct TabTitleText: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(Brand.font(22, relativeTo: .largeTitle))
+            .dynamicTypeSize(...DynamicTypeSize.large)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

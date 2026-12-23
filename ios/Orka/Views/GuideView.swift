@@ -44,8 +44,7 @@ struct GuideView: View {
             }
             .miniPlayerInset()
             .background(OrkaBackground())
-            .navigationTitle(model.groupName(model.guideGroup))
-            .largeNavigationTitle()
+            .tabTitle(model.groupName(model.guideGroup))
             .searchable(text: $filter, prompt: isAll ? "Filter channels" : "Filter this group")
             .sheet(isPresented: $showGroups) { GroupPicker() }
             .searchButton {

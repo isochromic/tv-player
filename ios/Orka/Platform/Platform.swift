@@ -53,15 +53,50 @@ extension ToolbarItemPlacement {
 }
 
 extension View {
-    /// Big scrolling title on iPhone.
-    /// The screen's big title sits in the top row, level with the toolbar buttons (Search...), the
-    /// way Home's own title row does (Alex, Dec 2026; like the Apple TV app). It no longer sits
-    /// on its own line under the buttons.
-    func largeNavigationTitle() -> some View {
+    /// A tab's title: the brand font, at the left of the top row, level with the buttons.
+    /// On iPhone we draw it ourselves (`TabTitleText`, the same text Home uses), so every tab has the same font,
+    /// size and left edge. The system title lost the brand font on Live TV, which hides the bar's background.
+    @ViewBuilder
+    func tabTitle(_ title: String) -> some View {
         #if os(iOS)
-        toolbarTitleDisplayMode(.inlineLarge)
+        if Device.isPad {
+            navigationTitle(title).toolbarTitleDisplayMode(.inlineLarge)
+        } else {
+            self
+                .hiddenNavigationTitle(title)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        TabTitleText(title: title)
+                            .fixedSize()
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+        }
         #else
-        self
+        navigationTitle(title)
+        #endif
+    }
+
+    /// Favorites, Downloads and the server's other libraries: tabs on iPad (so a tab title there), but pages
+    /// opened from Home on iPhone (a small centered title in the system font). `isTab` false = never a tab.
+    @ViewBuilder
+    func tabOrPageTitle(_ title: String, isTab: Bool = true) -> some View {
+        if Device.isPad && isTab {
+            tabTitle(title)
+        } else {
+            navigationTitle(title).inlineNavigationTitle()
+        }
+    }
+
+    /// Names the page (back button menu, VoiceOver) without showing the name in the top bar, for pages that
+    /// already show it themselves.
+    func hiddenNavigationTitle(_ title: String) -> some View {
+        #if os(iOS)
+        navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(removing: .title)
+        #else
+        navigationTitle(title)
         #endif
     }
 

@@ -47,6 +47,8 @@ shot 02-home 3
 launch -orkaTab guide;                          wait_ready 30; shot 03-guide 3
 launch -orkaTab guide -orkaGuideGroup USA;      wait_ready 30; shot 04-guide-usa 3
 launch -orkaTab sports;                         wait_ready 30; shot 05-sports 4
+launch -orkaTab movies;                         wait_ready 30; shot 05b-movies 3
+launch -orkaTab shows;                          wait_ready 30; shot 05c-shows 3
 launch -orkaTab favorites;                      wait_ready 30; shot 06-favorites 3
 launch -orkaTab search -orkaSearch news;        wait_ready 30; shot 07-search 3
 launch -orkaTab home -orkaSettings 1;           wait_ready 30; shot 08-settings 3

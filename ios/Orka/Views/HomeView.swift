@@ -110,8 +110,7 @@ struct HomeView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .navigationTitle("Home")
-        .largeNavigationTitle()
+        .tabTitle("Home")
     }
 
     #if os(iOS)
@@ -140,13 +139,9 @@ struct HomeView: View {
     private func titleRow(top: CGFloat) -> some View {
         if Device.isPad {
             // iPad: a plain title. The sidebar already holds every place, Settings and Search (Alex, Dec 2026).
-            Text("Home")
-                .font(Brand.font(22, relativeTo: .largeTitle))
-                .dynamicTypeSize(...DynamicTypeSize.large)
-                .foregroundStyle(.white)
+            TabTitleText(title: "Home")
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
                 .frame(height: 44)
-                .accessibilityAddTraits(.isHeader)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.top, top)
@@ -181,6 +176,9 @@ struct HomeView: View {
     }
     #endif
 
+    /// Room between the pill's edge and its text.
+    private static let pillInset: CGFloat = 11
+
     /// "Home ⌄" (like UHF): a menu that jumps to the other tabs.
     private var homeMenu: some View {
         Menu {
@@ -199,18 +197,19 @@ struct HomeView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Text("Home")
-                    .font(Brand.font(22, relativeTo: .largeTitle))
+                TabTitleText(title: "Home")
                 Image(systemName: "chevron.down")
                     .font(.body.weight(.bold))
             }
-            // Same cap as the other screen titles (Brand.styleNavigationTitles): big text sizes stop growing it.
+            // Same cap as the title text: big text sizes stop growing the arrow too.
             .dynamicTypeSize(...DynamicTypeSize.large)
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Self.pillInset)
             .padding(.vertical, 4)
             .glassEffect(.regular.interactive(), in: Capsule())
+            // The word "Home", not the pill around it, starts where the other tabs' titles do (Alex, Dec 2026).
+            .padding(.leading, -Self.pillInset)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Home. Go to another tab")

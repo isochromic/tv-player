@@ -102,8 +102,7 @@ struct ShowPageView: View {
         }
         .miniPlayerInset()
         .background(OrkaBackground())
-        .navigationTitle(item.name)
-        .inlineNavigationTitle()
+        .hiddenNavigationTitle(item.name)
         .navigationDestination(item: $openSeason) { route in
             if let s = series {
                 SeasonPageView(item: item, info: s, start: route.number)

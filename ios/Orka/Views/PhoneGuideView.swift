@@ -49,8 +49,7 @@ struct PhoneGuideView: View {
             // The chips aren't in a scroll view that reaches the bar, so the bar's own background showed as a band
             // ending in a line just above them (Alex, Dec 2026). Let the page background run up behind the bar.
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-            .navigationTitle("Live TV")
-            .largeNavigationTitle()
+            .tabTitle("Live TV")
             .searchable(text: $filter, prompt: model.guideGroup == AppModel.allGroup ? "Filter channels" : "Filter this group")
             .sheet(isPresented: $showGroups) { GroupPicker() }
             .sheet(item: $schedule) { t in
