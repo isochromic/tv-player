@@ -6,6 +6,9 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var path = NavigationPath()
     @AppStorage(TabLayout.key) private var tabLayout: TabLayout = .separate
+    #if os(iOS)
+    @State private var homeMenuOpener = ArrowMenuOpener()
+    #endif
 
     /// iPhone: Favorites moved off the tab bar (Movies and Shows took its place), so push it here.
     private func showFavorites() {
@@ -174,53 +177,46 @@ struct HomeView: View {
         // Level with the navigation-bar buttons of the other tabs (it sat a few points lower).
         .padding(.top, top)
     }
-    #endif
-
-    /// The round button behind Home's arrow.
-    private static let arrowSize: CGFloat = 32
 
     /// "Home" as plain text like the other tabs' titles, then a small round arrow button (Alex, Dec 2026).
-    /// Both are one menu that jumps to the other tabs, so a tap on either opens it.
+    /// A tap on either opens the menu; only the arrow's circle animates, the word stays still.
     private var homeMenu: some View {
-        Menu {
-            Section("Go to") {
-                Button { model.tab = .guide } label: { Label("Live TV", systemImage: "dot.radiowaves.left.and.right") }
-                Button { model.tab = .sports } label: { Label("Sports", systemImage: "sportscourt") }
-                Button { model.tab = tabLayout == .library && !Device.isPad ? .library : .movies } label: { Label("Movies", systemImage: "film") }
-                Button { model.tab = tabLayout == .library && !Device.isPad ? .library : .shows } label: { Label("Shows", systemImage: "tv") }
-            }
-            OtherLibrariesMenuSection(open: showLibrary)
-            Section {
-                Button(action: showFavorites) { Label("Favorites", systemImage: "heart") }
-                if model.playlists.contains(where: \.isJellyfin) {
-                    Button(action: showDownloads) { Label("Downloads", systemImage: "arrow.down.circle") }
-                }
-            }
-        } label: {
-            HStack(spacing: 10) {
-                TabTitleText(title: "Home")
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-                Image(systemName: "chevron.down")
-                    .font(.subheadline.weight(.bold))
-                    .frame(width: Self.arrowSize, height: Self.arrowSize)
-            }
-            // Same cap as the title text: big text sizes stop growing the arrow too.
-            .dynamicTypeSize(...DynamicTypeSize.large)
-            .foregroundStyle(.white)
-            // As tall as the buttons beside it, and the gap between word and arrow counts too.
-            .frame(height: 44)
-            .contentShape(Rectangle())
+        // The arrow's view is 6pt wider than its circle on each side, so the visible gap is 10pt.
+        HStack(spacing: 0) {
+            TabTitleText(title: "Home")
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                .padding(.trailing, 4)
+                .frame(height: 44)
+                .contentShape(Rectangle())
+                .onTapGesture { homeMenuOpener.open() }
+            ArrowMenuButton(sections: homeMenuSections, tint: model.accent, label: "Go to another tab",
+                            opener: homeMenuOpener)
         }
-        .buttonStyle(.plain)
-        // Behind the menu, not in its label: glass on one part of a menu's label lands in the wrong spot.
-        .background(alignment: .trailing) {
-            Color.clear
-                .frame(width: Self.arrowSize, height: Self.arrowSize)
-                .glassEffect(.regular, in: Circle())
-        }
-        .accessibilityLabel("Home. Go to another tab")
-        .accessibilityAddTraits(.isHeader)
     }
+
+    /// The other tabs (like UHF), the Jellyfin server's other libraries, then Favorites and Downloads.
+    private var homeMenuSections: [ArrowMenuSection] {
+        var sections = [ArrowMenuSection(title: "Go to", items: [
+            ArrowMenuItem(title: "Live TV", symbol: "dot.radiowaves.left.and.right") { model.tab = .guide },
+            ArrowMenuItem(title: "Sports", symbol: "sportscourt") { model.tab = .sports },
+            ArrowMenuItem(title: "Movies", symbol: "film") { model.tab = tabLayout == .library ? .library : .movies },
+            ArrowMenuItem(title: "Shows", symbol: "tv") { model.tab = tabLayout == .library ? .library : .shows },
+        ])]
+        let libraries = model.vod.otherLibraries
+        if !libraries.isEmpty {
+            sections.append(ArrowMenuSection(title: "More from \(model.libraryServer?.name ?? "Jellyfin")",
+                                             items: libraries.map { lib in
+                ArrowMenuItem(title: lib.name, symbol: LibraryIcon.name(lib)) { showLibrary(lib) }
+            }))
+        }
+        var places = [ArrowMenuItem(title: "Favorites", symbol: "heart", action: showFavorites)]
+        if model.playlists.contains(where: \.isJellyfin) {
+            places.append(ArrowMenuItem(title: "Downloads", symbol: "arrow.down.circle", action: showDownloads))
+        }
+        sections.append(ArrowMenuSection(items: places))
+        return sections
+    }
+    #endif
 
     /// Movies and episodes left part-way, from the Movies and Shows source (a Jellyfin server's have a badge).
     @ViewBuilder

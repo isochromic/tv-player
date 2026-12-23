@@ -254,7 +254,8 @@ UI label is "Shows"; code says series. Xtream only for now (M3U playlists show "
   iPhone Spotlight ~60% of the screen (`artHeight`), chips/title/subtitle/Watch button/dots centered, the kind starts
   the subtitle ("Movies · 2024"); "Home" (Krona 28) is back in the top row, level with Search/Settings. All other iPhone
   tabs use `tabTitle()`, so their titles sit beside their buttons; Home is plain text too, with a 32pt round
-  arrow button after it (Alex, Dec 2026; the word and the arrow open the same menu).
+  arrow button after it (Alex, Dec 2026; the word and the arrow open the same menu, but only the arrow's
+  circle animates: `Views/ArrowMenuButton.swift`, a UIKit button, since a SwiftUI `Menu` animates its whole label).
   TV still uses the earlier "option 4" (no Home title, kind chip leading each slide). The art fills the whole slide: Movies/Shows = wide backdrop (TMDB's when trending, else
   the provider's `get_vod_info`/`get_series_info` backdrop, asked for only when that slide shows, `loadBackdrop`; poster
   until then / when none), Sports = the two ESPN team colors (`Team.color`, near-black/white skipped) split diagonally

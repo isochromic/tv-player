@@ -8,23 +8,6 @@ struct LibraryRoute: Hashable {
     var folder: JellyfinFolder?
 }
 
-/// The Home ⌄ menu's "More from <server>" section (shown only when the Movies/Shows server has other libraries).
-struct OtherLibrariesMenuSection: View {
-    @Environment(AppModel.self) private var model
-    let open: (JellyfinMediaLibrary) -> Void
-
-    var body: some View {
-        let libs = model.vod.otherLibraries
-        if !libs.isEmpty {
-            Section("More from \(model.libraryServer?.name ?? "Jellyfin")") {
-                ForEach(libs) { lib in
-                    Button { open(lib) } label: { Label(lib.name, systemImage: LibraryIcon.name(lib)) }
-                }
-            }
-        }
-    }
-}
-
 enum LibraryIcon {
     static func name(_ lib: JellyfinMediaLibrary) -> String {
         switch lib.collectionType {
