@@ -461,7 +461,10 @@ for that episode (Play, Start over, Watched, Favorite = the episode's own server
 logo/years/studio/people/seasonInfo and `Episode` airDate/videoTags/audio/subtitle (all optional), labels in `MediaLabels` (Vod.kt).
 iPhone/iPad/Mac got the same pages (Alex, Dec 2026): `Views/ShowPageViews.swift` (`ShowPageView`, `SeasonPageView` via
 `navigationDestination(item:)`; "wide" = width > 700 puts text over the art like the TV; on the season page tap a still to choose
-it, tap again to play; on iPhone (not wide) the season page is instead a vertical list of episode rows: tap = play, hold = menu, per Alex). Play/Resume pills stay on one line (scale down, Dynamic Type capped at xxLarge). `VodDetailView` routes shows there. Data in OrkaCore (`SeriesInfo`/`Episode` optional extras, `Person`,
+it, tap again to play; on iPhone (not wide) the season page is instead a vertical list of episode rows: tap = play, hold = menu, per Alex). Play/Resume pills stay on one line (scale down, Dynamic Type capped at xxLarge). `VodDetailView` routes shows there. Movies have the same page since Dec 2026 (Alex): `MoviePageView` in VodViews.swift (title art or name on the picture, facts,
+summary, full-width Play + Download/heart, Cast & Crew = cast then directors and writers, More like this). Shared parts are in `Views/TitlePageParts.swift`
+(`TitleHero`, `CastRow`, `artBehindTopBar()`: the picture runs behind the status bar on both pages; pass `geo.safeAreaInsets.top`). Title art, photos and
+More like this come from Jellyfin only; IPTV movies show the name and cast initials. Android TV movies still use the old `MovieBody`. Data in OrkaCore (`SeriesInfo`/`Episode` optional extras, `Person`,
 `SeasonInfo`, `MediaLabels`; Jellyfin `similar`, `/Shows/{id}/Seasons`). Closing the player on a movie/episode keeps it in the mini player like live TV
 (Alex, Dec 2026, reversing an earlier ask; iPhone/iPad/Mac and Android touch tablets). Only Android TV's Back stops a movie/episode (when the controls are showing, the first Back only hides them). Android tablets also have the kid lock (🔒 next to ✕ in the touch player, `TabletLockOverlay` in PlayerScreen.kt: touches and Back ignored, hold the badge 2s). No Tags chip in the grids.
 TV grid view (Alex, Dec 2026; boards 4–6 of "Kroma TV menu and Movies grid mockups"): Jellyfin Movies/Shows have a Rows/Grid
@@ -531,6 +534,7 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   launch args `-orka*`). Android is started through the exported `.OrkaLauncher` alias (MainActivity
   isn't exported, so `am start` of it is refused); the script then drives the remote with
   `adb shell input keyevent`. iOS relaunches per screen and waits for `tmp/orka_demo_ready`.
+- `which` = `ios-titles` photographs only a movie page and a show page (iPhone, then iPad) from Jellyfin's public demo server (`-orkaJellyfin`, `-orkaTitle`).
 - Debug builds skip the automatic update check (their version number is a throwaway).
 - Search on the TV: don't press RIGHT into the search box in the script (opens the keyboard).
 - Both apps show the real guide (XMLTV) and live ESPN data from the runners' internet access.
