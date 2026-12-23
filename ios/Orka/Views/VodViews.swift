@@ -13,12 +13,6 @@ let vodPosterWidth: CGFloat = 150
 let vodPosterWidth: CGFloat = 112
 #endif
 
-private func durationText(_ seconds: Int) -> String {
-    let h = seconds / 3600
-    let m = (seconds % 3600) / 60
-    return h > 0 ? "\(h) h \(m) m" : "\(m) m"
-}
-
 private func clockText(_ seconds: Double) -> String {
     let s = Int(max(0, seconds))
     let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
@@ -489,39 +483,47 @@ struct VodSyncPanel: View {
 
 // MARK: - Movie and show pages
 
+/// A title's page. Shows: `ShowPageView`. Movies: the same layout (Alex, Dec 2026): picture to the top of the screen,
+/// title art (or name), facts, summary and buttons, then Cast & Crew and More like this.
 struct VodDetailView: View {
     let item: VodItem
-    @Environment(AppModel.self) private var model
-    @State private var movie: MovieInfo?
-    @State private var series: SeriesInfo?
-    @State private var error: String?
-    @State private var season: Int?
 
     var body: some View {
         if item.kind == .series {
-            // Shows have their own Wholphin-style page (ShowPageViews.swift).
             ShowPageView(item: item)
         } else {
-            moviePage
+            MoviePageView(item: item)
         }
     }
+}
 
-    private var moviePage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                movieSection
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(.secondary)
+private struct MoviePageView: View {
+    let item: VodItem
+    @Environment(AppModel.self) private var model
+    @State private var movie: MovieInfo?
+    @State private var error: String?
+    @State private var similar: [VodItem] = []
+
+    var body: some View {
+        GeometryReader { geo in
+            let wide = geo.size.width > 700
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    TitleHero(backdrop: movie?.backdrop, poster: item.poster, logo: movie?.logo, name: movie?.name ?? item.name,
+                              wide: wide, size: geo.size, top: geo.safeAreaInsets.top) { details(wide: wide) }
+                    if let people = movie?.people, !people.isEmpty { CastRow(people: people, wide: wide) }
+                    if !similar.isEmpty { VodShelf(title: "More like this", items: similar, seeAll: nil) }
+                    if let error {
+                        Text(error).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, wide ? 32 : 16)
+                    } else if movie == nil {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
                 }
+                .padding(.bottom, 28)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
-            // Inside the scroll view, so the picture scrolls away with the page instead of staying put while the
-            // text slides over it (Alex, Dec 2026).
-            .background(alignment: .top) { backdrop }
+            .scrollIndicators(.hidden)
+            .artBehindTopBar()
         }
-        .scrollIndicators(.hidden)
         .miniPlayerInset()
         .background(OrkaBackground())
         // The page shows the name itself, so it isn't repeated at the top (Alex, Dec 2026).
@@ -532,72 +534,53 @@ struct VodDetailView: View {
         }
     }
 
-    private var backdrop: some View {
-        let url = (movie?.backdrop ?? series?.backdrop ?? item.poster).flatMap(URL.init(string:))
-        return RemoteImage(url: url, fill: true) { Color.clear }
-            .frame(height: 360)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .blur(radius: movie?.backdrop == nil && series?.backdrop == nil ? 30 : 0)
-            .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
-            // Fade out into the page background instead of stopping in a hard dark edge (Alex, Dec 2026).
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55),
-                                         .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            .opacity(0.8)
-            .ignoresSafeArea()
-    }
-
-    private var header: some View {
-        HStack(alignment: .bottom, spacing: 16) {
-            VodPoster(item: item, width: 130).frame(height: 195, alignment: .top).clipped()
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.name).font(.title2.bold()).lineLimit(3)
-                Text(metaLine).font(.footnote).foregroundStyle(.secondary)
-                if let r = movie?.rating ?? series?.rating ?? item.rating {
-                    Text("★ " + String(format: "%.1f", r)).font(.footnote.weight(.bold)).foregroundStyle(model.highlight)
-                }
-            }
-        }
-        .padding(.top, 8)
-    }
-
-    private var metaLine: String {
-        var parts: [String] = []
-        if let y = item.year { parts.append(String(y)) }
-        if let d = movie?.duration, d > 0 { parts.append(durationText(d)) }
-        if let s = series, !s.seasons.isEmpty { parts.append("\(s.seasons.count) season\(s.seasons.count == 1 ? "" : "s")") }
-        if let g = movie?.genre ?? series?.genre { parts.append(g) }
-        return parts.joined(separator: " · ")
-    }
-
     private func load() async {
         guard let p = model.vodSource else { return }
         do {
-            if item.kind == .movies {
-                movie = try await model.vod.movieInfo(item, playlist: p)
-            } else {
-                let s = try await model.vod.seriesInfo(item, playlist: p)
-                series = s
-                if season == nil { season = model.vod.lastEpisode(of: item)?.episode?.season ?? s.seasons.first }
-            }
+            movie = try await model.vod.movieInfo(item, playlist: p)
         } catch {
             self.error = "Couldn't load the details: \(VodModel.friendly(error))"
         }
+        similar = await model.vod.similar(item, playlist: p)
     }
 
-    // MARK: Movie
+    // MARK: Facts, summary, buttons
 
     @ViewBuilder
-    private var movieSection: some View {
+    private func details(wide: Bool) -> some View {
+        let m = movie
+        VStack(alignment: .leading, spacing: 6) {
+            let facts = dotLine([
+                item.year.map { String($0) } ?? m?.releaseDate.map { String($0.prefix(4)) },
+                shortMinutes(m?.duration),
+                m?.officialRating,
+                (m?.rating ?? item.rating).map { "★ " + String(format: "%.1f", $0) },
+            ])
+            if !facts.isEmpty { Text(facts).font(.subheadline.weight(.semibold)) }
+            if let genre = m?.genre { Text(genre).font(.footnote).foregroundStyle(.secondary) }
+            if let plot = m?.plot {
+                Text(plot)
+                    .font(.callout)
+                    .foregroundStyle(.primary.opacity(0.9))
+                    // The iPhone page has room below the picture, so the summary is never cut off there.
+                    .lineLimit(wide ? 4 : nil)
+                    .padding(.top, 6)
+            }
+            buttons
+                .frame(maxWidth: wide ? 420 : .infinity)
+                .padding(.top, 10)
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
         let ext = movie?.ext ?? item.ext
-        let playable = VodFormat.playsOnApple(ext)
         let playItem = withExt(ext)
-        let sid = VodModel.streamId(item, nil)
-        let resume = model.vod.resumes[sid].flatMap { $0.finished ? nil : $0 }
-        if playable {
+        let resume = model.vod.resumes[VodModel.streamId(item, nil)].flatMap { $0.finished ? nil : $0 }
+        if VodFormat.playsOnApple(ext) {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
-                    play(playItem, episode: nil, queue: nil, fromStart: false)
+                    play(playItem, fromStart: false)
                 } label: {
                     Label(resume.map { "Resume from \(clockText($0.position))" } ?? "Play", systemImage: "play.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
@@ -606,7 +589,7 @@ struct VodDetailView: View {
                 .tint(model.accent)
                 if let resume {
                     ProgressBar(value: resume.fraction)
-                    Button("Start over") { play(playItem, episode: nil, queue: nil, fromStart: true) }
+                    Button("Start over") { play(playItem, fromStart: true) }
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 10) {
@@ -616,18 +599,6 @@ struct VodDetailView: View {
             }
         } else {
             unplayable(ext)
-        }
-        if let plot = movie?.plot {
-            Text(plot).font(.body).foregroundStyle(.primary.opacity(0.9))
-        }
-        if let cast = movie?.cast {
-            Text("Cast: \(cast)").font(.footnote).foregroundStyle(.secondary)
-        }
-        if let d = movie?.director {
-            Text("Director: \(d)").font(.footnote).foregroundStyle(.secondary)
-        }
-        if movie == nil && error == nil {
-            ProgressView().frame(maxWidth: .infinity)
         }
     }
 
@@ -649,26 +620,15 @@ struct VodDetailView: View {
         }
     }
 
-    private func play(_ item: VodItem, episode: Episode?, queue: [Episode]?, fromStart: Bool) {
-        guard let p = model.vodSource else { return }
-        if let episode, let queue {
-            let playable = queue.filter(\.playsOnApple)
-            let channels = playable.compactMap { model.vod.channel(for: item, episode: $0, playlist: p) }
-            guard let i = playable.firstIndex(where: { $0.id == episode.id }) else { return }
-            model.playVod(channels, index: i, fromStart: fromStart)
-        } else if let ch = model.vod.channel(for: item, episode: episode, playlist: p) {
-            model.playVod([ch], index: 0, fromStart: fromStart)
-        }
+    private func play(_ item: VodItem, fromStart: Bool) {
+        guard let p = model.vodSource, let ch = model.vod.channel(for: item, episode: nil, playlist: p) else { return }
+        model.playVod([ch], index: 0, fromStart: fromStart)
     }
 
     /// Jellyfin keeps favorites on the server (the Favorites shelf and Jellyfin's other apps show them).
-    private var jellyfinSource: Playlist? {
-        model.vodSource.flatMap { $0.isJellyfin ? $0 : nil }
-    }
-
     @ViewBuilder
     private var favoriteButton: some View {
-        if let p = jellyfinSource {
+        if let p = model.vodSource, p.isJellyfin {
             let fav = model.vod.isFavorite(item, playlistId: p.id)
             Button {
                 model.vod.toggleFavorite(item, playlist: p)

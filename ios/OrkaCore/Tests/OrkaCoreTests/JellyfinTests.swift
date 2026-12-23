@@ -131,6 +131,25 @@ final class JellyfinTests: XCTestCase {
         XCTAssertEqual(states["e1"]?.position, 30)
     }
 
+    func testMoviePageHasLogoAndCastThenCrew() {
+        let movie: [String: Any] = [
+            "Id": "m1", "Name": "Moana", "Type": "Movie", "OfficialRating": "PG", "RunTimeTicks": 64_200_000_000,
+            "ImageTags": ["Primary": "pt", "Logo": "lt"],
+            "People": [["Name": "John Musker", "Type": "Director"], ["Name": "Jared Bush", "Type": "Writer", "Role": "Screenplay"],
+                       ["Name": "Auli'i Cravalho", "Type": "Actor", "Role": "Moana", "Id": "p1", "PrimaryImageTag": "t1"],
+                       ["Name": "Some Producer", "Type": "Producer"]],
+        ]
+        let fallback = VodItem(kind: .movies, itemId: "m1", name: "Moana", categoryId: "", poster: nil,
+                               rating: nil, year: nil, added: nil, ext: nil)
+        let (info, _) = JellyfinClient.movieInfo(movie, server: server, fallback: fallback)
+        XCTAssertEqual(info.logo, "\(server)/Items/m1/Images/Logo?maxWidth=600&quality=90&tag=lt")
+        XCTAssertEqual(info.officialRating, "PG")
+        XCTAssertEqual(info.duration, 6420)
+        XCTAssertEqual(info.people?.map(\.name), ["Auli'i Cravalho", "John Musker", "Jared Bush"])
+        XCTAssertEqual(info.people?.map(\.role), ["Moana", "Director", "Writer"])
+        XCTAssertNotNil(info.people?.first?.image)
+    }
+
     func testFileDetailsForThePlayer() {
         let o: [String: Any] = [
             "MediaSources": [[

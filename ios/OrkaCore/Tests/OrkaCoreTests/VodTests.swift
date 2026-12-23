@@ -99,10 +99,12 @@ final class VodTests: XCTestCase {
         XCTAssertEqual(info?.duration, 6720)
         XCTAssertEqual(info?.backdrop, "http://img/b.jpg")
         XCTAssertEqual(info?.ext, "mkv")
+        XCTAssertEqual(info?.people?.map(\.name), ["A", "B"])
         // Some providers send info as [] when there's nothing.
         let empty = VodParser.parseMovieInfo(Data(#"{"info":[],"movie_data":{"stream_id":"9"}}"#.utf8))
         XCTAssertEqual(empty?.streamId, "9")
         XCTAssertNil(empty?.plot)
+        XCTAssertNil(empty?.people)
     }
 
     func testParseSeriesInfoDictionaryAndArrayEpisodes() {

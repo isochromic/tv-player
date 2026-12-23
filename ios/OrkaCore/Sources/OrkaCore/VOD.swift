@@ -75,6 +75,12 @@ public struct MovieInfo: Codable, Hashable, Sendable {
     public var audioTracks: [AudioTrack]? = nil
     /// Jellyfin: the file's subtitle tracks (ids = server stream index).
     public var subtitleTracks: [SubtitleTrack]? = nil
+    /// The movie's title art (Jellyfin "Logo"), drawn in place of the name.
+    public var logo: String? = nil
+    /// "PG-13".
+    public var officialRating: String? = nil
+    /// Cast, then directors and writers.
+    public var people: [Person]? = nil
 }
 
 public struct Episode: Codable, Hashable, Identifiable, Sendable {
@@ -349,6 +355,8 @@ public enum VodParser {
         let i = root.info?.value
         let d = root.movie_data?.value
         guard let id = d?.stream_id?.value ?? fallback?.itemId else { return nil }
+        let people = personList(i?.cast?.value ?? i?.actors?.value, limit: 20)
+            + personList(i?.director?.value, role: "Director", limit: 4)
         return MovieInfo(
             streamId: id,
             name: d?.name?.value ?? fallback?.name ?? "Untitled",
@@ -362,8 +370,15 @@ public enum VodParser {
             trailer: i?.youtube_trailer?.value,
             poster: (i?.movie_image?.value ?? i?.cover_big?.value ?? fallback?.poster).flatMap { $0.hasPrefix("http") ? $0 : nil },
             backdrop: i?.backdrop_path?.value?.compactMap(\.value).first { $0.hasPrefix("http") },
-            ext: d?.container_extension?.value?.lowercased() ?? fallback?.ext
+            ext: d?.container_extension?.value?.lowercased() ?? fallback?.ext,
+            people: people.isEmpty ? nil : people
         )
+    }
+
+    /// "A, B" -> people without photos (IPTV providers only send names).
+    static func personList(_ names: String?, role: String? = nil, limit: Int) -> [Person] {
+        (names ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.prefix(limit).map { Person(name: $0, role: role, image: nil) }
     }
 
     struct RawStream: Decodable {
@@ -470,8 +485,7 @@ public enum VodParser {
             let cover = (r.cover_big?.value ?? r.cover?.value).flatMap { $0.hasPrefix("http") ? $0 : nil }
             seasonInfo[n] = SeasonInfo(number: n, name: r.name?.value, poster: cover)
         }
-        let cast = (i?.cast?.value ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }.prefix(20).map { Person(name: $0, role: nil, image: nil) }
+        let cast = personList(i?.cast?.value, limit: 20)
         let year = i?.releaseDate?.value.map { String($0.prefix(4)) }.flatMap { y in y.allSatisfy(\.isNumber) && y.count == 4 ? y : nil }
         return SeriesInfo(
             seriesId: seriesId,
@@ -487,7 +501,7 @@ public enum VodParser {
             episodes: bySeason,
             years: year,
             runtimeMinutes: i?.episode_run_time?.value.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil },
-            people: cast.isEmpty ? nil : Array(cast),
+            people: cast.isEmpty ? nil : cast,
             seasonInfo: seasonInfo.isEmpty ? nil : seasonInfo
         )
     }

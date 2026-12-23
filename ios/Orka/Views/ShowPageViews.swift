@@ -7,18 +7,18 @@ import OrkaCore
 // episode's details, a row of wide episode pictures (tap one to choose it, tap again to play), and that
 // episode's buttons. iPhone, iPad and Mac share it; "wide" (iPad, Mac) puts the text beside the art.
 
-private func dotLine(_ parts: [String?]) -> String {
+func dotLine(_ parts: [String?]) -> String {
     parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  •  ")
 }
 
-private func shortMinutes(_ seconds: Int?) -> String? {
+func shortMinutes(_ seconds: Int?) -> String? {
     guard let s = seconds, s > 0 else { return nil }
     let m = s / 60
     return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
 }
 
-/// The show's logo art when the server has one, else its name in large type.
-private struct TitleArt: View {
+/// The title's logo art when the server has one, else its name in large type.
+struct TitleArt: View {
     let logo: String?
     let name: String
     let height: CGFloat
@@ -85,10 +85,10 @@ struct ShowPageView: View {
             let wide = geo.size.width > 700
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    hero(wide: wide, size: geo.size)
+                    hero(wide: wide, size: geo.size, top: geo.safeAreaInsets.top)
                     if let s = series {
                         seasonsRow(s, wide: wide)
-                        if let people = s.people, !people.isEmpty { castRow(people, wide: wide) }
+                        if let people = s.people, !people.isEmpty { CastRow(people: people, wide: wide) }
                         if !similar.isEmpty { VodShelf(title: "More like this", items: similar, seeAll: nil) }
                     } else if let error {
                         Text(error).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
@@ -99,6 +99,7 @@ struct ShowPageView: View {
                 .padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
+            .artBehindTopBar()
         }
         .miniPlayerInset()
         .background(OrkaBackground())
@@ -125,51 +126,15 @@ struct ShowPageView: View {
 
     // MARK: Top: art, facts, summary, buttons
 
-    @ViewBuilder
-    private func hero(wide: Bool, size: CGSize) -> some View {
-        let art = (series?.backdrop ?? item.poster).flatMap(URL.init(string:))
-        if wide {
-            // iPad and Mac: the art fills the top, fading to the page on the left and at the bottom; the text sits on it.
-            ZStack(alignment: .bottomLeading) {
-                RemoteImage(url: art, fill: true) { Color.clear }
-                    .frame(width: size.width, height: max(420, size.height * 0.68))
-                    .clipped()
-                    .blur(radius: series?.backdrop == nil ? 30 : 0)
-                    .overlay(LinearGradient(stops: [.init(color: .black.opacity(0.92), location: 0),
-                                                    .init(color: .black.opacity(0.6), location: 0.45),
-                                                    .init(color: .clear, location: 1)],
-                                            startPoint: .leading, endPoint: .trailing))
-                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom))
-                headerText(wide: true)
-                    .frame(maxWidth: 620, alignment: .leading)
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 24)
-            }
-        } else {
-            // iPhone: the art on top, the title art over its bottom edge, the rest below.
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack(alignment: .bottomLeading) {
-                    RemoteImage(url: art, fill: true) { Color.white.opacity(0.04) }
-                        .frame(width: size.width, height: 260)
-                        .clipped()
-                        .blur(radius: series?.backdrop == nil ? 30 : 0)
-                        .overlay(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .center, endPoint: .bottom))
-                    TitleArt(logo: series?.logo, name: series?.name ?? item.name, height: 70)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 10)
-                }
-                headerText(wide: false)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-            }
-        }
+    private func hero(wide: Bool, size: CGSize, top: CGFloat) -> some View {
+        TitleHero(backdrop: series?.backdrop, poster: item.poster, logo: series?.logo, name: series?.name ?? item.name,
+                  wide: wide, size: size, top: top) { headerText(wide: wide) }
     }
 
     @ViewBuilder
     private func headerText(wide: Bool) -> some View {
         let s = series
         VStack(alignment: .leading, spacing: 6) {
-            if wide { TitleArt(logo: s?.logo, name: s?.name ?? item.name, height: 96).padding(.bottom, 6) }
             let facts = dotLine([
                 s?.years ?? item.year.map { String($0) },
                 s?.runtimeMinutes.map { "\($0)m" },
@@ -309,41 +274,6 @@ struct ShowPageView: View {
         }
         .frame(width: width)
         .contentShape(Rectangle())
-    }
-
-    private func castRow(_ people: [Person], wide: Bool) -> some View {
-        let d: CGFloat = wide ? 96 : 76
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Cast & Crew").font(.title3.weight(.semibold)).padding(.horizontal, wide ? 32 : 16)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(people, id: \.self) { person in
-                        VStack(spacing: 6) {
-                            RemoteImage(url: person.image.flatMap(URL.init(string:)), fill: true) {
-                                ZStack {
-                                    Color.white.opacity(0.08)
-                                    Text(initials(person.name)).font(.headline).foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(width: d, height: d)
-                            .clipShape(Circle())
-                            .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1))
-                            Text(person.name).font(.caption.weight(.medium)).lineLimit(1)
-                            if let role = person.role {
-                                Text(role).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                        .frame(width: d + 20)
-                    }
-                }
-                .padding(.horizontal, wide ? 32 : 16)
-            }
-            .scrollIndicators(.hidden)
-        }
-    }
-
-    private func initials(_ name: String) -> String {
-        name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined()
     }
 }
 

@@ -915,19 +915,38 @@ public struct JellyfinClient: Sendable {
         }
     }
 
-    /// Cast with photos: actors first, then guest stars (show pages).
+    /// The title art ("Friends" as drawn on its posters), when the server has it.
+    static func logo(_ o: [String: Any], itemId: String, server: String) -> String? {
+        (o["ImageTags"] as? [String: Any])?.str("Logo").map {
+            imageURL(server, itemId: itemId, kind: .logo, tag: $0, maxWidth: 600)
+        }
+    }
+
+    /// A movie's cast, then its directors and writers (named by their job), with photos.
+    static func movieCastAndCrew(_ o: [String: Any], server: String) -> [Person] {
+        guard let list = o["People"] as? [[String: Any]] else { return [] }
+        let crew = ["Director", "Writer"].flatMap { job in
+            list.filter { $0.str("Type") == job }.prefix(4).compactMap { person($0, server: server, job: job) }
+        }
+        var seen = Set<Person>()
+        return (peopleList(o, server: server) + crew).filter { seen.insert($0).inserted }
+    }
+
+    static func person(_ p: [String: Any], server: String, job: String? = nil) -> Person? {
+        guard let name = p.str("Name") else { return nil }
+        var img: String?
+        if let id = p.str("Id"), let tag = p.str("PrimaryImageTag") { img = imageURL(server, itemId: id, kind: .primary, tag: tag, maxWidth: 200) }
+        return Person(name: name, role: job ?? p.str("Role"), image: img)
+    }
+
+    /// Cast with photos: actors first, then guest stars.
     static func peopleList(_ o: [String: Any], server: String) -> [Person] {
         guard let list = o["People"] as? [[String: Any]] else { return [] }
         let order = ["Actor", "GuestStar"]
         return list.filter { order.contains($0.str("Type") ?? "") }
             .sorted { (order.firstIndex(of: $0.str("Type") ?? "") ?? 9) < (order.firstIndex(of: $1.str("Type") ?? "") ?? 9) }
             .prefix(24)
-            .compactMap { p in
-                guard let name = p.str("Name") else { return nil }
-                var img: String?
-                if let id = p.str("Id"), let tag = p.str("PrimaryImageTag") { img = imageURL(server, itemId: id, kind: .primary, tag: tag, maxWidth: 200) }
-                return Person(name: name, role: p.str("Role"), image: img)
-            }
+            .compactMap { person($0, server: server) }
     }
 
     static func people(_ o: [String: Any], type: String) -> String? {
@@ -960,7 +979,10 @@ public struct JellyfinClient: Sendable {
             backdrop: backdrop(o, server: server),
             ext: container(o) ?? fallback.ext,
             audioTracks: { let t = audioTracks(streams(o)); return t.isEmpty ? nil : t }(),
-            subtitleTracks: { let t = subtitleTracks(streams(o)); return t.isEmpty ? nil : t }()
+            subtitleTracks: { let t = subtitleTracks(streams(o)); return t.isEmpty ? nil : t }(),
+            logo: logo(o, itemId: fallback.itemId, server: server),
+            officialRating: o.str("OfficialRating"),
+            people: movieCastAndCrew(o, server: server)
         )
         return (info, userData(o))
     }
@@ -993,9 +1015,7 @@ public struct JellyfinClient: Sendable {
             // Specials (season 0) go last.
             seasons: bySeason.keys.sorted { ($0 == 0 ? Int.max : $0) < ($1 == 0 ? Int.max : $1) },
             episodes: bySeason,
-            logo: (o["ImageTags"] as? [String: Any])?.str("Logo").map {
-                imageURL(server, itemId: fallback.itemId, kind: .logo, tag: $0, maxWidth: 600)
-            },
+            logo: logo(o, itemId: fallback.itemId, server: server),
             years: (o["ProductionYear"] as? NSNumber).map { start -> String in
                 let end = MediaLabels.date(o.str("EndDate")).flatMap { Int($0.suffix(4)) }
                 if o.str("Status") == "Continuing" { return "\(start.intValue) - Present" }
