@@ -74,8 +74,8 @@ ignores `ios/**` and `design/**`.
   for sloppy provider JSON), `Sports` (ESPN), `ChannelMatcher` (port of the Kotlin one),
   `LiveCacheStore` (parsed channel list on disk), `ContentKind` (live/movies/series).
   Android's Kotlin logic is NOT shared; if matcher aliases or parsing change, change both.
-- `ios/Orka/` — app. `project.yml` is the XcodeGen spec (the `.xcodeproj` is generated, not
-  committed). `AppModel` = all state (@Observable), `PlayerModel` = AVPlayer (HLS only — AVPlayer
+- `ios/Orka/` — app. `project.yml` is the XcodeGen spec (the `.xcodeproj` is generated from it;
+  a copy is committed for Xcode Cloud, see below). `AppModel` = all state (@Observable), `PlayerModel` = AVPlayer (HLS only — AVPlayer
   can't play raw .ts; retry/backoff like Android; PiP via AVPlayerLayer; audio continues in the
   mini player bar), `Store` (UserDefaults; playlist logins in Keychain). Views in `Views/`.
 - Rules from the first review: the audio session is activated only when playback starts and
@@ -187,6 +187,22 @@ AVPlayer layer (not on its software path yet). License duties: texts in `Orka/Li
 About > Open-source licenses (`LicensesView.aetherVersion` must match the pinned version); keep FFmpeg dynamic; never
 enable the engine's patent-sensitive traits (TrueHD/DTS:X heights, Dolby Vision FEL). Comparison: Claude Doc
 "Kroma: video engine comparison". Android TV doesn't need it (ExoPlayer plays MKV/TS).
+
+## Xcode Cloud (Dec 2026, being set up; Alex's ask after GitHub's Mac machines kept not starting)
+
+Meant to replace `testflight.yml` for iPhone and Mac uploads; until it has uploaded a few good builds, GitHub stays the
+route to TestFlight. The repo stays public for now.
+- Xcode Cloud needs a project that is always in the repo, so `ios/Orka.xcodeproj` (shared schemes `Orka` and `KromaMac`),
+  the Info.plists and entitlements ARE committed now. `project.yml` is still the source of truth: never edit the project by hand.
+  `ios/ci_scripts/ci_post_clone.sh` runs XcodeGen again on Apple's machine, so adding a Swift file needs no project commit.
+- Packages: Xcode Cloud never resolves versions itself. After changing a package or its version in `project.yml`, also update
+  `Orka.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (needs a Mac: `xcodegen generate`, then
+  `xcodebuild -resolvePackageDependencies -project Orka.xcodeproj -scheme Orka`), or its builds fail.
+- `TMDB_API_KEY` is a secret environment variable in the Xcode Cloud workflow; the script writes it into both Info.plists.
+- Build numbers are Xcode Cloud's own counter (App Store Connect > Xcode Cloud > Settings > Build Number). It must start above the
+  last GitHub build, and a later GitHub upload must then be above Xcode Cloud's (`testflight.yml` uses its run number).
+- 25 build hours a month are included. iPhone + Mac took 10 to 60 minutes per push on GitHub, so don't build on every push.
+- `[ci skip]` in the last commit's message skips both Xcode Cloud and GitHub builds.
 
 ## Mac app (`ios/`, target `KromaMac`)
 
