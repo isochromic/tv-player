@@ -12,9 +12,18 @@ public enum BackdropURL {
             return address.replacingOccurrences(of: #"/t/p/[^/]+/"#, with: "/t/p/\(size)/", options: .regularExpression)
         }
         if address.contains("/Images/Backdrop") {
-            return address.replacingOccurrences(of: #"([?&])maxWidth=\d+"#, with: "$1maxWidth=\(width)", options: .regularExpression)
+            return resized(address, width: width)
         }
         return address
+    }
+
+    /// A Jellyfin poster at about `width` pixels, for large tiles. Any other address stays as it is.
+    public static func poster(_ address: String, width: Int) -> String {
+        address.contains("/Images/Primary") ? resized(address, width: width) : address
+    }
+
+    private static func resized(_ address: String, width: Int) -> String {
+        address.replacingOccurrences(of: #"([?&])maxWidth=\d+"#, with: "$1maxWidth=\(width)", options: .regularExpression)
     }
 
     public static func isTMDB(_ address: String?) -> Bool {

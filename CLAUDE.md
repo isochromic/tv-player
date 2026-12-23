@@ -372,6 +372,10 @@ Guide or Recordings, per Alex); Downloads joins it when built. Live TV shows an 
   → /Items parameters; Downloaded = `Ids` of finished downloads). `VodModel` grid section: pages of 120
   (`libraryPage`, `TotalRecordCount`), Random = one page of 300, first page reloads after a minute; choices from
   `/Items/Filters`. Filters live in memory only.
+  Poster size (Alex, Dec 2026, all apps): "Size" chip after Sort by, Small / Medium / Large, one setting for Movies and Shows, per
+  device (`vod_poster_size`, not synced; ✕ doesn't reset it). Posters across: iPhone 4/3/2, iPad 7/5/3 (default Large; a narrow window
+  counts like an iPhone), Mac by width (105/150/220 pt least), Android TV and tablets 8/6/4 (`PosterSize`, opens `GridSidePanel`).
+  Defaults = how each grid looked before. iOS Large asks the server for 720px posters (`BackdropURL.poster`, own small cache).
 - Show pages and player (Alex, Dec 2026): Shuffle button (every playable episode of every season, random order, one queue,
   each from the start); heart for the show/movie on its page; episodes are favorited on their own (server mark keyed by
   episode id; touch and hold an episode row, or the player's heart while an episode plays; a small heart marks them in the

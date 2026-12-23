@@ -10,6 +10,9 @@ final class ImageLoader {
     private let cache = NSCache<NSURL, PlatformImage>()
     /// Full-width pictures (up to 33 MB each once decoded): only the last few are kept.
     private let bigCache = NSCache<NSURL, PlatformImage>()
+    /// Posters in the grid view's Large size (about 3 MB each): a few screens of them.
+    private let largePosterCache = NSCache<NSURL, PlatformImage>()
+    nonisolated static let largePosterWidth: CGFloat = 720
     /// Posters, logos and faces are kept at this many pixels across.
     nonisolated static let smallWidth: CGFloat = 400
     private struct Job: Hashable { let url: URL; let width: CGFloat }
@@ -21,10 +24,16 @@ final class ImageLoader {
     private init() {
         cache.countLimit = 800
         bigCache.countLimit = 6
+        largePosterCache.countLimit = 60
+    }
+
+    private func store(for width: CGFloat) -> NSCache<NSURL, PlatformImage> {
+        if width <= Self.smallWidth { return cache }
+        return width <= Self.largePosterWidth ? largePosterCache : bigCache
     }
 
     func cached(_ url: URL, width: CGFloat = smallWidth) -> PlatformImage? {
-        (width > Self.smallWidth ? bigCache : cache).object(forKey: url as NSURL)
+        store(for: width).object(forKey: url as NSURL)
     }
 
     /// Whether this logo is too dark for the dark logo tile (under 3:1, WCAG AA for graphics), so it should
@@ -80,7 +89,7 @@ final class ImageLoader {
         let image = await task.value
         inflight[job] = nil
         if let image {
-            (width > Self.smallWidth ? bigCache : cache).setObject(image, forKey: url as NSURL)
+            store(for: width).setObject(image, forKey: url as NSURL)
         } else {
             failed.insert(url) // a broken logo link isn't retried while the app is open
         }

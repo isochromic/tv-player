@@ -1327,7 +1327,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     enum class VodLayout { ROWS, GRID }
     /** Which list the grid's side panel shows. */
-    enum class GridPanel { GENRES, YEARS, TAGS, SORT }
+    enum class GridPanel { GENRES, YEARS, TAGS, SORT, SIZE }
 
     data class GridState(
         val playlistId: String,
@@ -1353,13 +1353,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.putString("vod_layout_${kind.key}", layout.name.lowercase())
     }
 
+    /** How big the grid's posters are, as posters across (Alex, Dec 2026). Medium is what it was before. */
+    enum class PosterSize(val label: String, val columns: Int) { SMALL("Small", 8), MEDIUM("Medium", 6), LARGE("Large", 4) }
+
+    private var savedPosterSize by mutableStateOf<PosterSize?>(null)
+
+    /** One size for Movies and Shows; saved on this box. */
+    var posterSize: PosterSize
+        get() = savedPosterSize
+            ?: prefs.string("vod_poster_size").let { s -> PosterSize.entries.firstOrNull { it.name.equals(s, ignoreCase = true) } }
+            ?: PosterSize.MEDIUM
+        set(value) {
+            savedPosterSize = value
+            prefs.putString("vod_poster_size", value.name.lowercase())
+        }
+
     var vodGrids by mutableStateOf<Map<VodKind, GridState>>(emptyMap())
         private set
     var vodGridQueries by mutableStateOf<Map<VodKind, JellyfinLibraryQuery>>(emptyMap())
         private set
     var vodFilterChoices by mutableStateOf<Map<String, JellyfinFilterOptions>>(emptyMap())
         private set
-    /** The grid's open side panel (Genres, Years, Tags or Sort by), with its screen. */
+    /** The grid's open side panel (Genres, Years, Tags, Sort by or Size), with its screen. */
     var vodGridPanel by mutableStateOf<Pair<VodKind, GridPanel>?>(null)
     /** Grid scroll positions, kept while you open a title and come back. */
     val vodGridStates = HashMap<VodKind, LazyGridState>()

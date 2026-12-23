@@ -53,6 +53,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.AppViewModel.GridPanel
+import io.github.isochromic.tv.AppViewModel.PosterSize
 import io.github.isochromic.tv.AppViewModel.VodLayout
 import io.github.isochromic.tv.data.JellyfinEntry
 import io.github.isochromic.tv.data.JellyfinLibraryQuery
@@ -62,7 +63,7 @@ import io.github.isochromic.tv.data.VodKind
 import kotlinx.coroutines.delay
 
 // The grid view of Movies and Shows on a Jellyfin server (the iPhone app's, made for the remote):
-// six posters across, Genres / Years / Sort by chips, and a side panel to pick from.
+// six posters across (or 8 / 4, the Size chip), Genres / Years / Sort by chips, and a side panel to pick from.
 
 /** Rows | Grid switch beside the Movies/Shows title (Jellyfin servers). */
 @Composable
@@ -157,6 +158,8 @@ fun VodGridBody(vm: AppViewModel, kind: VodKind) {
             GridChip(chipLabel("Genres", q.genres), on = q.genres.isNotEmpty(), focus = chipFocus.getValue(GridPanel.GENRES)) { vm.vodGridPanel = kind to GridPanel.GENRES }
             GridChip(chipLabel("Years", q.years.map { it.toString() }), on = q.years.isNotEmpty(), focus = chipFocus.getValue(GridPanel.YEARS)) { vm.vodGridPanel = kind to GridPanel.YEARS }
             GridChip("Sort by", on = q.sortChanged || q.unwatched || q.favorites || q.downloaded, focus = chipFocus.getValue(GridPanel.SORT)) { vm.vodGridPanel = kind to GridPanel.SORT }
+            // Not a filter, so ✕ leaves it alone.
+            GridChip("Size", on = false, focus = chipFocus.getValue(GridPanel.SIZE)) { vm.vodGridPanel = kind to GridPanel.SIZE }
             // No Tags chip (Alex, Dec 2026: it added nothing).
         }
         when {
@@ -211,22 +214,23 @@ private fun PosterGrid(vm: AppViewModel, kind: VodKind, entries: List<JellyfinEn
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last -> if (last >= entries.size - 18) vm.loadMoreGrid(kind) }
     }
+    val size = vm.posterSize
     val unique = remember(entries) { entries.distinctBy { it.item.key } }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(6),
+        columns = GridCells.Fixed(size.columns),
         state = state,
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 48.dp),
     ) {
-        items(unique, key = { it.item.key }) { GridPoster(vm, kind, it) }
+        items(unique, key = { it.item.key }) { GridPoster(vm, kind, it, size) }
     }
 }
 
 /** Poster with the title and year over the bottom of the art, a corner mark and a progress bar. */
 @Composable
-private fun GridPoster(vm: AppViewModel, kind: VodKind, e: JellyfinEntry) {
+private fun GridPoster(vm: AppViewModel, kind: VodKind, e: JellyfinEntry, size: PosterSize) {
     val item = e.item
     val focusKey = "grid:${kind.key}|${item.key}"
     val fr = remember { FocusRequester() }
@@ -255,7 +259,7 @@ private fun GridPoster(vm: AppViewModel, kind: VodKind, e: JellyfinEntry) {
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
     ) {
         Box(Modifier.fillMaxSize()) {
-            GridPosterImage(item.poster, item.name, Modifier.fillMaxSize())
+            GridPosterImage(item.poster, item.name, size == PosterSize.LARGE, Modifier.fillMaxSize())
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.42f)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
@@ -293,17 +297,18 @@ private fun PosterMark(mark: JellyfinPosterMark, modifier: Modifier) {
 }
 
 @Composable
-private fun GridPosterImage(url: String?, name: String, modifier: Modifier) {
+private fun GridPosterImage(url: String?, name: String, large: Boolean, modifier: Modifier) {
     if (url == null) {
         Box(modifier.background(Color(0x22FFFFFF)))
         return
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val req = remember(url) { coil.request.ImageRequest.Builder(ctx).data(url).size(240, 360).crossfade(false).build() }
+    // Lists ask the server for 400 pixels across; smaller tiles keep less in memory (2GB onn).
+    val req = remember(url, large) { coil.request.ImageRequest.Builder(ctx).data(url).size(if (large) 400 else 240, if (large) 600 else 360).crossfade(false).build() }
     coil.compose.AsyncImage(model = req, contentDescription = name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = modifier)
 }
 
-// ---- Side panel: Genres, Years, Tags, Sort by ----------------------------------------------------
+// ---- Side panel: Genres, Years, Tags, Sort by, Size ----------------------------------------------------
 
 /** Dims the grid and shows the picker on the right. OK picks (applies at once), Back closes. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -314,6 +319,8 @@ fun GridSidePanel(vm: AppViewModel, kind: VodKind, panel: GridPanel) {
         delay(80)
         runCatching { first.requestFocus() }
     }
+    // The size list opens on the size in use.
+    val startSize = remember { vm.posterSize }
     BackHandler { vm.vodGridPanel = null }
     val q = vm.gridQuery(kind)
     val options = vm.filterOptions(kind)
@@ -336,6 +343,7 @@ fun GridSidePanel(vm: AppViewModel, kind: VodKind, panel: GridPanel) {
                 GridPanel.YEARS -> "Years"
                 GridPanel.TAGS -> "Tags"
                 GridPanel.SORT -> "Sort by"
+                GridPanel.SIZE -> "Poster size"
             }
             Text(title, fontSize = 18.sp, fontFamily = KronaOne, color = AppColors.Text, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
             LazyColumn(Modifier.weight(1f)) {
@@ -362,6 +370,13 @@ fun GridSidePanel(vm: AppViewModel, kind: VodKind, panel: GridPanel) {
                         }
                         item { PanelRow("Favorites", if (q.favorites) PanelEnd.ON else PanelEnd.OFF) { set(q.copy(favorites = !q.favorites)) } }
                         item { PanelRow("Downloaded", if (q.downloaded) PanelEnd.ON else PanelEnd.OFF) { set(q.copy(downloaded = !q.downloaded)) } }
+                    }
+                    GridPanel.SIZE -> items(PosterSize.entries.toList()) { s ->
+                        PanelRow(
+                            "${s.label} · ${s.columns} across",
+                            if (s == vm.posterSize) PanelEnd.CHECK else PanelEnd.NONE,
+                            modifier = if (s == startSize) Modifier.focusRequester(first) else Modifier,
+                        ) { vm.posterSize = s }
                     }
                     else -> {
                         val choices: List<String> = when (panel) {
@@ -400,7 +415,7 @@ fun GridSidePanel(vm: AppViewModel, kind: VodKind, panel: GridPanel) {
                 }
             }
             Text(
-                if (panel == GridPanel.SORT) "OK picks · Back closes"
+                if (panel == GridPanel.SORT || panel == GridPanel.SIZE) "OK picks · Back closes"
                 else "Pick any: ${if (kind == VodKind.SERIES) "a show" else "a movie"} with any picked one shows · Back closes",
                 fontSize = 11.sp, color = AppColors.TextDim, modifier = Modifier.padding(start = 8.dp, top = 8.dp),
             )
