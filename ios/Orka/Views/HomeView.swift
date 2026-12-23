@@ -176,6 +176,9 @@ struct HomeView: View {
     }
     #endif
 
+    /// The round button behind Home's arrow.
+    private static let arrowSize: CGFloat = 32
+
     /// "Home" as plain text like the other tabs' titles, then a small round arrow button (Alex, Dec 2026).
     /// Both are one menu that jumps to the other tabs, so a tap on either opens it.
     private var homeMenu: some View {
@@ -199,8 +202,7 @@ struct HomeView: View {
                     .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
                 Image(systemName: "chevron.down")
                     .font(.subheadline.weight(.bold))
-                    .frame(width: 32, height: 32)
-                    .glassEffect(.regular.interactive(), in: Circle())
+                    .frame(width: Self.arrowSize, height: Self.arrowSize)
             }
             // Same cap as the title text: big text sizes stop growing the arrow too.
             .dynamicTypeSize(...DynamicTypeSize.large)
@@ -210,6 +212,12 @@ struct HomeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Behind the menu, not in its label: glass on one part of a menu's label lands in the wrong spot.
+        .background(alignment: .trailing) {
+            Color.clear
+                .frame(width: Self.arrowSize, height: Self.arrowSize)
+                .glassEffect(.regular, in: Circle())
+        }
         .accessibilityLabel("Home. Go to another tab")
         .accessibilityAddTraits(.isHeader)
     }
