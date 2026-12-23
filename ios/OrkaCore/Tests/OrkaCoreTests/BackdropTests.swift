@@ -16,6 +16,12 @@ final class BackdropTests: XCTestCase {
         XCTAssertFalse(BackdropURL.isTMDB(nil))
     }
 
+    func testPosterSizes() {
+        XCTAssertEqual(BackdropURL.poster("http://den:8096/Items/a/Images/Primary?maxWidth=400&quality=90&tag=t", width: 720),
+                       "http://den:8096/Items/a/Images/Primary?maxWidth=720&quality=90&tag=t")
+        XCTAssertEqual(BackdropURL.poster("http://provider/pic.jpg?maxWidth=100", width: 720), "http://provider/pic.jpg?maxWidth=100")
+    }
+
     func testPicksOnlyTheSameTitle() {
         let found = [
             TrendingTitle(title: "The Batman", originalTitle: nil, year: 2021, rating: nil, rank: 0, backdrop: "a"),

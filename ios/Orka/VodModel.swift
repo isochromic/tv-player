@@ -927,7 +927,28 @@ final class VodModel {
 
     enum Layout: String { case rows, grid }
 
-    /// Rows (shelves) or grid, per screen; saved on this device.
+    /// How big the posters are in the grid view (Alex, Dec 2026).
+    enum PosterSize: String, CaseIterable, Identifiable {
+        case small, medium, large
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+
+        /// What the grid looked like before it could be changed: three across on iPhone and iPad.
+        @MainActor static var standard: PosterSize { Device.isPad ? .large : .medium }
+    }
+
+    private static let posterSizeKey = "vod_poster_size"
+    private var savedPosterSize: PosterSize? = PosterSize(rawValue: UserDefaults.standard.string(forKey: VodModel.posterSizeKey) ?? "")
+
+    /// One size for Movies and Shows; saved on this device (a phone and a Mac want different ones, so no iCloud).
+    var posterSize: PosterSize {
+        get { savedPosterSize ?? .standard }
+        set {
+            savedPosterSize = newValue
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.posterSizeKey)
+        }
+    }
+
     // MARK: Other Jellyfin libraries (home videos, music videos, mixed folders)
 
     /// The Movies/Shows server's libraries that aren't Movies or Shows. Saved per server, so the Home ⌄ menu
@@ -957,6 +978,7 @@ final class VodModel {
 
     private(set) var layouts: [ContentKind: Layout] = [:]
 
+    /// Rows (shelves) or grid, per screen; saved on this device.
     func layout(_ kind: ContentKind) -> Layout {
         if let l = layouts[kind] { return l }
         return Layout(rawValue: UserDefaults.standard.string(forKey: "vod_layout_\(kind.rawValue)") ?? "") ?? .rows
