@@ -3,6 +3,17 @@ import OrkaCore
 
 struct SportsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// iPhone shows Live now and the leagues in two columns to shorten the page (Alex, Dec 2026); My teams stays
+    /// full width. One column at the accessibility text sizes, where half a screen is too narrow.
+    private var twoColumns: Bool {
+        #if os(iOS)
+        !Device.isPad && !typeSize.isAccessibilitySize
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         NavigationStack {
@@ -14,10 +25,10 @@ struct SportsView: View {
                     }
                     myTeams
                     let live = model.liveGames()
-                    if !live.isEmpty { section("Live now", live) }
+                    if !live.isEmpty { section("Live now", live, showLeague: true) }
                     ForEach(League.allCases, id: \.self) { league in
                         let list = model.games[league] ?? []
-                        if !list.isEmpty { section(league.label, model.sorted(list)) }
+                        if !list.isEmpty { section(league.label, model.sorted(list), showLeague: false) }
                     }
                     if model.games.isEmpty {
                         if model.sportsLoading {
@@ -82,11 +93,21 @@ struct SportsView: View {
         }
     }
 
-    private func section(_ title: String, _ games: [Game]) -> some View {
+    /// `showLeague`: whether half-width cards name the league (full-width cards always do).
+    private func section(_ title: String, _ games: [Game], showLeague: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title3.bold())
-            ForEach(games) { game in
-                NavigationLink(value: game) { GameCard(game: game) }.buttonStyle(.plain)
+            if twoColumns {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
+                    ForEach(games) { game in
+                        NavigationLink(value: game) { GameCard(game: game, compact: true, showLeague: showLeague) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            } else {
+                ForEach(games) { game in
+                    NavigationLink(value: game) { GameCard(game: game) }.buttonStyle(.plain)
+                }
             }
         }
     }

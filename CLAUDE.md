@@ -126,6 +126,8 @@ iPad navigation (Alex, Dec 2026; mockups artifact "Kroma iPad navigation mockups
 server's other libraries (`TabSection` "More from <server>", `AppTab.padLibrary(id)` → `PadLibraryTab`) are
 `.tabPlacement(.sidebarOnly)`. No Home ⌄ menu, no Home Settings/Search buttons and no per-screen Search button on iPad
 (`Device.isPad` in HomeView / `SearchButtonModifier`). iPhone unchanged.
+iPhone Sports (Alex, Dec 2026): Live now and the league sections are two columns (`SportsView.twoColumns`, `GameCard(compact:)`: no
+team records, one network, league name only in Live now); My teams stays full width. iPad, Mac and accessibility text sizes keep one column.
 Back out of the player = mini player bar above the tab bar. Long lists use light `listPanel`
 instead of glass for smoothness; glass is for cards, controls and the mini player.
 
