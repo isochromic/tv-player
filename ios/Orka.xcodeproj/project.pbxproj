@@ -1,0 +1,818 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00637A160FEEF3612E659892 /* FeaturedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D113B53F9A60E6B8529E2C4 /* FeaturedViews.swift */; };
+		05A86E12FD57FA9428F2B79D /* libzvbi-ure.txt in Resources */ = {isa = PBXBuildFile; fileRef = A6DA3E4A32286F41F110E005 /* libzvbi-ure.txt */; };
+		071077AA8DCD8859848914DA /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25360E3E1E17FB31DDE51945 /* Platform.swift */; };
+		099D902C9F4E9451BC681F43 /* VodViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A907B1E0EF52674FDF6C23F /* VodViews.swift */; };
+		0ADB98E4339C2E87D5FD506A /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D8EA65540E7FD38518E35FE /* AppModel.swift */; };
+		0CDA7308789CAADFF3637EB1 /* CastController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A173602ACA408BF08D84CBE2 /* CastController.swift */; };
+		0D72416339B9FA69CEECFD22 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47EE0FB9DF6F73B39143EB4 /* DemoMode.swift */; };
+		0F49710482698BDA68C082F4 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357F0EEE55CDAD502ED0A17C /* Store.swift */; };
+		0FC0BB3599D90882FD15BDD6 /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC38F83C9A1BAB3B2972DC32 /* MacRootView.swift */; };
+		1146E50927F76967F4508383 /* ImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9822A534829CF84183F0109 /* ImageLoader.swift */; };
+		1B4EF116DD4ED29002B03C51 /* MacPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6982C080C2DBD4C744F1DCBE /* MacPlayerView.swift */; };
+		1C1EEE365DF0E41D6B2B02E5 /* ShowPageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA17BB564B8D97A46C30DAA /* ShowPageViews.swift */; };
+		1FE3A69B6904955A17859D46 /* zimg.txt in Resources */ = {isa = PBXBuildFile; fileRef = 35AACD4448F85EDA6DD05AA2 /* zimg.txt */; };
+		2009917DDEF4851D3F158535 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFB367164067634ECDE2B79B /* Theme.swift */; };
+		2E376A795AF8F121C799556B /* FeaturedSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9ECA55F805AAE62B420279 /* FeaturedSettingsView.swift */; };
+		2E4B0DB7EBE5BC2AD5A08642 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19646D1B35B04624D6D3C8DA /* CloudSync.swift */; };
+		331A817DC481FB251180359B /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E662737F47C5C1D4D7724B9 /* PlayerView.swift */; };
+		371D64373DC751B06D2BB95A /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC38F83C9A1BAB3B2972DC32 /* MacRootView.swift */; };
+		468CF650928E689CC5BA570B /* MacGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF2A8CD52B0CAC14CF50117 /* MacGuideView.swift */; };
+		46FFD04CAA3F7D1E35955922 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47EE0FB9DF6F73B39143EB4 /* DemoMode.swift */; };
+		476335D8CA8321BB8182DC43 /* zimg.txt in Resources */ = {isa = PBXBuildFile; fileRef = 35AACD4448F85EDA6DD05AA2 /* zimg.txt */; };
+		482125352B2593D574C0B323 /* OrkaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A505D5884CF75DA95598D5B /* OrkaApp.swift */; };
+		49422C6FE92A6F502AB42DC0 /* libzvbi-ure.txt in Resources */ = {isa = PBXBuildFile; fileRef = A6DA3E4A32286F41F110E005 /* libzvbi-ure.txt */; };
+		4A0F4DEDA102BAF95BDDB1AE /* VodViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A907B1E0EF52674FDF6C23F /* VodViews.swift */; };
+		4AB6A5F6531696AB9E7E245E /* LibraryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694F854D030BC5BDA75E48C9 /* LibraryViews.swift */; };
+		4F4097706B02097D4E198C8E /* PlayerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 349D6F2E6CD5444D1380A2DF /* PlayerModel.swift */; };
+		51C6DB80BCFA00C88D59E23E /* SportsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F9301A0B5CB90B014E333B3 /* SportsViews.swift */; };
+		546672DE8049B92652028DCC /* LicensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 343B50850166A43D927E3642 /* LicensesView.swift */; };
+		54716FD282D3C4142A115C41 /* PlayerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 349D6F2E6CD5444D1380A2DF /* PlayerModel.swift */; };
+		5A3C58D797F0F8B302E187ED /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D8EA65540E7FD38518E35FE /* AppModel.swift */; };
+		5C4D601BB0F838A850D06E63 /* AetherEngine.txt in Resources */ = {isa = PBXBuildFile; fileRef = 24EB68F02F4CD49D4C1D609E /* AetherEngine.txt */; };
+		5DACAA8C3278FF6664391F57 /* SportsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F9301A0B5CB90B014E333B3 /* SportsViews.swift */; };
+		5E297F5C7C06A6B2FEC2B94F /* SendToTVView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5849A93E00ADACCAC672916 /* SendToTVView.swift */; };
+		5EBA512A6684BA13B5A9C2C6 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E662737F47C5C1D4D7724B9 /* PlayerView.swift */; };
+		5FDFAFA03DD5D2CCE953C782 /* Anime4K.txt in Resources */ = {isa = PBXBuildFile; fileRef = A8FB0AF2C506AA7F42B2D2FD /* Anime4K.txt */; };
+		5FED2C7B852AC6D001F0EEA9 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69F089C5FB9E55E36B2DD26 /* Components.swift */; };
+		63DB7FCC498EF78558FEFD21 /* Featured.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59F64B265707F35EA2B8679D /* Featured.swift */; };
+		68B579D3C60B049BFC3B9CDF /* SendToTVView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5849A93E00ADACCAC672916 /* SendToTVView.swift */; };
+		6AF39F7FE9E8E9D232AC5E86 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930B06ECE6DE3C79125BD124 /* HomeView.swift */; };
+		6BBCD284F9AF3CE92718B4BF /* dav1d.txt in Resources */ = {isa = PBXBuildFile; fileRef = 95A13BC7676D821C8F645C61 /* dav1d.txt */; };
+		6C04D9D2B261BDE5691965C9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BF74EF49351D531CCDBBAAF9 /* Assets.xcassets */; };
+		6EC89D0A606175F1387343EC /* PhoneGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 539EA2C082E5287659E52491 /* PhoneGuideView.swift */; };
+		7581F0637ED2D5B00602FF9A /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69F089C5FB9E55E36B2DD26 /* Components.swift */; };
+		75AB36CA84467F37D350E740 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19646D1B35B04624D6D3C8DA /* CloudSync.swift */; };
+		762137780666A7CC13570823 /* AetherEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 0F343393A4363A7A9AEDECFE /* AetherEngine */; };
+		76259C6289D32E3D6EAAE643 /* PhoneGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 539EA2C082E5287659E52491 /* PhoneGuideView.swift */; };
+		782CA4F76D7F0FC0A291CD6A /* KronaOne-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8C271614CA062D9665F5AE33 /* KronaOne-Regular.ttf */; };
+		84A4BB0DB5AD4B9D011B2D5D /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930B06ECE6DE3C79125BD124 /* HomeView.swift */; };
+		90C341FB2DB4EF17B060A3EE /* AetherEngine.txt in Resources */ = {isa = PBXBuildFile; fileRef = 24EB68F02F4CD49D4C1D609E /* AetherEngine.txt */; };
+		9177A7FED6C83395133FC918 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921540ADFCAF25638B45BCAD /* DownloadManager.swift */; };
+		98C2EA2052899333A5224B79 /* PlayerExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19958D2650E7566AE0F08172 /* PlayerExtras.swift */; };
+		99D09268CDD318F45B0E40BE /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25360E3E1E17FB31DDE51945 /* Platform.swift */; };
+		9E14483C03FC6BDEE0D83116 /* FeaturedSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9ECA55F805AAE62B420279 /* FeaturedSettingsView.swift */; };
+		9F0CE0D38570BD430977C072 /* Featured.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59F64B265707F35EA2B8679D /* Featured.swift */; };
+		A34A01C409F0DF0F64141E05 /* VodModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10B91E9CFA13B191A4CBBF4 /* VodModel.swift */; };
+		A6881BFDB0A4A4CD2156DA70 /* FFmpeg-LGPL-2.1.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0A82349F90C3470DFA19312B /* FFmpeg-LGPL-2.1.txt */; };
+		A97514FEFF680EC272A97224 /* FFmpegPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BB6D71BC8D47B1C7AD3631 /* FFmpegPlayback.swift */; };
+		B01E845C82F702C3C20C02C3 /* FFmpeg-LGPL-2.1.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0A82349F90C3470DFA19312B /* FFmpeg-LGPL-2.1.txt */; };
+		B0E70D4D36095FAD3B2E57DC /* MacPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6982C080C2DBD4C744F1DCBE /* MacPlayerView.swift */; };
+		B50FB99B33FC896EF6BFAE6A /* AetherEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 65A1E8AFEB1DB609EDE2BD76 /* AetherEngine */; };
+		B7F9528957A08C1069F53B9A /* OrkaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 673242DB776BFB5A107E02AA /* OrkaCore */; };
+		B86CC3598A7A955265230FF9 /* LicensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 343B50850166A43D927E3642 /* LicensesView.swift */; };
+		B9838E060786F3A6866816B5 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1AEFC9674F005B7C8A1F1B4 /* RootView.swift */; };
+		B9A6504C77614EB4C453499C /* GoogleCast in Frameworks */ = {isa = PBXBuildFile; productRef = 75E892A470E71EE90261B2AF /* GoogleCast */; };
+		B9BE70C49019E520D93F2237 /* JellyfinGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BFFB613201A0480CFBCDBB6 /* JellyfinGridViews.swift */; };
+		BE3047ECDD994CFDD2B2376A /* ImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9822A534829CF84183F0109 /* ImageLoader.swift */; };
+		C07A4DA04BF26C87D0BC1935 /* DownloadsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88A11D55582741A9CF370656 /* DownloadsViews.swift */; };
+		C0B72C0530A9E331E21F26EA /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222319069026DC0EC279F7F0 /* SettingsViews.swift */; };
+		C445B46BEADE0BE5D02AEC16 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BF74EF49351D531CCDBBAAF9 /* Assets.xcassets */; };
+		C936E9924021FFFDDBE6BCB9 /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222319069026DC0EC279F7F0 /* SettingsViews.swift */; };
+		D053C424878E4019F1C63608 /* FFmpegPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BB6D71BC8D47B1C7AD3631 /* FFmpegPlayback.swift */; };
+		D460D3F8A099BD88DC160E52 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFB367164067634ECDE2B79B /* Theme.swift */; };
+		DA24811F404C4BE59E69CE7E /* CastController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A173602ACA408BF08D84CBE2 /* CastController.swift */; };
+		DAF8B4ED59366424F2ED2E00 /* DownloadsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88A11D55582741A9CF370656 /* DownloadsViews.swift */; };
+		DCB29EA57A5104F0CF3E6BBC /* OrkaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 446C97DDB8D5D33E073A1526 /* OrkaCore */; };
+		DD54AD7BB8302748DAB66957 /* GuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A9EB272A7A52BBA689B07 /* GuideView.swift */; };
+		DE9D40AD8D3735C0F8065629 /* libdovi.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9C3B4892145CD7796F9903B2 /* libdovi.txt */; };
+		DF5FBB88646288195E236E7F /* ShowPageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA17BB564B8D97A46C30DAA /* ShowPageViews.swift */; };
+		E07C9928D503672CFB66F8B4 /* FavoritesSearchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AA0D35A49808901919B7625 /* FavoritesSearchViews.swift */; };
+		E1CCF7AE85D95CE4CF75479A /* PlayerExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19958D2650E7566AE0F08172 /* PlayerExtras.swift */; };
+		E3A5BAB99A71CBE3DFB55A0D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357F0EEE55CDAD502ED0A17C /* Store.swift */; };
+		E965742B2068A37942E62E65 /* LibraryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694F854D030BC5BDA75E48C9 /* LibraryViews.swift */; };
+		EA7AA81F0104D9D9C9DDC1DB /* dav1d.txt in Resources */ = {isa = PBXBuildFile; fileRef = 95A13BC7676D821C8F645C61 /* dav1d.txt */; };
+		EDDD79948145FDAA74076DEE /* JellyfinGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BFFB613201A0480CFBCDBB6 /* JellyfinGridViews.swift */; };
+		EE4938916329DAD409AA44B4 /* Anime4K.txt in Resources */ = {isa = PBXBuildFile; fileRef = A8FB0AF2C506AA7F42B2D2FD /* Anime4K.txt */; };
+		F083EFC5478D3A47F5E031F9 /* libdovi.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9C3B4892145CD7796F9903B2 /* libdovi.txt */; };
+		F0C7CCCDC4AEB1ABBD5DE7C4 /* VodModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10B91E9CFA13B191A4CBBF4 /* VodModel.swift */; };
+		F41E6F42546930B5257B4B7B /* KronaOne-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8C271614CA062D9665F5AE33 /* KronaOne-Regular.ttf */; };
+		F42302D811B6EF79C084EC3A /* OrkaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A505D5884CF75DA95598D5B /* OrkaApp.swift */; };
+		F851E6ED7499EF4C5EA1F4B8 /* FavoritesSearchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AA0D35A49808901919B7625 /* FavoritesSearchViews.swift */; };
+		FB4F27666604EC2B7442D5F4 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1AEFC9674F005B7C8A1F1B4 /* RootView.swift */; };
+		FBE65F4D41B15678373F78E1 /* GuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A9EB272A7A52BBA689B07 /* GuideView.swift */; };
+		FC3E688A3B07FABF2FFA23D8 /* FeaturedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D113B53F9A60E6B8529E2C4 /* FeaturedViews.swift */; };
+		FCCAB8FF97DA5598BB27694D /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921540ADFCAF25638B45BCAD /* DownloadManager.swift */; };
+		FDA59FEACEFB8B121860A190 /* MacGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF2A8CD52B0CAC14CF50117 /* MacGuideView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0A82349F90C3470DFA19312B /* FFmpeg-LGPL-2.1.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "FFmpeg-LGPL-2.1.txt"; sourceTree = "<group>"; };
+		0D113B53F9A60E6B8529E2C4 /* FeaturedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedViews.swift; sourceTree = "<group>"; };
+		19646D1B35B04624D6D3C8DA /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
+		19958D2650E7566AE0F08172 /* PlayerExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerExtras.swift; sourceTree = "<group>"; };
+		1A9ECA55F805AAE62B420279 /* FeaturedSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedSettingsView.swift; sourceTree = "<group>"; };
+		1F9301A0B5CB90B014E333B3 /* SportsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsViews.swift; sourceTree = "<group>"; };
+		222319069026DC0EC279F7F0 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
+		24EB68F02F4CD49D4C1D609E /* AetherEngine.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = AetherEngine.txt; sourceTree = "<group>"; };
+		25360E3E1E17FB31DDE51945 /* Platform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform.swift; sourceTree = "<group>"; };
+		343B50850166A43D927E3642 /* LicensesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicensesView.swift; sourceTree = "<group>"; };
+		349D6F2E6CD5444D1380A2DF /* PlayerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerModel.swift; sourceTree = "<group>"; };
+		357F0EEE55CDAD502ED0A17C /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		35AACD4448F85EDA6DD05AA2 /* zimg.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = zimg.txt; sourceTree = "<group>"; };
+		3BFFB613201A0480CFBCDBB6 /* JellyfinGridViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinGridViews.swift; sourceTree = "<group>"; };
+		4280EA5D6B5512DD12C4FAEE /* Orka.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Orka.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4A505D5884CF75DA95598D5B /* OrkaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrkaApp.swift; sourceTree = "<group>"; };
+		4AA17BB564B8D97A46C30DAA /* ShowPageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowPageViews.swift; sourceTree = "<group>"; };
+		539EA2C082E5287659E52491 /* PhoneGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneGuideView.swift; sourceTree = "<group>"; };
+		59F64B265707F35EA2B8679D /* Featured.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Featured.swift; sourceTree = "<group>"; };
+		5A907B1E0EF52674FDF6C23F /* VodViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodViews.swift; sourceTree = "<group>"; };
+		5EF2A8CD52B0CAC14CF50117 /* MacGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacGuideView.swift; sourceTree = "<group>"; };
+		694F854D030BC5BDA75E48C9 /* LibraryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryViews.swift; sourceTree = "<group>"; };
+		6982C080C2DBD4C744F1DCBE /* MacPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlayerView.swift; sourceTree = "<group>"; };
+		6AA0D35A49808901919B7625 /* FavoritesSearchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesSearchViews.swift; sourceTree = "<group>"; };
+		71BB6D71BC8D47B1C7AD3631 /* FFmpegPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegPlayback.swift; sourceTree = "<group>"; };
+		7A1C2A49B0004B4D361FA456 /* Orka.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Orka.entitlements; sourceTree = "<group>"; };
+		7E662737F47C5C1D4D7724B9 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
+		88A11D55582741A9CF370656 /* DownloadsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsViews.swift; sourceTree = "<group>"; };
+		8C271614CA062D9665F5AE33 /* KronaOne-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "KronaOne-Regular.ttf"; sourceTree = "<group>"; };
+		8D8EA65540E7FD38518E35FE /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		921540ADFCAF25638B45BCAD /* DownloadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManager.swift; sourceTree = "<group>"; };
+		930B06ECE6DE3C79125BD124 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		94D8C1EE683C39106B037EB4 /* OrkaCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OrkaCore; path = OrkaCore; sourceTree = SOURCE_ROOT; };
+		95A13BC7676D821C8F645C61 /* dav1d.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = dav1d.txt; sourceTree = "<group>"; };
+		9C3B4892145CD7796F9903B2 /* libdovi.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = libdovi.txt; sourceTree = "<group>"; };
+		A173602ACA408BF08D84CBE2 /* CastController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastController.swift; sourceTree = "<group>"; };
+		A1AEFC9674F005B7C8A1F1B4 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		A69F089C5FB9E55E36B2DD26 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		A6DA3E4A32286F41F110E005 /* libzvbi-ure.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "libzvbi-ure.txt"; sourceTree = "<group>"; };
+		A8FB0AF2C506AA7F42B2D2FD /* Anime4K.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Anime4K.txt; sourceTree = "<group>"; };
+		A9822A534829CF84183F0109 /* ImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageLoader.swift; sourceTree = "<group>"; };
+		AFB367164067634ECDE2B79B /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		B47EE0FB9DF6F73B39143EB4 /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoMode.swift; sourceTree = "<group>"; };
+		B5849A93E00ADACCAC672916 /* SendToTVView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendToTVView.swift; sourceTree = "<group>"; };
+		BF74EF49351D531CCDBBAAF9 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		CC38F83C9A1BAB3B2972DC32 /* MacRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRootView.swift; sourceTree = "<group>"; };
+		CF7F2D656F488B334932F32C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		D10B91E9CFA13B191A4CBBF4 /* VodModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodModel.swift; sourceTree = "<group>"; };
+		D58A9EB272A7A52BBA689B07 /* GuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideView.swift; sourceTree = "<group>"; };
+		FAD61CC59A156603626D4917 /* KromaMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KromaMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A909C12F6A4B548824A30ACA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B7F9528957A08C1069F53B9A /* OrkaCore in Frameworks */,
+				B50FB99B33FC896EF6BFAE6A /* AetherEngine in Frameworks */,
+				B9A6504C77614EB4C453499C /* GoogleCast in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A9204B8D5437B066D2C7EC90 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DCB29EA57A5104F0CF3E6BBC /* OrkaCore in Frameworks */,
+				762137780666A7CC13570823 /* AetherEngine in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		14EC65C9286B10880F761B09 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				8C271614CA062D9665F5AE33 /* KronaOne-Regular.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
+		3769BB82EADDF5BAFC2DFA0A /* Platform */ = {
+			isa = PBXGroup;
+			children = (
+				25360E3E1E17FB31DDE51945 /* Platform.swift */,
+			);
+			path = Platform;
+			sourceTree = "<group>";
+		};
+		548A2F894B87C6735A014BB3 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				94D8C1EE683C39106B037EB4 /* OrkaCore */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		5E8C01DA6D0E101500A2EF49 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				88A11D55582741A9CF370656 /* DownloadsViews.swift */,
+				6AA0D35A49808901919B7625 /* FavoritesSearchViews.swift */,
+				1A9ECA55F805AAE62B420279 /* FeaturedSettingsView.swift */,
+				0D113B53F9A60E6B8529E2C4 /* FeaturedViews.swift */,
+				D58A9EB272A7A52BBA689B07 /* GuideView.swift */,
+				930B06ECE6DE3C79125BD124 /* HomeView.swift */,
+				3BFFB613201A0480CFBCDBB6 /* JellyfinGridViews.swift */,
+				694F854D030BC5BDA75E48C9 /* LibraryViews.swift */,
+				343B50850166A43D927E3642 /* LicensesView.swift */,
+				539EA2C082E5287659E52491 /* PhoneGuideView.swift */,
+				19958D2650E7566AE0F08172 /* PlayerExtras.swift */,
+				7E662737F47C5C1D4D7724B9 /* PlayerView.swift */,
+				A1AEFC9674F005B7C8A1F1B4 /* RootView.swift */,
+				B5849A93E00ADACCAC672916 /* SendToTVView.swift */,
+				222319069026DC0EC279F7F0 /* SettingsViews.swift */,
+				4AA17BB564B8D97A46C30DAA /* ShowPageViews.swift */,
+				1F9301A0B5CB90B014E333B3 /* SportsViews.swift */,
+				5A907B1E0EF52674FDF6C23F /* VodViews.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		6FB3BD30F56A97F21FFDA155 /* Orka */ = {
+			isa = PBXGroup;
+			children = (
+				8D8EA65540E7FD38518E35FE /* AppModel.swift */,
+				BF74EF49351D531CCDBBAAF9 /* Assets.xcassets */,
+				A173602ACA408BF08D84CBE2 /* CastController.swift */,
+				19646D1B35B04624D6D3C8DA /* CloudSync.swift */,
+				A69F089C5FB9E55E36B2DD26 /* Components.swift */,
+				B47EE0FB9DF6F73B39143EB4 /* DemoMode.swift */,
+				921540ADFCAF25638B45BCAD /* DownloadManager.swift */,
+				59F64B265707F35EA2B8679D /* Featured.swift */,
+				71BB6D71BC8D47B1C7AD3631 /* FFmpegPlayback.swift */,
+				A9822A534829CF84183F0109 /* ImageLoader.swift */,
+				CF7F2D656F488B334932F32C /* Info.plist */,
+				7A1C2A49B0004B4D361FA456 /* Orka.entitlements */,
+				4A505D5884CF75DA95598D5B /* OrkaApp.swift */,
+				349D6F2E6CD5444D1380A2DF /* PlayerModel.swift */,
+				357F0EEE55CDAD502ED0A17C /* Store.swift */,
+				AFB367164067634ECDE2B79B /* Theme.swift */,
+				D10B91E9CFA13B191A4CBBF4 /* VodModel.swift */,
+				14EC65C9286B10880F761B09 /* Fonts */,
+				D7CCB2B7F5A5B3437239D649 /* Licenses */,
+				8D59B44249F02DE5452ED015 /* Mac */,
+				3769BB82EADDF5BAFC2DFA0A /* Platform */,
+				5E8C01DA6D0E101500A2EF49 /* Views */,
+			);
+			path = Orka;
+			sourceTree = "<group>";
+		};
+		8D59B44249F02DE5452ED015 /* Mac */ = {
+			isa = PBXGroup;
+			children = (
+				5EF2A8CD52B0CAC14CF50117 /* MacGuideView.swift */,
+				6982C080C2DBD4C744F1DCBE /* MacPlayerView.swift */,
+				CC38F83C9A1BAB3B2972DC32 /* MacRootView.swift */,
+			);
+			path = Mac;
+			sourceTree = "<group>";
+		};
+		A89F1FE07B6A71FCD468E410 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FAD61CC59A156603626D4917 /* KromaMac.app */,
+				4280EA5D6B5512DD12C4FAEE /* Orka.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C163DDB616A4DA9DBDEF0836 = {
+			isa = PBXGroup;
+			children = (
+				6FB3BD30F56A97F21FFDA155 /* Orka */,
+				548A2F894B87C6735A014BB3 /* Packages */,
+				A89F1FE07B6A71FCD468E410 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D7CCB2B7F5A5B3437239D649 /* Licenses */ = {
+			isa = PBXGroup;
+			children = (
+				24EB68F02F4CD49D4C1D609E /* AetherEngine.txt */,
+				A8FB0AF2C506AA7F42B2D2FD /* Anime4K.txt */,
+				95A13BC7676D821C8F645C61 /* dav1d.txt */,
+				0A82349F90C3470DFA19312B /* FFmpeg-LGPL-2.1.txt */,
+				9C3B4892145CD7796F9903B2 /* libdovi.txt */,
+				A6DA3E4A32286F41F110E005 /* libzvbi-ure.txt */,
+				35AACD4448F85EDA6DD05AA2 /* zimg.txt */,
+			);
+			path = Licenses;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		CF5B9C40D757726C43751E15 /* KromaMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F696F87D077197429B55F29E /* Build configuration list for PBXNativeTarget "KromaMac" */;
+			buildPhases = (
+				B5FD1F99AEEE6C612840FD52 /* Sources */,
+				064305EEF74AAB3CE24EAD6E /* Resources */,
+				A9204B8D5437B066D2C7EC90 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KromaMac;
+			packageProductDependencies = (
+				446C97DDB8D5D33E073A1526 /* OrkaCore */,
+				0F343393A4363A7A9AEDECFE /* AetherEngine */,
+			);
+			productName = KromaMac;
+			productReference = FAD61CC59A156603626D4917 /* KromaMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D206A83485082E62D29CBDB0 /* Orka */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 26429769E4805542037A0796 /* Build configuration list for PBXNativeTarget "Orka" */;
+			buildPhases = (
+				66CAC71633B2ACCDBBCC5264 /* Sources */,
+				065B5DD432BA0D2697CA9432 /* Resources */,
+				A909C12F6A4B548824A30ACA /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Orka;
+			packageProductDependencies = (
+				673242DB776BFB5A107E02AA /* OrkaCore */,
+				65A1E8AFEB1DB609EDE2BD76 /* AetherEngine */,
+				75E892A470E71EE90261B2AF /* GoogleCast */,
+			);
+			productName = Orka;
+			productReference = 4280EA5D6B5512DD12C4FAEE /* Orka.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		65193A2F713849E15C3A5D58 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					CF5B9C40D757726C43751E15 = {
+						DevelopmentTeam = QWV5JCH6AS;
+						ProvisioningStyle = Automatic;
+					};
+					D206A83485082E62D29CBDB0 = {
+						DevelopmentTeam = QWV5JCH6AS;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = DD32D58C7D0A25711B3DBF3C /* Build configuration list for PBXProject "Orka" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C163DDB616A4DA9DBDEF0836;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				1734D16BA79ADE9027761294 /* XCRemoteSwiftPackageReference "AetherEngine" */,
+				7836C789C59CB511DB061E7C /* XCRemoteSwiftPackageReference "google-cast-sdk" */,
+				504A3B0A81D9F2B1E0E463B5 /* XCLocalSwiftPackageReference "OrkaCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A89F1FE07B6A71FCD468E410 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D206A83485082E62D29CBDB0 /* Orka */,
+				CF5B9C40D757726C43751E15 /* KromaMac */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		064305EEF74AAB3CE24EAD6E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				90C341FB2DB4EF17B060A3EE /* AetherEngine.txt in Resources */,
+				5FDFAFA03DD5D2CCE953C782 /* Anime4K.txt in Resources */,
+				C445B46BEADE0BE5D02AEC16 /* Assets.xcassets in Resources */,
+				A6881BFDB0A4A4CD2156DA70 /* FFmpeg-LGPL-2.1.txt in Resources */,
+				F41E6F42546930B5257B4B7B /* KronaOne-Regular.ttf in Resources */,
+				EA7AA81F0104D9D9C9DDC1DB /* dav1d.txt in Resources */,
+				DE9D40AD8D3735C0F8065629 /* libdovi.txt in Resources */,
+				05A86E12FD57FA9428F2B79D /* libzvbi-ure.txt in Resources */,
+				1FE3A69B6904955A17859D46 /* zimg.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		065B5DD432BA0D2697CA9432 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C4D601BB0F838A850D06E63 /* AetherEngine.txt in Resources */,
+				EE4938916329DAD409AA44B4 /* Anime4K.txt in Resources */,
+				6C04D9D2B261BDE5691965C9 /* Assets.xcassets in Resources */,
+				B01E845C82F702C3C20C02C3 /* FFmpeg-LGPL-2.1.txt in Resources */,
+				782CA4F76D7F0FC0A291CD6A /* KronaOne-Regular.ttf in Resources */,
+				6BBCD284F9AF3CE92718B4BF /* dav1d.txt in Resources */,
+				F083EFC5478D3A47F5E031F9 /* libdovi.txt in Resources */,
+				49422C6FE92A6F502AB42DC0 /* libzvbi-ure.txt in Resources */,
+				476335D8CA8321BB8182DC43 /* zimg.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		66CAC71633B2ACCDBBCC5264 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A3C58D797F0F8B302E187ED /* AppModel.swift in Sources */,
+				0CDA7308789CAADFF3637EB1 /* CastController.swift in Sources */,
+				75AB36CA84467F37D350E740 /* CloudSync.swift in Sources */,
+				5FED2C7B852AC6D001F0EEA9 /* Components.swift in Sources */,
+				46FFD04CAA3F7D1E35955922 /* DemoMode.swift in Sources */,
+				FCCAB8FF97DA5598BB27694D /* DownloadManager.swift in Sources */,
+				DAF8B4ED59366424F2ED2E00 /* DownloadsViews.swift in Sources */,
+				A97514FEFF680EC272A97224 /* FFmpegPlayback.swift in Sources */,
+				E07C9928D503672CFB66F8B4 /* FavoritesSearchViews.swift in Sources */,
+				63DB7FCC498EF78558FEFD21 /* Featured.swift in Sources */,
+				9E14483C03FC6BDEE0D83116 /* FeaturedSettingsView.swift in Sources */,
+				00637A160FEEF3612E659892 /* FeaturedViews.swift in Sources */,
+				FBE65F4D41B15678373F78E1 /* GuideView.swift in Sources */,
+				84A4BB0DB5AD4B9D011B2D5D /* HomeView.swift in Sources */,
+				1146E50927F76967F4508383 /* ImageLoader.swift in Sources */,
+				EDDD79948145FDAA74076DEE /* JellyfinGridViews.swift in Sources */,
+				E965742B2068A37942E62E65 /* LibraryViews.swift in Sources */,
+				B86CC3598A7A955265230FF9 /* LicensesView.swift in Sources */,
+				FDA59FEACEFB8B121860A190 /* MacGuideView.swift in Sources */,
+				1B4EF116DD4ED29002B03C51 /* MacPlayerView.swift in Sources */,
+				0FC0BB3599D90882FD15BDD6 /* MacRootView.swift in Sources */,
+				F42302D811B6EF79C084EC3A /* OrkaApp.swift in Sources */,
+				76259C6289D32E3D6EAAE643 /* PhoneGuideView.swift in Sources */,
+				071077AA8DCD8859848914DA /* Platform.swift in Sources */,
+				E1CCF7AE85D95CE4CF75479A /* PlayerExtras.swift in Sources */,
+				4F4097706B02097D4E198C8E /* PlayerModel.swift in Sources */,
+				5EBA512A6684BA13B5A9C2C6 /* PlayerView.swift in Sources */,
+				FB4F27666604EC2B7442D5F4 /* RootView.swift in Sources */,
+				5E297F5C7C06A6B2FEC2B94F /* SendToTVView.swift in Sources */,
+				C936E9924021FFFDDBE6BCB9 /* SettingsViews.swift in Sources */,
+				DF5FBB88646288195E236E7F /* ShowPageViews.swift in Sources */,
+				5DACAA8C3278FF6664391F57 /* SportsViews.swift in Sources */,
+				E3A5BAB99A71CBE3DFB55A0D /* Store.swift in Sources */,
+				D460D3F8A099BD88DC160E52 /* Theme.swift in Sources */,
+				A34A01C409F0DF0F64141E05 /* VodModel.swift in Sources */,
+				099D902C9F4E9451BC681F43 /* VodViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B5FD1F99AEEE6C612840FD52 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0ADB98E4339C2E87D5FD506A /* AppModel.swift in Sources */,
+				DA24811F404C4BE59E69CE7E /* CastController.swift in Sources */,
+				2E4B0DB7EBE5BC2AD5A08642 /* CloudSync.swift in Sources */,
+				7581F0637ED2D5B00602FF9A /* Components.swift in Sources */,
+				0D72416339B9FA69CEECFD22 /* DemoMode.swift in Sources */,
+				9177A7FED6C83395133FC918 /* DownloadManager.swift in Sources */,
+				C07A4DA04BF26C87D0BC1935 /* DownloadsViews.swift in Sources */,
+				D053C424878E4019F1C63608 /* FFmpegPlayback.swift in Sources */,
+				F851E6ED7499EF4C5EA1F4B8 /* FavoritesSearchViews.swift in Sources */,
+				9F0CE0D38570BD430977C072 /* Featured.swift in Sources */,
+				2E376A795AF8F121C799556B /* FeaturedSettingsView.swift in Sources */,
+				FC3E688A3B07FABF2FFA23D8 /* FeaturedViews.swift in Sources */,
+				DD54AD7BB8302748DAB66957 /* GuideView.swift in Sources */,
+				6AF39F7FE9E8E9D232AC5E86 /* HomeView.swift in Sources */,
+				BE3047ECDD994CFDD2B2376A /* ImageLoader.swift in Sources */,
+				B9BE70C49019E520D93F2237 /* JellyfinGridViews.swift in Sources */,
+				4AB6A5F6531696AB9E7E245E /* LibraryViews.swift in Sources */,
+				546672DE8049B92652028DCC /* LicensesView.swift in Sources */,
+				468CF650928E689CC5BA570B /* MacGuideView.swift in Sources */,
+				B0E70D4D36095FAD3B2E57DC /* MacPlayerView.swift in Sources */,
+				371D64373DC751B06D2BB95A /* MacRootView.swift in Sources */,
+				482125352B2593D574C0B323 /* OrkaApp.swift in Sources */,
+				6EC89D0A606175F1387343EC /* PhoneGuideView.swift in Sources */,
+				99D09268CDD318F45B0E40BE /* Platform.swift in Sources */,
+				98C2EA2052899333A5224B79 /* PlayerExtras.swift in Sources */,
+				54716FD282D3C4142A115C41 /* PlayerModel.swift in Sources */,
+				331A817DC481FB251180359B /* PlayerView.swift in Sources */,
+				B9838E060786F3A6866816B5 /* RootView.swift in Sources */,
+				68B579D3C60B049BFC3B9CDF /* SendToTVView.swift in Sources */,
+				C0B72C0530A9E331E21F26EA /* SettingsViews.swift in Sources */,
+				1C1EEE365DF0E41D6B2B02E5 /* ShowPageViews.swift in Sources */,
+				51C6DB80BCFA00C88D59E23E /* SportsViews.swift in Sources */,
+				0F49710482698BDA68C082F4 /* Store.swift in Sources */,
+				2009917DDEF4851D3F158535 /* Theme.swift in Sources */,
+				F0C7CCCDC4AEB1ABBD5DE7C4 /* VodModel.swift in Sources */,
+				4A0F4DEDA102BAF95BDDB1AE /* VodViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		6831751A6C918BBB17D14E07 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		9ADF3C3308A7484F27B5CE9E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Mac/Kroma.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = QWV5JCH6AS;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Mac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.isochromic.tv;
+				PRODUCT_NAME = Kroma;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		9E00968A1F498535E60C78CC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Orka/Orka.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = QWV5JCH6AS;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Orka/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.isochromic.tv;
+				PRODUCT_NAME = Orka;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A1ACC1B0D0985FC824B4AE5A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Orka/Orka.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = QWV5JCH6AS;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Orka/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.isochromic.tv;
+				PRODUCT_NAME = Orka;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C85704F06DACB02685A22F0B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D97FC3B0A146B89FD568EB89 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Mac/Kroma.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = QWV5JCH6AS;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Mac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.isochromic.tv;
+				PRODUCT_NAME = Kroma;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		26429769E4805542037A0796 /* Build configuration list for PBXNativeTarget "Orka" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1ACC1B0D0985FC824B4AE5A /* Debug */,
+				9E00968A1F498535E60C78CC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DD32D58C7D0A25711B3DBF3C /* Build configuration list for PBXProject "Orka" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C85704F06DACB02685A22F0B /* Debug */,
+				6831751A6C918BBB17D14E07 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F696F87D077197429B55F29E /* Build configuration list for PBXNativeTarget "KromaMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D97FC3B0A146B89FD568EB89 /* Debug */,
+				9ADF3C3308A7484F27B5CE9E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		504A3B0A81D9F2B1E0E463B5 /* XCLocalSwiftPackageReference "OrkaCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = OrkaCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		1734D16BA79ADE9027761294 /* XCRemoteSwiftPackageReference "AetherEngine" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/superuser404notfound/AetherEngine";
+			requirement = {
+				kind = exactVersion;
+				version = 7.82.0;
+			};
+		};
+		7836C789C59CB511DB061E7C /* XCRemoteSwiftPackageReference "google-cast-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/SRGSSR/google-cast-sdk";
+			requirement = {
+				kind = exactVersion;
+				version = 4.8.6;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0F343393A4363A7A9AEDECFE /* AetherEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1734D16BA79ADE9027761294 /* XCRemoteSwiftPackageReference "AetherEngine" */;
+			productName = AetherEngine;
+		};
+		446C97DDB8D5D33E073A1526 /* OrkaCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OrkaCore;
+		};
+		65A1E8AFEB1DB609EDE2BD76 /* AetherEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1734D16BA79ADE9027761294 /* XCRemoteSwiftPackageReference "AetherEngine" */;
+			productName = AetherEngine;
+		};
+		673242DB776BFB5A107E02AA /* OrkaCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OrkaCore;
+		};
+		75E892A470E71EE90261B2AF /* GoogleCast */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7836C789C59CB511DB061E7C /* XCRemoteSwiftPackageReference "google-cast-sdk" */;
+			productName = GoogleCast;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 65193A2F713849E15C3A5D58 /* Project object */;
+}
