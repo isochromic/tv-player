@@ -219,7 +219,7 @@ struct TeamLine: View {
         let other = team.home ? game.away : game.home
         let leading = showScore && game.state == .post && (Int(team.score ?? "") ?? 0) > (Int(other.score ?? "") ?? 0)
         HStack(spacing: compact ? 8 : 10) {
-            TeamLogo(team: team.team, size: big ? 40 : (compact ? 22 : 24))
+            TeamLogo(team: team.team, size: big ? 40 : 24)
             Text(big ? team.team.displayName : team.team.shortName)
                 .font(big ? Font.title3 : (compact ? Font.subheadline : Font.body))
                 .fontWeight(leading ? Font.Weight.bold : Font.Weight.medium)
@@ -262,7 +262,7 @@ struct GameCard: View {
 
     var body: some View {
         let showScore = model.showScores && game.state != .pre
-        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+        VStack(alignment: .leading, spacing: compact ? 12 : 10) {
             HStack(spacing: compact ? 4 : nil) {
                 if showLeague {
                     Text(game.league.label).font(.caption).foregroundStyle(.secondary)
@@ -279,7 +279,8 @@ struct GameCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(compact ? 12 : 14)
+        .padding(.horizontal, compact ? 12 : 14)
+        .padding(.vertical, compact ? 16 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(cornerRadius: compact ? 20 : 22)
         .contentShape(Rectangle())
