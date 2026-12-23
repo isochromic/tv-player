@@ -48,8 +48,8 @@ enum Brand {
         .custom(fontName, size: size, relativeTo: style)
     }
 
-    /// Puts the system's large titles in Krona One. Only iPad tabs use those (`tabTitle`; the iPhone draws its
-    /// own `TabTitleText`). The small centered titles of other pages keep the system font.
+    /// Puts the system's large titles in Krona One, for any page that shows one. Tabs draw their own
+    /// (`TabTitleText`, see `tabTitle`), and the small centered titles of other pages keep the system font.
     static func styleNavigationTitles() {
         #if os(iOS)
         let bar = UINavigationBar.appearance()

@@ -54,26 +54,24 @@ extension ToolbarItemPlacement {
 
 extension View {
     /// A tab's title: the brand font, at the left of the top row, level with the buttons.
-    /// On iPhone we draw it ourselves (`TabTitleText`, the same text Home uses), so every tab has the same font,
-    /// size and left edge. The system title lost the brand font on Live TV, which hides the bar's background.
+    /// On iPhone and iPad we draw it ourselves (`TabTitleText`, the same text Home uses), so every tab has the same
+    /// font, size and left edge. The system title lost the brand font on Live TV, which hides the bar's background,
+    /// and an iPad shows none at all while its tab bar is at the top.
     @ViewBuilder
     func tabTitle(_ title: String) -> some View {
         #if os(iOS)
-        if Device.isPad {
-            navigationTitle(title).toolbarTitleDisplayMode(.inlineLarge)
-        } else {
-            // Not `.inlineLarge`: that keeps showing the system's own title too, whatever `toolbar(removing:)` says.
-            // A `.searchable` on a tab would sit open under this title (why Live TV has none).
-            self
-                .hiddenNavigationTitle(title)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        TabTitleText(title: title)
-                            .fixedSize()
-                    }
-                    .sharedBackgroundVisibility(.hidden)
+        // Not `.inlineLarge`: that keeps showing the system's own title too, whatever `toolbar(removing:)` says.
+        // On iPhone a `.searchable` on a tab would sit open under this title (why Live TV has none).
+        hiddenNavigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    TabTitleText(title: title)
+                        .fixedSize()
+                        // An iPad's bar starts 6pt further left than the pages' own content.
+                        .padding(.leading, Device.isPad ? 6 : 0)
                 }
-        }
+                .sharedBackgroundVisibility(.hidden)
+            }
         #else
         navigationTitle(title)
         #endif

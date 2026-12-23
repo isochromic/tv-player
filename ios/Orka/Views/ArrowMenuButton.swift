@@ -83,7 +83,6 @@ final class ArrowMenuControl: UIButton {
     private let menuOrigin = UIView()
     /// Lights the circle up while pressed.
     private let glow = UIView()
-    private var pressedAt = Date.distantPast
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -124,30 +123,21 @@ final class ArrowMenuControl: UIButton {
     }
 
     /// The circle lights up, swells and springs back like the app's other glass buttons (Alex, Dec 2026). Done here
-    /// because the touch lands on this button, never on the circle's own glass.
+    /// because the touch lands on this button, never on the circle's own glass. It springs back by itself
+    /// once it has swollen: the system keeps the button highlighted for as long as its menu is open.
     override var isHighlighted: Bool {
         didSet {
-            guard isHighlighted != oldValue else { return }
-            if isHighlighted {
-                pressedAt = Date()
-                showPressed(true)
-            } else {
-                // A quick tap still gets a visible bounce.
-                let wait = max(0, 0.14 - Date().timeIntervalSince(pressedAt))
-                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-                    guard let self, !self.isHighlighted else { return }
-                    self.showPressed(false)
-                }
-            }
+            guard isHighlighted, !oldValue else { return }
+            showPressed(true) { [weak self] in self?.showPressed(false) }
         }
     }
 
-    private func showPressed(_ pressed: Bool) {
+    private func showPressed(_ pressed: Bool, then: (() -> Void)? = nil) {
         let swell: CGFloat = UIAccessibility.isReduceMotionEnabled ? 1 : 1.2
         UIView.animate(springDuration: pressed ? 0.2 : 0.45, bounce: pressed ? 0.2 : 0.5, options: .allowUserInteraction) {
             self.circle.transform = pressed ? CGAffineTransform(scaleX: swell, y: swell) : .identity
             self.glow.alpha = pressed ? 0.25 : 0
-        }
+        } completion: { _ in then?() }
     }
 
     override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
