@@ -408,27 +408,36 @@ extension View {
 /// The pill used above Movies and Shows, in both rows view (categories) and grid view (Genres ⌄, Sort by ⌄…), so
 /// switching views keeps the same height and text size.
 struct FilterChip: View {
-    @Environment(AppModel.self) private var model
     let title: String
     var selected: Bool = false
     var menu: Bool = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text(title).lineLimit(1)
-                if menu { Image(systemName: "chevron.down").font(.caption2.weight(.bold)) }
-            }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .frame(minHeight: 34)
-            .foregroundStyle(selected ? Color.black : Color.primary)
-            .background(selected ? model.accent : Color.white.opacity(0.08), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(selected ? 0 : 0.12), lineWidth: 1))
-            .contentShape(Capsule())
+        Button(action: action) { FilterChipLabel(title: title, selected: selected, menu: menu) }
+            .buttonStyle(.plain)
+    }
+}
+
+/// How a `FilterChip` looks, for a chip that opens a system menu instead of running an action.
+struct FilterChipLabel: View {
+    @Environment(AppModel.self) private var model
+    let title: String
+    var selected: Bool = false
+    var menu: Bool = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).lineLimit(1)
+            if menu { Image(systemName: "chevron.down").font(.caption2.weight(.bold)) }
         }
-        .buttonStyle(.plain)
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .frame(minHeight: 34)
+        .foregroundStyle(selected ? Color.black : Color.primary)
+        .background(selected ? model.accent : Color.white.opacity(0.08), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(selected ? 0 : 0.12), lineWidth: 1))
+        .contentShape(Capsule())
     }
 }

@@ -39,6 +39,9 @@ struct JellyfinGridView: View {
     let kind: ContentKind
     @Environment(AppModel.self) private var model
     @State private var sheet: GridSheet?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var widthClass
+    #endif
 
     enum GridSheet: String, Identifiable {
         case genres, years, tags, sort
@@ -46,10 +49,24 @@ struct JellyfinGridView: View {
     }
 
     private var columns: [GridItem] {
+        let size = model.vod.posterSize
         #if os(macOS)
-        [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 12)]
+        // The window can be any width: the size sets the poster, the window how many fit.
+        let least: CGFloat = switch size {
+        case .small: 105
+        case .medium: 150
+        case .large: 220
+        }
+        return [GridItem(.adaptive(minimum: least, maximum: least * 1.4), spacing: 12)]
         #else
-        Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+        // A narrow iPad window (split view) counts like an iPhone.
+        let wide = Device.isPad && widthClass == .regular
+        let count = switch size {
+        case .small: wide ? 7 : 4
+        case .medium: wide ? 5 : 3
+        case .large: wide ? 3 : 2
+        }
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
         #endif
     }
 
@@ -64,7 +81,7 @@ struct JellyfinGridView: View {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                     ForEach(Array(state.entries.enumerated()), id: \.offset) { i, entry in
                         NavigationLink(value: entry.item) {
-                            JellyfinGridPoster(entry: entry)
+                            JellyfinGridPoster(entry: entry, size: vod.posterSize)
                         }
                         .buttonStyle(.plain)
                         .onAppear {
@@ -137,11 +154,30 @@ struct JellyfinGridView: View {
                 chip(label("Genres", query.genres), on: !query.genres.isEmpty) { sheet = .genres }
                 chip(label("Years", query.years.map { String($0) }), on: !query.years.isEmpty) { sheet = .years }
                 chip("Sort by", on: query.sortChanged || query.unwatched || query.favorites || query.downloaded) { sheet = .sort }
+                sizeChip
                 // No Tags chip (Alex, Dec 2026: it added nothing).
             }
             .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
+    }
+
+    /// How big the posters are; the grid changes at once. Not a filter, so ✕ leaves it alone.
+    private var sizeChip: some View {
+        @Bindable var vod = model.vod
+        return Menu {
+            Picker("Poster size", selection: $vod.posterSize) {
+                ForEach(VodModel.PosterSize.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            FilterChipLabel(title: "Size", menu: true)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Poster size")
+        .accessibilityValue(model.vod.posterSize.title)
     }
 
     /// "Genres", or the one picked ("Kids"), or "Genres · 2".
@@ -183,14 +219,18 @@ struct JellyfinGridView: View {
 /// (teal dot = not watched; shows: episodes left, or a check when all are watched).
 struct JellyfinGridPoster: View {
     let entry: JellyfinEntry
+    var size: VodModel.PosterSize = .medium
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let item = entry.item
+        // The lists ask the server for posters 400 pixels across, which is soft on a large tile.
+        let width = size == .large ? ImageLoader.largePosterWidth : ImageLoader.smallWidth
+        let poster = size == .large ? item.poster.map { BackdropURL.poster($0, width: Int(width)) } : item.poster
         Color.clear
             .aspectRatio(2 / 3, contentMode: .fit)
             .overlay {
-                RemoteImage(url: item.poster.flatMap(URL.init(string:)), fill: true) {
+                RemoteImage(url: poster.flatMap(URL.init(string:)), fill: true, width: width) {
                     LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom)
                 }
             }
@@ -205,7 +245,7 @@ struct JellyfinGridPoster: View {
 
     private func caption(_ item: VodItem) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(item.name).font(.footnote.weight(.semibold)).lineLimit(1)
+            Text(item.name).font((size == .small ? Font.caption2 : .footnote).weight(.semibold)).lineLimit(1)
             if let y = item.year {
                 Text(String(y)).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.8))
             }
