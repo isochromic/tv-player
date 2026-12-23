@@ -153,7 +153,10 @@ struct HomeView: View {
     private func phoneTitleRow(top: CGFloat) -> some View {
         // "Home" sits level with the buttons, where the other screens now put their titles too.
         HStack(alignment: .center) {
+            // The word "Home", not the pill around it, starts where the other tabs' titles do (Alex, Dec 2026).
+            // Outside the menu: a menu cuts off what its label draws beyond its own edges.
             homeMenu
+                .padding(.leading, -Self.pillInset)
             Spacer()
             // Settings, then Search right-most, like every other tab (Alex, Dec 2026).
             settingsButton
@@ -208,8 +211,6 @@ struct HomeView: View {
             .padding(.horizontal, Self.pillInset)
             .padding(.vertical, 4)
             .glassEffect(.regular.interactive(), in: Capsule())
-            // The word "Home", not the pill around it, starts where the other tabs' titles do (Alex, Dec 2026).
-            .padding(.leading, -Self.pillInset)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Home. Go to another tab")
