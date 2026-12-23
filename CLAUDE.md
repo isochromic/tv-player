@@ -618,8 +618,8 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   `ios/Orka/Fonts/KronaOne-Regular.ttf` via `UIAppFonts`, `Brand.font(...)`) only for the name
   (menu wordmark, About, Welcome, TV banner) and screen titles (`ScreenTitle`) on Android. One weight, very wide:
   never use it for body text or lists. On iPhone/iPad it is for **tab titles only** (Alex, Dec 2026), not page titles,
-  About or Welcome: use `.tabTitle("...")` for a tab (iPhone draws `TabTitleText`, the same text as Home's title, as a
-  toolbar item because the system title lost the font on Live TV; iPad keeps the system large title) and `.tabOrPageTitle`
+  About or Welcome: use `.tabTitle("...")` for a tab (iPhone and iPad draw `TabTitleText`, the same text as Home's title, as a
+  toolbar item because the system title lost the font on Live TV and doesn't show at all under an iPad's top tab bar) and `.tabOrPageTitle`
   for pages that are tabs only on iPad. A tab with `tabTitle` can't also have `.searchable` (the field sits open under the title). Pages that show their own name (movie, show) use `.hiddenNavigationTitle`.
 - Internal names (`OrkaCore`, `ios/Orka/`, the Xcode target/scheme `Orka`, `.OrkaLauncher`,
   `OrkaIcons`, `OrkaDemo`) are leftovers from the Orka name and are kept on purpose:
