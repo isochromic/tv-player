@@ -384,7 +384,7 @@ private fun GuideListRow(
         )
         if (vm.isFavorite(channel)) {
             Spacer(Modifier.width(8.dp))
-            Text("★", fontSize = 16.sp, color = AppColors.Star)
+            Text("♥", fontSize = 16.sp, color = AppColors.Danger)
         }
         Spacer(Modifier.width(20.dp))
         // What's on now, with a thin progress bar.
@@ -424,7 +424,7 @@ private class GuideGroup(val id: String, val name: String, val count: Int)
 private fun guideGroups(vm: AppViewModel): List<GuideGroup> {
     val counts = vm.channels.groupingBy { it.categoryId }.eachCount()
     return buildList {
-        if (vm.favorites.isNotEmpty()) add(GuideGroup(FAVORITES_CATEGORY, "★ Favorites", vm.favoriteChannels().size))
+        if (vm.favorites.isNotEmpty()) add(GuideGroup(FAVORITES_CATEGORY, "♥ Favorites", vm.favoriteChannels().size))
         add(GuideGroup(ALL_CATEGORIES, "All channels", vm.channels.size))
         vm.categories.forEach { c -> counts[c.id]?.let { add(GuideGroup(c.id, c.name, it)) } }
     }
@@ -648,7 +648,7 @@ private fun GuideRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (vm.isFavorite(channel)) Text("★", fontSize = 13.sp, color = AppColors.Star)
+                if (vm.isFavorite(channel)) Text("♥", fontSize = 13.sp, color = AppColors.Danger)
             }
         }
 

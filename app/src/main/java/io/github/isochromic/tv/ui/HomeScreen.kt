@@ -791,7 +791,7 @@ private fun SlideText(vm: AppViewModel, item: FeaturedItem, big: Boolean) {
                     } else {
                         Chip(startLabel(g.startMs), Color.Black.copy(alpha = 0.45f))
                     }
-                    if (g.involves(vm.favoriteTeams)) Chip("★ My team", Color.Black.copy(alpha = 0.45f), AppColors.Star)
+                    if (g.involves(vm.favoriteTeams)) Chip("♥ My team", Color.Black.copy(alpha = 0.45f), AppColors.Danger)
                 }
                 is FeaturedItem.ChannelSlide -> {
                     if (now != null) {
@@ -1035,7 +1035,7 @@ private fun ChannelCard(vm: AppViewModel, ch: Channel, queue: List<Channel>, ind
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(ch.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (vm.isFavorite(ch)) Text("★", fontSize = 14.sp, color = AppColors.Star)
+                if (vm.isFavorite(ch)) Text("♥", fontSize = 14.sp, color = AppColors.Danger)
             }
             if (now != null) {
                 Text(now.title, fontSize = 12.sp, color = AppColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)

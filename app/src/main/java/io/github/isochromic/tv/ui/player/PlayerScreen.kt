@@ -696,7 +696,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             )
                             if (vm.isFavorite(channel) || vm.isVodFavorite(channel)) {
                                 Spacer(Modifier.width(12.dp))
-                                Text("★", fontSize = 24.sp, color = AppColors.Star)
+                                Text("♥", fontSize = 24.sp, color = AppColors.Danger)
                             }
                         }
                         Spacer(Modifier.height(6.dp))
@@ -739,7 +739,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             for (c in liveControls(hasAudio)) {
                                 val label = when (c) {
-                                    LiveControl.FAVORITE -> if (vm.isFavorite(channel)) "★  Favorite" else "☆  Favorite"
+                                    LiveControl.FAVORITE -> if (vm.isFavorite(channel)) "♥  Favorite" else "♡  Favorite"
                                     LiveControl.AUDIO -> "\uD83D\uDD0A  " + (audioList.getOrNull(selectedAudio(audioList))?.label ?: "Audio")
                                 }
                                 LivePill(label, focused = c == liveFocus, on = c == LiveControl.FAVORITE && vm.isFavorite(channel))
@@ -823,7 +823,7 @@ fun PlayerScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                         audioFocus = null
                         locked = true
                     }
-                    // Live TV: favorite star next to ‹.
+                    // Live TV: favorite heart next to ‹.
                     if (!channel.isVod) {
                         TouchButton(if (vm.isFavorite(channel)) "★" else "☆", Modifier.align(Alignment.TopStart).padding(start = 92.dp, top = 24.dp), fontSize = 22.sp) {
                             vm.toggleFavorite(channel)
@@ -1001,6 +1001,6 @@ private fun LivePill(label: String, focused: Boolean, on: Boolean) {
             .border(2.dp, if (focused) AppColors.Accent else Color(0x22FFFFFF), RoundedCornerShape(50))
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(label, fontSize = 15.sp, color = if (on) AppColors.Star else Color.White, maxLines = 1)
+        Text(label, fontSize = 15.sp, color = if (on) AppColors.Danger else Color.White, maxLines = 1)
     }
 }
