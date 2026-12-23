@@ -36,6 +36,23 @@ wait_ready() {
 }
 shot() { sleep "${2:-2}"; xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png"; echo "shot $1"; }
 
+# Movie and show pages, from Jellyfin's public demo server (iPhone, then iPad).
+title_pages() {
+  launch -orkaJellyfin "https://demo.jellyfin.org/stable|demo|" -orkaTitle movies; wait_ready 60; shot "$1movie-page" 3
+  launch -orkaTitle shows; wait_ready 60; shot "$1show-page" 3
+}
+
+if [ "${WHICH:-both}" = "ios-titles" ]; then
+  title_pages 12-
+  xcrun simctl shutdown "$UDID"
+  UDID=$(xcrun simctl list devices available | grep -E "iPad Pro" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+  xcrun simctl boot "$UDID"
+  xcrun simctl bootstatus "$UDID" -b
+  xcrun simctl install "$UDID" "$APP"
+  title_pages 12-ipad-
+  exit 0
+fi
+
 launch
 wait_ready 15
 shot 01-welcome 2

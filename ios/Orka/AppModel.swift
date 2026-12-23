@@ -330,6 +330,11 @@ final class AppModel {
 
     // MARK: Launch
 
+    #if DEBUG
+    /// Screenshots only: the title page DemoMode opens.
+    var demoTitle: VodItem?
+    #endif
+
     /// Quick start: scores begin loading at once; saved channels come from disk; the provider is only
     /// asked for a fresh list when the saved one is old. Movies and Series are never touched here.
     func bootstrap() async {

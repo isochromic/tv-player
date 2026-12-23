@@ -10,7 +10,7 @@ on:
       which:
         description: Which app to photograph
         type: choice
-        options: [both, android, ios]
+        options: [both, android, ios, ios-titles]
         default: both
       mac:
         description: Which Mac builds it (macbook = the owner's MacBook, which must be awake)
@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   android:
-    if: ${{ inputs.which != 'ios' }}
+    if: ${{ !startsWith(inputs.which, 'ios') }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -93,6 +93,8 @@ jobs:
             | tail -n 15
 
       - name: Photograph the iPhone app
+        env:
+          WHICH: ${{ inputs.which }}
         run: bash .github/scripts/ios-screenshots.sh
 
       - uses: actions/upload-artifact@v4

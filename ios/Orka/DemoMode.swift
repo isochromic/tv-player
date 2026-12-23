@@ -16,6 +16,8 @@ import OrkaCore
 ///   -orkaSettings 1             open Settings
 ///   -orkaFeaturedStyle spotlight|compact   look of the featured slider on Home
 ///   -orkaFeaturedKinds sports,live           what the slider mixes
+///   -orkaJellyfin <address|user|password>    add this Jellyfin server (Jellyfin's public demo server)
+///   -orkaTitle movies|shows     open the page of a movie/show that has title art and cast photos
 ///
 /// When everything is loaded it writes tmp/orka_demo_ready, which the script waits for.
 @MainActor
@@ -28,6 +30,11 @@ enum DemoMode {
 
     /// Before the app loads anything: add the demo playlist on a fresh install.
     static func prepare(_ model: AppModel) async {
+        if let spec = value("-orkaJellyfin")?.split(separator: "|", omittingEmptySubsequences: false).map(String.init),
+           spec.count == 3, !model.playlists.contains(where: \.isJellyfin) {
+            let error = await model.addJellyfinServer(name: "Demo", server: spec[0], username: spec[1], password: spec[2])
+            print("OrkaDemo: Jellyfin added: \(error ?? "ok")")
+        }
         guard model.playlists.isEmpty, let link = value("-orkaDemoM3U") else { return }
         let error = await model.addM3UPlaylist(name: "Free-TV", link: link, guideLink: "")
         print("OrkaDemo: playlist added: \(error ?? "ok")")
@@ -39,6 +46,10 @@ enum DemoMode {
         try? FileManager.default.removeItem(at: marker)
         defer { try? "ready".write(to: marker, atomically: true, encoding: .utf8) }
         guard !model.playlists.isEmpty else { return } // the welcome screen
+        if let kind = value("-orkaTitle") {
+            await openTitle(model, kind: kind == "shows" ? .series : .movies)
+            return
+        }
 
         var waited = 0.0
         while model.allChannelCount == 0 && waited < 90 {
@@ -111,6 +122,30 @@ enum DemoMode {
             print("OrkaDemo: guide has \(model.guideChannelCount) channels")
         }
         try? await Task.sleep(for: .seconds(2))
+    }
+
+    /// The title with the fullest page: title art, wide picture, most people with a photo.
+    private static func openTitle(_ model: AppModel, kind: ContentKind) async {
+        guard let p = model.vodSource, p.isJellyfin else { return }
+        model.tab = kind == .series ? .shows : .movies
+        let client = model.vod.jellyfin
+        let items = (try? await client.topRated(p, kind: kind)) ?? []
+        var best: (VodItem, Int)?
+        for item in items.prefix(30) {
+            let logo: String?, backdrop: String?, people: [Person]
+            if kind == .series {
+                guard let (info, _) = try? await client.seriesInfo(p, item: item) else { continue }
+                (logo, backdrop, people) = (info.logo, info.backdrop, info.people ?? [])
+            } else {
+                guard let (info, _) = try? await client.movieInfo(p, item: item) else { continue }
+                (logo, backdrop, people) = (info.logo, info.backdrop, info.people ?? [])
+            }
+            let score = (logo == nil ? 0 : 1000) + (backdrop == nil ? 0 : 500) + people.filter { $0.image != nil }.count
+            print("OrkaDemo: \(item.name): \(score)")
+            if score > best?.1 ?? -1 { best = (item, score) }
+        }
+        model.demoTitle = best?.0
+        try? await Task.sleep(for: .seconds(8))
     }
 }
 #endif

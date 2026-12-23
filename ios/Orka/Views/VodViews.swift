@@ -49,12 +49,22 @@ struct VodBrowseView: View {
             .background(OrkaBackground())
             .tabTitle(library ? "Library" : VodModel.title(kind))
             .navigationDestination(for: VodItem.self) { VodDetailView(item: $0) }
+            #if DEBUG
+            .navigationDestination(item: demoTitle) { VodDetailView(item: $0) }
+            #endif
             .searchButton(vodPages: false)
             .sheet(isPresented: $showPanel) { VodSyncPanel(kind: kind) }
         }
         .task(id: "\(model.vodSource?.id ?? "")|\(kind.rawValue)") { model.vod.open(kind, playlist: model.vodSource) }
         .onChange(of: kind) { _, _ in category = nil }
     }
+
+    #if DEBUG
+    /// Screenshots only (DemoMode).
+    private var demoTitle: Binding<VodItem?> {
+        Binding(get: { model.demoTitle?.kind == kind ? model.demoTitle : nil }, set: { model.demoTitle = $0 })
+    }
+    #endif
 
     private var unavailable: some View {
         VStack(spacing: 10) {
