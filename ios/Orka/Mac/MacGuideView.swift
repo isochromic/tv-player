@@ -208,7 +208,7 @@ struct MacGuideRow: View {
                     Text(channel.name).font(.callout.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                     if model.isFavorite(channel) {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(Brand.star)
+                        Image(systemName: "heart.fill").font(.caption2).foregroundStyle(Brand.live)
                     }
                 }
                 .padding(.horizontal, 8)

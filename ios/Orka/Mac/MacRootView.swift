@@ -29,7 +29,7 @@ struct MacMainView: View {
                 ForEach(model.vod.otherLibraries) { lib in
                     libraryRow(lib)
                 }
-                sidebarRow("Favorites", "star", .favorites)
+                sidebarRow("Favorites", "heart", .favorites)
                 sidebarRow("Search", "magnifyingglass", .search)
                 if model.playlists.contains(where: \.isJellyfin) {
                     sidebarRow("Downloads", "arrow.down.circle", .downloads)

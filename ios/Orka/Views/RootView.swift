@@ -98,7 +98,7 @@ struct RootView: View {
             Tab("Sports", systemImage: "sportscourt.fill", value: AppTab.sports) { SportsView() }
             Tab("Movies", systemImage: "film", value: AppTab.movies) { VodBrowseView(kind: .movies) }
             Tab("Shows", systemImage: "tv", value: AppTab.shows) { VodBrowseView(kind: .series) }
-            Tab("Favorites", systemImage: "star.fill", value: AppTab.favorites) { FavoritesView() }
+            Tab("Favorites", systemImage: "heart.fill", value: AppTab.favorites) { FavoritesView() }
             if model.playlists.contains(where: \.isJellyfin) {
                 Tab("Downloads", systemImage: "arrow.down.circle", value: AppTab.downloads) {
                     NavigationStack { DownloadsView() }

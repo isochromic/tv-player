@@ -231,7 +231,7 @@ private struct FeaturedText: View {
             default: PlainChip(text: startLabel(g.start))
             }
             if g.involves(model.favoriteTeams) {
-                PlainChip(text: "★ My team", color: Brand.star)
+                PlainChip(text: "♥ My team", color: Brand.live)
             }
         case .channel(let c):
             if let now = model.nowNext(c).now {
