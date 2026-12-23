@@ -62,10 +62,10 @@ extension View {
         if Device.isPad {
             navigationTitle(title).toolbarTitleDisplayMode(.inlineLarge)
         } else {
-            // `.inlineLarge` even though the title is ours: with `.inline`, Live TV's filter field sat open under it.
-            navigationTitle(title)
-                .toolbarTitleDisplayMode(.inlineLarge)
-                .toolbar(removing: .title)
+            // Not `.inlineLarge`: that keeps showing the system's own title too, whatever `toolbar(removing:)` says.
+            // A `.searchable` on a tab would sit open under this title (why Live TV has none).
+            self
+                .hiddenNavigationTitle(title)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         TabTitleText(title: title)
