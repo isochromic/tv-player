@@ -153,10 +153,7 @@ struct HomeView: View {
     private func phoneTitleRow(top: CGFloat) -> some View {
         // "Home" sits level with the buttons, where the other screens now put their titles too.
         HStack(alignment: .center) {
-            // The word "Home", not the pill around it, starts where the other tabs' titles do (Alex, Dec 2026).
-            // Outside the menu: a menu cuts off what its label draws beyond its own edges.
             homeMenu
-                .padding(.leading, -Self.pillInset)
             Spacer()
             // Settings, then Search right-most, like every other tab (Alex, Dec 2026).
             settingsButton
@@ -179,10 +176,8 @@ struct HomeView: View {
     }
     #endif
 
-    /// Room between the pill's edge and its text.
-    private static let pillInset: CGFloat = 11
-
-    /// "Home ⌄" (like UHF): a menu that jumps to the other tabs.
+    /// "Home" as plain text like the other tabs' titles, then a small round arrow button (Alex, Dec 2026).
+    /// Both are one menu that jumps to the other tabs, so a tap on either opens it.
     private var homeMenu: some View {
         Menu {
             Section("Go to") {
@@ -199,18 +194,20 @@ struct HomeView: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 TabTitleText(title: "Home")
+                    .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
                 Image(systemName: "chevron.down")
-                    .font(.body.weight(.bold))
+                    .font(.subheadline.weight(.bold))
+                    .frame(width: 32, height: 32)
+                    .glassEffect(.regular.interactive(), in: Circle())
             }
             // Same cap as the title text: big text sizes stop growing the arrow too.
             .dynamicTypeSize(...DynamicTypeSize.large)
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-            .padding(.horizontal, Self.pillInset)
-            .padding(.vertical, 4)
-            .glassEffect(.regular.interactive(), in: Capsule())
+            // As tall as the buttons beside it, and the gap between word and arrow counts too.
+            .frame(height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Home. Go to another tab")
