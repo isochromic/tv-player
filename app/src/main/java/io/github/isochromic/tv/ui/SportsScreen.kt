@@ -368,7 +368,7 @@ fun TeamPickerScreen(vm: AppViewModel) {
                 ) {
                     Text(l.label, fontSize = 17.sp, modifier = Modifier.weight(1f))
                     val n = vm.favoriteTeams.count { it.startsWith(l.name + ":") }
-                    if (n > 0) Text("★ $n", fontSize = 14.sp, color = AppColors.Star)
+                    if (n > 0) Text("♥ $n", fontSize = 14.sp, color = AppColors.Danger)
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -406,7 +406,7 @@ fun TeamPickerScreen(vm: AppViewModel) {
                             }
                             Spacer(Modifier.width(14.dp))
                             Text(t.displayName, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                            Text(if (fav) "★" else "☆", fontSize = 20.sp, color = if (fav) AppColors.Star else LocalContentColor.current.copy(alpha = 0.4f))
+                            Text(if (fav) "♥" else "♡", fontSize = 20.sp, color = if (fav) AppColors.Danger else LocalContentColor.current.copy(alpha = 0.4f))
                         }
                     }
                 }

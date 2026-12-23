@@ -302,7 +302,7 @@ fun ChannelRow(
             fontWeight = if (playing) FontWeight.Bold else FontWeight.Normal,
         )
         if (favorite) {
-            Text("★", fontSize = 18.sp, color = AppColors.Star)
+            Text("♥", fontSize = 18.sp, color = AppColors.Danger)
         }
     }
 }

@@ -104,7 +104,7 @@ object OrkaIcons {
 
     val Favorites = lineIcon(
         "Favorites",
-        "M12,3 L14.8,8.6 L21,9.5 L16.5,13.9 L17.6,20.1 L12,17.2 L6.4,20.1 L7.5,13.9 L3,9.5 L9.2,8.6 Z",
+        "M12,20 C12,20 3,14.5 3,8.5 A4.5,4.5 0 0 1 12,7 A4.5,4.5 0 0 1 21,8.5 C21,14.5 12,20 12,20 Z",
     )
     val Search = lineIcon(
         "Search",
