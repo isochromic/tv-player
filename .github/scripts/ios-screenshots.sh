@@ -44,6 +44,7 @@ title_pages() {
 
 if [ "${WHICH:-both}" = "ios-titles" ]; then
   title_pages 12-
+  for n in 1 2 3; do launch -orkaTitle movies -orkaTitleRank $n; wait_ready 60; shot "12-movie-page-$n" 3; done
   xcrun simctl shutdown "$UDID"
   UDID=$(xcrun simctl list devices available | grep -E "iPad Pro" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
   xcrun simctl boot "$UDID"

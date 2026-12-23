@@ -18,6 +18,7 @@ import OrkaCore
 ///   -orkaFeaturedKinds sports,live           what the slider mixes
 ///   -orkaJellyfin <address|user|password>    add this Jellyfin server (Jellyfin's public demo server)
 ///   -orkaTitle movies|shows     open the page of a movie/show that has title art and cast photos
+///   -orkaTitleRank <n>          the nth fullest page instead of the first (0 = first; horror is left out)
 ///
 /// When everything is loaded it writes tmp/orka_demo_ready, which the script waits for.
 @MainActor
@@ -130,21 +131,24 @@ enum DemoMode {
         model.tab = kind == .series ? .shows : .movies
         let client = model.vod.jellyfin
         let items = (try? await client.topRated(p, kind: kind)) ?? []
-        var best: (VodItem, Int)?
+        var scored: [(VodItem, Int)] = []
         for item in items.prefix(30) {
-            let logo: String?, backdrop: String?, people: [Person]
+            let logo: String?, backdrop: String?, people: [Person], genre: String?
             if kind == .series {
                 guard let (info, _) = try? await client.seriesInfo(p, item: item) else { continue }
-                (logo, backdrop, people) = (info.logo, info.backdrop, info.people ?? [])
+                (logo, backdrop, people, genre) = (info.logo, info.backdrop, info.people ?? [], info.genre)
             } else {
                 guard let (info, _) = try? await client.movieInfo(p, item: item) else { continue }
-                (logo, backdrop, people) = (info.logo, info.backdrop, info.people ?? [])
+                (logo, backdrop, people, genre) = (info.logo, info.backdrop, info.people ?? [], info.genre)
             }
+            if genre?.contains("Horror") == true { continue }
             let score = (logo == nil ? 0 : 1000) + (backdrop == nil ? 0 : 500) + people.filter { $0.image != nil }.count
             print("OrkaDemo: \(item.name): \(score)")
-            if score > best?.1 ?? -1 { best = (item, score) }
+            scored.append((item, score))
         }
-        model.demoTitle = best?.0
+        scored.sort { $0.1 > $1.1 }
+        let rank = Int(value("-orkaTitleRank") ?? "") ?? 0
+        model.demoTitle = scored.indices.contains(rank) ? scored[rank].0 : scored.first?.0
         try? await Task.sleep(for: .seconds(8))
     }
 }
