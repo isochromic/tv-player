@@ -15,6 +15,10 @@ on:
         type: choice
         options: [github, macbook]
         default: github
+      tmdb:
+        description: Also check the TMDB key and picture lookup with real titles
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -33,6 +37,16 @@ jobs:
       - name: Test OrkaCore (logic)
         working-directory: ios/OrkaCore
         run: swift test 2>&1 | tail -n 60
+
+      - name: Check the TMDB key with real titles
+        if: ${{ inputs.tmdb }}
+        working-directory: ios/OrkaCore
+        env:
+          TMDB_LIVE_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          if [ -z "$TMDB_LIVE_KEY" ]; then echo "TMDB_API_KEY is empty"; exit 1; fi
+          set -o pipefail
+          swift test --filter TMDBLiveTests 2>&1 | tail -n 40
 
       - name: Install XcodeGen
         run: brew install xcodegen
