@@ -209,7 +209,7 @@ struct MacPlayerView: View {
                 plain("info.circle", "Stream info (⌘I)") { ui.showInfo.toggle() }
                 plain("list.bullet", "Channel list (⌘L)") { ui.showChannels.toggle() }
                 if let channel = player.current, !channel.isVod {
-                    plain(model.isFavorite(channel) ? "star.fill" : "star", "Favorite (⌘D)") { model.toggleFavorite(channel) }
+                    plain(model.isFavorite(channel) ? "heart.fill" : "heart", "Favorite (⌘D)") { model.toggleFavorite(channel) }
                 } else if let channel = player.current, let p = model.jellyfinServer(for: channel),
                           let entry = model.vod.playing(channel) {
                     let fav = model.vod.isFavorite(entry.item, playlistId: p.id)

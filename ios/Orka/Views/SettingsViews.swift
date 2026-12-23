@@ -511,8 +511,8 @@ struct TeamPickerView: View {
                                 TeamLogo(team: team, size: 30)
                                 Text(team.displayName)
                                 Spacer()
-                                Image(systemName: model.isFavoriteTeam(team) ? "star.fill" : "star")
-                                    .foregroundStyle(model.isFavoriteTeam(team) ? Brand.star : Color.secondary)
+                                Image(systemName: model.isFavoriteTeam(team) ? "heart.fill" : "heart")
+                                    .foregroundStyle(model.isFavoriteTeam(team) ? Brand.live : Color.secondary)
                             }
                             .contentShape(Rectangle())
                         }

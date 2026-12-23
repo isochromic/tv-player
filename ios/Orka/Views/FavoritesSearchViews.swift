@@ -27,7 +27,7 @@ struct FavoritesList: View {
         ScrollView {
             if nothing {
                 VStack(spacing: 10) {
-                    Image(systemName: "star").font(.largeTitle).foregroundStyle(.secondary)
+                    Image(systemName: "heart").font(.largeTitle).foregroundStyle(.secondary)
                     Text("No favorites yet").font(.headline)
                     Text(server == nil
                          ? "Touch and hold any channel, then choose Add to Favorites."

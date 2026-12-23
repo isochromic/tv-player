@@ -419,14 +419,14 @@ struct PlayerView: View {
         return parts.joined(separator: "  ·  ")
     }
 
-    /// The ⋯ menu: Favorite (a channel's star, or the Jellyfin title's heart), Download (Jellyfin), Lock screen.
+    /// The ⋯ menu: Favorite (a channel or the Jellyfin title), Download (Jellyfin), Lock screen.
     /// Drawn by us rather than a system menu so it stays open while the controls would otherwise hide.
     @ViewBuilder
     private func moreMenu(_ player: PlayerModel, channel: Channel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if !channel.isVod {
                 let fav = model.isFavorite(channel)
-                menuRow(fav ? "star.fill" : "star", fav ? "Remove from favorites" : "Add to favorites") {
+                menuRow(fav ? "heart.fill" : "heart", fav ? "Remove from favorites" : "Add to favorites") {
                     model.toggleFavorite(channel)
                 }
             } else if let p = model.jellyfinServer(for: channel), let entry = model.vod.playing(channel) {
@@ -560,7 +560,7 @@ struct StreamInfoPanel: View {
                     }
                     Spacer(minLength: 0)
                     if model.isFavorite(channel) {
-                        Image(systemName: "star.fill").foregroundStyle(Brand.star)
+                        Image(systemName: "heart.fill").foregroundStyle(Brand.live)
                     }
                     #if os(macOS)
                     // Mac: a close button instead of the grab handle.

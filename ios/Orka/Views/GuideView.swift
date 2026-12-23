@@ -73,7 +73,7 @@ struct GuideView: View {
                 LazyHStack(spacing: 8) {
                     tile(id: AppModel.allGroup, name: "All channels", count: model.channels.count)
                     if !model.favorites.isEmpty {
-                        tile(id: AppModel.favoritesGroup, name: "★ Favorites", count: model.favorites.count)
+                        tile(id: AppModel.favoritesGroup, name: "♥ Favorites", count: model.favorites.count)
                     }
                     ForEach(shownGroups) { c in
                         tile(id: c.id, name: c.name, count: model.library.counts[c.id] ?? 0)
@@ -273,7 +273,7 @@ struct GroupPicker: View {
             List {
                 if search.isEmpty {
                     if !model.favorites.isEmpty {
-                        row(id: AppModel.favoritesGroup, name: "★ Favorites", count: model.favorites.count)
+                        row(id: AppModel.favoritesGroup, name: "♥ Favorites", count: model.favorites.count)
                     }
                     row(id: AppModel.allGroup, name: "All channels", count: model.channels.count)
                 }

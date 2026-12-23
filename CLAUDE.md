@@ -111,7 +111,7 @@ The iPhone Live TV tab is its OWN design (Alex, Dec 2026, "mini grid"; mockups a
 `Views/PhoneGuideView.swift`, a compact time grid (92pt column: logo + channel name under it, name without the "EN|" tag via
 `ChannelSearch.withoutPrefix`; logos under 3:1 on the dark tile (WCAG AA for graphics, `OrkaCore/LogoContrast.swift`, tested; see-through
 logos only) are drawn white via `ChannelLogo(adaptive:)` → `RemoteImage.whiteIfDark`, Alex's "Fix 2 + 5"; 2 hours across, pinch = 1–4 h saved in `phone_guide_hours`,
-lime now line, group chips (no filter field; the magnifying glass searches channels), "Today ⌄" jump menu, "Now" button). Swipe sideways = move in time, settling on a quarter hour;
+lime now line, only three pills (Alex, Dec 2026: ♥ Favorites icon, All channels, and the group last picked with the Groups button; no filter field, the magnifying glass searches channels), "Today ⌄" jump menu, "Now" button). Swipe sideways = move in time, settling on a quarter hour;
 only `GuideSlide.x` changes while the finger moves (rows redraw once it settles; keep it so). Tap a logo = watch, hold =
 favorite, tap a program = `ChannelScheduleSheet` (today/tomorrow, Watch, Favorite). iPad narrow windows and the Mac's List
 mode still use the old list `GuideView` (group tiles, one list with pinned group headers); its empty/loading states are
@@ -623,6 +623,7 @@ become an app update): `https://github.com/isochromic/tv-player/releases/tag/scr
   open (`pinned` in `MainScreen`/`Sidebar`, no dim, never slides off in the guide), screens start to its right
   (`SIDEBAR_EXPANDED` padding; Home's own `startPad` drops the icon room), items ~48dp tall with 10dp gaps.
 - Hold OK on a channel = toggle favorite.
+- Favorites are hearts everywhere (Alex, Dec 2026; was a gold star): iOS `heart`/`heart.fill` in `Brand.live`, Android "♥"/"♡" in `AppColors.Danger` and the menu's heart icon. Ratings keep "★".
 - Settings: multiple playlists, TS/HLS format, compact list, show/hide scores, my teams.
 
 ## Roadmap

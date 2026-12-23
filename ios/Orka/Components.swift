@@ -100,7 +100,7 @@ struct ChannelRow: View {
                 }
                 Spacer(minLength: 0)
                 if model.isFavorite(channel) {
-                    Image(systemName: "star.fill").foregroundStyle(Brand.star).font(.footnote)
+                    Image(systemName: "heart.fill").foregroundStyle(Brand.live).font(.footnote)
                 }
             }
             .padding(10)
@@ -114,7 +114,7 @@ struct ChannelRow: View {
                 model.toggleFavorite(channel)
             } label: {
                 Label(model.isFavorite(channel) ? "Remove from Favorites" : "Add to Favorites",
-                      systemImage: model.isFavorite(channel) ? "star.slash" : "star")
+                      systemImage: model.isFavorite(channel) ? "heart.slash" : "heart")
             }
         }
         .task(id: channel.id) {
@@ -158,7 +158,7 @@ struct ChannelCard: View {
                 model.toggleFavorite(channel)
             } label: {
                 Label(model.isFavorite(channel) ? "Remove from Favorites" : "Add to Favorites",
-                      systemImage: model.isFavorite(channel) ? "star.slash" : "star")
+                      systemImage: model.isFavorite(channel) ? "heart.slash" : "heart")
             }
             if removable {
                 Button(role: .destructive) {

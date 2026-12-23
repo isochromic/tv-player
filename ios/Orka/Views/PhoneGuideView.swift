@@ -15,6 +15,7 @@ struct PhoneGuideView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("phone_guide_hours") private var hours: Double = 2
     @State private var showGroups = false
+    @State private var lastGroup: String?
     @State private var list: [Channel] = []
     @State private var built = false
     @State private var windowStart = PhoneGuideView.defaultStart()
@@ -144,11 +145,11 @@ struct PhoneGuideView: View {
         ScrollViewReader { chips in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 8) {
+                    // Only three pills (Alex, Dec 2026): ♥ Favorites, All channels, and the group
+                    // last picked with the Groups button (stays as a pill after tapping the others).
+                    chip(AppModel.favoritesGroup, "Favorites", symbol: "heart.fill")
                     chip(AppModel.allGroup, "All channels")
-                    if !model.favorites.isEmpty { chip(AppModel.favoritesGroup, "★ Favorites") }
-                    ForEach(model.categories.filter { (model.library.counts[$0.id] ?? 0) > 0 && model.isGroupVisible($0.id) }) { c in
-                        chip(c.id, c.name)
-                    }
+                    if let g = pickedGroup { chip(g, model.groupName(g)) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 2)
@@ -157,17 +158,33 @@ struct PhoneGuideView: View {
             .scrollEdgeEffectHidden(true, for: .all)
             .frame(height: 40)
             .onChange(of: model.guideGroup) { _, id in
+                if id != AppModel.allGroup && id != AppModel.favoritesGroup { lastGroup = id }
                 withAnimation { chips.scrollTo(id, anchor: .center) }
             }
         }
     }
 
-    private func chip(_ id: String, _ name: String) -> some View {
+    /// The group chosen with the Groups button, kept as the third pill.
+    private var pickedGroup: String? {
+        let g = model.guideGroup
+        if g != AppModel.allGroup && g != AppModel.favoritesGroup { return g }
+        return lastGroup
+    }
+
+    private func chip(_ id: String, _ name: String, symbol: String? = nil) -> some View {
         let on = model.guideGroup == id
         return Button {
             model.guideGroup = id
         } label: {
-            Text(name)
+            Group {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .foregroundStyle(on ? Color.primary : Brand.live)
+                        .accessibilityLabel(name)
+                } else {
+                    Text(name)
+                }
+            }
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .padding(.horizontal, 14)
@@ -378,9 +395,9 @@ private struct LogoCell: View {
                 ChannelLogo(channel: channel, width: 54, height: 36, adaptive: true)
                     .overlay(alignment: .topTrailing) {
                         if model.isFavorite(channel) {
-                            Image(systemName: "star.fill")
+                            Image(systemName: "heart.fill")
                                 .font(.system(size: 9))
-                                .foregroundStyle(Brand.star)
+                                .foregroundStyle(Brand.live)
                                 .offset(x: 3, y: -3)
                         }
                     }
@@ -402,7 +419,7 @@ private struct LogoCell: View {
                 model.toggleFavorite(channel)
             } label: {
                 Label(model.isFavorite(channel) ? "Remove from Favorites" : "Add to Favorites",
-                      systemImage: model.isFavorite(channel) ? "star.slash" : "star")
+                      systemImage: model.isFavorite(channel) ? "heart.slash" : "heart")
             }
         }
     }
@@ -584,9 +601,9 @@ struct ChannelScheduleSheet: View {
             Button {
                 model.toggleFavorite(channel)
             } label: {
-                Image(systemName: model.isFavorite(channel) ? "star.fill" : "star")
+                Image(systemName: model.isFavorite(channel) ? "heart.fill" : "heart")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(model.isFavorite(channel) ? Brand.star : .primary)
+                    .foregroundStyle(model.isFavorite(channel) ? Brand.live : .primary)
                     .frame(width: h, height: h)
                     .contentShape(Circle())
             }
