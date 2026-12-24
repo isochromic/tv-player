@@ -131,6 +131,7 @@ final class AppModel {
         sendToTVTarget = target
     }
     var searchQuery = ""
+    /// Live TV always starts on All channels, also with favorites (Alex, Dec 2026).
     var guideGroup = AppModel.allGroup
     /// Goes up each time the iPhone's Live TV tab is tapped while already open: the guide scrolls to the top and back to now.
     var liveTVReset = 0
@@ -255,7 +256,6 @@ final class AppModel {
         engineMode = UserDefaults.standard.string(forKey: "engine_mode").flatMap(EngineMode.init(rawValue:)) ?? .automatic
         applyEngineMode()
         if let name = store.accentName, Brand.presets.contains(where: { $0.name == name }) { accentName = name }
-        guideGroup = favorites.isEmpty ? Self.allGroup : Self.favoritesGroup
         featured = store.load("featured_settings", as: FeaturedSettings.self) ?? FeaturedSettings()
         if let id = active?.id {
             hiddenGroups = Set(store.load("hidden_groups_\(id)", as: [String].self) ?? [])
