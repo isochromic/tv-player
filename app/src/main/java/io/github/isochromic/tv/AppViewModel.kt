@@ -302,8 +302,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True while focus is inside the TV Guide's channels, so the menu and group list slide away. */
     var guideImmersive by mutableStateOf(false)
     private val epgGate = Semaphore(4)
-    /** Live TV always starts on All channels, also with favorites (Alex, Dec 2026). */
-    var guideCategory by mutableStateOf(ALL_CATEGORIES)
+    var guideCategory by mutableStateOf(if (favorites.isNotEmpty()) FAVORITES_CATEGORY else ALL_CATEGORIES)
 
     // In-app updates
     private val updater = Updater(app, http)
