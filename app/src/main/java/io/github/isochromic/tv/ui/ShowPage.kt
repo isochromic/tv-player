@@ -71,6 +71,7 @@ import io.github.isochromic.tv.data.Channel
 import io.github.isochromic.tv.data.DownloadCenter
 import io.github.isochromic.tv.data.DownloadState
 import io.github.isochromic.tv.data.Episode
+import io.github.isochromic.tv.data.MovieInfo
 import io.github.isochromic.tv.data.Person
 import io.github.isochromic.tv.data.SeriesInfo
 import io.github.isochromic.tv.data.VodItem
@@ -263,33 +264,37 @@ private fun ShowOverview(
                 }
             }
         }
-        if (i.people.isNotEmpty()) {
-            item(key = "people") {
-                Column {
-                    SectionTitle("Cast & Crew")
-                    LazyRow(
-                        contentPadding = PaddingValues(start = 56.dp, end = endPad, top = 8.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        items(i.people, key = { "${it.name}|${it.role}" }) { PersonCard(it) }
-                    }
-                }
-            }
-        }
-        if (similar.isNotEmpty()) {
-            item(key = "similar") {
-                Column {
-                    SectionTitle("More like this")
-                    LazyRow(
-                        contentPadding = PaddingValues(start = 56.dp, end = endPad, top = 8.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        items(similar, key = { it.key }) { PosterCard(vm, it, "similar") }
-                    }
-                }
-            }
+        if (i.people.isNotEmpty()) item(key = "people") { PeopleRow(i.people, endPad) }
+        if (similar.isNotEmpty()) item(key = "similar") { SimilarRow(vm, similar, endPad) }
+    }
+    }
+}
+
+@Composable
+private fun PeopleRow(people: List<Person>, endPad: Dp) {
+    // A server can list someone twice with the same role, and a row's keys must differ.
+    val list = remember(people) { people.distinctBy { it.name to it.role } }
+    Column {
+        SectionTitle("Cast & Crew")
+        LazyRow(
+            contentPadding = PaddingValues(start = 56.dp, end = endPad, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            items(list, key = { "${it.name}|${it.role}" }) { PersonCard(it) }
         }
     }
+}
+
+@Composable
+private fun SimilarRow(vm: AppViewModel, similar: List<VodItem>, endPad: Dp) {
+    Column {
+        SectionTitle("More like this")
+        LazyRow(
+            contentPadding = PaddingValues(start = 56.dp, end = endPad, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            items(similar, key = { it.key }) { PosterCard(vm, it, "similar") }
+        }
     }
 }
 
@@ -352,6 +357,24 @@ private fun ShowButtons(vm: AppViewModel, item: VodItem, i: SeriesInfo, jelly: B
             ) { vm.setJellyfinFavorite(item, !fav) }
         }
         HintText(hint)
+    }
+}
+
+/** Download, or how the download is going (OK resumes it, or opens Downloads). */
+@Composable
+private fun DownloadRound(vm: AppViewModel, item: VodItem, episode: Episode?, hint: Hint) {
+    val id = episode?.id ?: item.itemId
+    val dl = DownloadCenter.records.firstOrNull { it.playlistId == vm.vodSource?.id && it.itemId == id }
+    when (dl?.state) {
+        null -> RoundButton(PlayerIcons.Download, "Download", hint) { vm.downloadTarget = item to episode }
+        DownloadState.PAUSED, DownloadState.FAILED ->
+            RoundButton(PlayerIcons.Download, "${downloadStatus(dl)} · OK to resume", hint) { vm.resumeDownload(dl) }
+        DownloadState.DONE -> RoundButton(PlayerIcons.Done, "Downloaded · ${dl.quality.shortTitle}", hint, tint = AppColors.Accent) {
+            vm.vodDetail = null; vm.section = Section.DOWNLOADS
+        }
+        else -> RoundButton(PlayerIcons.Download, downloadStatus(dl), hint, tint = AppColors.Accent) {
+            vm.vodDetail = null; vm.section = Section.DOWNLOADS
+        }
     }
 }
 
@@ -480,6 +503,136 @@ private fun PersonCard(p: Person) {
         Spacer(Modifier.height(8.dp))
         Text(p.name, fontSize = 13.sp, color = AppColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         p.role?.let { Text(it, fontSize = 12.sp, color = AppColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+// ---- A movie's page (the same look, without seasons; Alex, Dec 2026) ----------------------------
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MoviePage(vm: AppViewModel, item: VodItem) {
+    var info by remember(item.key) { mutableStateOf<MovieInfo?>(null) }
+    var error by remember(item.key) { mutableStateOf<String?>(null) }
+    var similar by remember(item.key) { mutableStateOf<List<VodItem>>(emptyList()) }
+    /** The plain name only stands in on a slow load, so it isn't swapped for the title art on a quick one. */
+    var slow by remember(item.key) { mutableStateOf(false) }
+    val listState = remember(item.key) { LazyListState() }
+    LaunchedEffect(item.key) {
+        delay(600)
+        slow = true
+    }
+    LaunchedEffect(item.key) {
+        try {
+            info = vm.movieInfo(item)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The movie can still play without its details.
+            error = vm.vodErrorText(e)
+            info = MovieInfo(item.itemId, item.name, null, null, null, null, null, item.rating, null, item.ext)
+        }
+        similar = vm.similarTitles(item)
+    }
+    val endPad = if (vm.miniPlayerShowing) (MINI_PLAYER_WIDTH + MINI_PLAYER_MARGIN + 20).dp else 48.dp
+    Box(Modifier.fillMaxSize().background(AppColors.Bg)) {
+        val i = info
+        if (i == null) {
+            if (slow) {
+                Column(Modifier.padding(start = 56.dp, top = 48.dp)) {
+                    TitleArt(null, item.name, 90.dp)
+                    Spacer(Modifier.height(16.dp))
+                    DimText("Loading…", size = 16)
+                }
+            }
+            return@Box
+        }
+        Backdrop(i.backdrop ?: item.poster)
+        val playFocus = remember(item.key) { FocusRequester() }
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(i) {
+            delay(100)
+            runCatching { playFocus.requestFocus() }
+        }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 40.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(26.dp),
+            ) {
+                item(key = "header") {
+                    Column(Modifier.padding(start = 56.dp, end = endPad)) {
+                        TitleArt(i.logo, i.name, 90.dp)
+                        Spacer(Modifier.height(14.dp))
+                        val facts = dotLine(
+                            item.year?.toString(),
+                            shortMinutes(i.durationSec),
+                            i.officialRating,
+                            (i.rating ?: item.rating)?.let { "★ %.1f".format(it) },
+                        )
+                        if (facts.isNotEmpty()) Text(facts, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+                        i.genre?.let { Text(it, fontSize = 15.sp, color = AppColors.TextDim, modifier = Modifier.padding(top = 2.dp)) }
+                        i.plot?.let {
+                            // Two lines more than a show's: there is no Seasons row to leave room for.
+                            Text(
+                                it, fontSize = 15.sp, lineHeight = 22.sp, color = AppColors.Text, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 14.dp).widthIn(max = 640.dp),
+                            )
+                        }
+                        error?.let { DimText("Couldn't load the details: $it", Modifier.padding(top = 14.dp)) }
+                        Spacer(Modifier.height(20.dp))
+                        // Back on the buttons: scroll all the way up so the logo and summary show again.
+                        Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) } }) {
+                            MovieButtons(vm, item, i, playFocus)
+                        }
+                    }
+                }
+                if (i.people.isNotEmpty()) item(key = "people") { PeopleRow(i.people, endPad) }
+                if (similar.isNotEmpty()) item(key = "similar") { SimilarRow(vm, similar, endPad) }
+            }
+        }
+    }
+}
+
+/** Play / Resume, then round buttons: Start over, and on Jellyfin Watched, Favorite and Download. */
+@Composable
+private fun MovieButtons(vm: AppViewModel, item: VodItem, i: MovieInfo, playFocus: FocusRequester) {
+    // The extension the details give wins over the list's (some lists leave it out).
+    val ch = remember(item.key, i.ext) { vm.vodChannel(if (i.ext != null) item.copy(ext = i.ext) else item, null) }
+    val resume = ch?.let { vm.vodResumes[it.streamId] }
+    val canResume = ch != null && vm.vodStartMs(ch) > 0
+    val hint = remember { Hint() }
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            WatchButton(
+                if (canResume && resume != null) "Resume from ${clockTime(resume.positionMs)}" else "Play",
+                onClick = { ch?.let { vm.playVod(listOf(it), 0) } },
+                modifier = Modifier.focusRequester(playFocus),
+            )
+            if (canResume) RoundButton(PlayerIcons.Restart, "Start over", hint) { ch?.let { vm.playVod(listOf(it), 0, fromStart = true) } }
+            if (vm.vodSource?.isJellyfin == true) {
+                val watched = vm.isJellyfinPlayed(item.itemId)
+                RoundButton(
+                    if (watched) PlayerIcons.Done else PlayerIcons.Eye,
+                    if (watched) "Watched" else "Mark watched",
+                    hint,
+                    tint = if (watched) AppColors.Highlight else AppColors.Text,
+                ) { vm.setJellyfinPlayed(item.itemId, !watched) }
+                val fav = vm.isJellyfinFavorite(item.itemId)
+                RoundButton(
+                    if (fav) PlayerIcons.HeartFilled else PlayerIcons.Heart,
+                    if (fav) "Favorite" else "Add to favorites",
+                    hint,
+                    tint = if (fav) AppColors.Danger else AppColors.Text,
+                ) { vm.setJellyfinFavorite(item, !fav) }
+                DownloadRound(vm, item, null, hint)
+            }
+            HintText(hint)
+        }
+        if (canResume && resume != null) {
+            Spacer(Modifier.height(14.dp))
+            ProgressLine(resume.fraction, Modifier.width(320.dp))
+        }
     }
 }
 
@@ -720,18 +873,7 @@ private fun EpisodeButtons(
                 hint,
                 tint = if (fav) AppColors.Danger else AppColors.Text,
             ) { vm.setJellyfinItemFavorite(e.id, !fav) }
-            val dl = DownloadCenter.records.firstOrNull { it.playlistId == vm.vodSource?.id && it.itemId == e.id }
-            when (dl?.state) {
-                null -> RoundButton(PlayerIcons.Download, "Download", hint) { vm.downloadTarget = item to e }
-                DownloadState.PAUSED, DownloadState.FAILED ->
-                    RoundButton(PlayerIcons.Download, "${downloadStatus(dl)} · OK to resume", hint) { vm.resumeDownload(dl) }
-                DownloadState.DONE -> RoundButton(PlayerIcons.Done, "Downloaded · ${dl.quality.shortTitle}", hint, tint = AppColors.Accent) {
-                    vm.vodDetail = null; vm.section = Section.DOWNLOADS
-                }
-                else -> RoundButton(PlayerIcons.Download, downloadStatus(dl), hint, tint = AppColors.Accent) {
-                    vm.vodDetail = null; vm.section = Section.DOWNLOADS
-                }
-            }
+            DownloadRound(vm, item, e, hint)
             // The whole season at once (kids' tablets in the car).
             val ids = remember(eps) { eps.map { it.id }.toSet() }
             val mine = DownloadCenter.records.filter { it.playlistId == vm.vodSource?.id && it.itemId in ids }

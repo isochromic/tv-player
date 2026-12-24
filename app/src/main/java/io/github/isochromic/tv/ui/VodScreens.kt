@@ -6,7 +6,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,9 +35,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,14 +50,9 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import io.github.isochromic.tv.AppViewModel
 import io.github.isochromic.tv.data.Category
-import io.github.isochromic.tv.data.DownloadCenter
-import io.github.isochromic.tv.data.DownloadState
-import io.github.isochromic.tv.data.MovieInfo
-import io.github.isochromic.tv.data.SeriesInfo
 import io.github.isochromic.tv.data.VodItem
 import io.github.isochromic.tv.data.VodKind
 import io.github.isochromic.tv.data.VodProgress
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 // Movies and Shows. Opening the screen shows what's saved, then loads each category's row as it
@@ -259,7 +250,7 @@ private fun VodStrip(vm: AppViewModel, kind: VodKind) {
 }
 
 @Composable
-private fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp) {
+internal fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp) {
     Box(modifier.height(height).clip(RoundedCornerShape(height)).background(Color(0x33FFFFFF))) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(AppColors.Accent))
     }
@@ -460,126 +451,20 @@ fun VodSyncPanel(vm: AppViewModel, kind: VodKind) {
 fun VodDetailScreen(vm: AppViewModel) {
     val item = vm.vodDetail ?: return
     BackHandler { vm.vodDetail = null }
-    if (item.kind == VodKind.SERIES) {
-        // Shows have their own Wholphin-style page (ShowPage.kt).
-        Box(Modifier.fillMaxSize()) {
-            ShowPage(vm, item)
-            if (vm.currentChannel == null || vm.playerMini) vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
-            if (vm.currentChannel == null || vm.playerMini) vm.seasonDownloadTarget?.let { SeasonDownloadPanel(vm, it) }
-        }
-        return
-    }
-    var backdrop by remember(item.key) { mutableStateOf<String?>(null) }
-    val endPad = if (vm.miniPlayerShowing) (MINI_PLAYER_WIDTH + MINI_PLAYER_MARGIN + 20).dp else 56.dp
+    // Both pages are in ShowPage.kt.
     Box(Modifier.fillMaxSize()) {
-        backdrop?.let { url ->
-            val ctx = LocalContext.current
-            val req = remember(url) { ImageRequest.Builder(ctx).data(url).size(1280, 720).build() }
-            AsyncImage(
-                model = req,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.3f },
-            )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(listOf(AppColors.Bg, AppColors.Bg.copy(alpha = 0.6f), Color.Transparent))
-                )
-            )
+        if (item.kind == VodKind.SERIES) ShowPage(vm, item) else MoviePage(vm, item)
+        // While the player is full screen, it shows the pickers itself.
+        if (vm.currentChannel == null || vm.playerMini) {
+            vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
+            vm.seasonDownloadTarget?.let { SeasonDownloadPanel(vm, it) }
         }
-        Row(Modifier.fillMaxSize().padding(start = 56.dp, top = 48.dp, end = endPad, bottom = 24.dp)) {
-            Box(Modifier.size(220.dp, 330.dp).clip(RoundedCornerShape(14.dp))) {
-                PosterImage(item.poster, item.name, Modifier.fillMaxSize())
-            }
-            Spacer(Modifier.width(40.dp))
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Text(
-                    item.name, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.dp))
-                MovieBody(vm, item) { backdrop = it }
-            }
-        }
-        // While the player is full screen, it shows the picker itself.
-        if (vm.currentChannel == null || vm.playerMini) vm.downloadTarget?.let { (dItem, dEp) -> DownloadPanel(vm, dItem, dEp) }
     }
-}
-
-private fun metaLine(vararg parts: String?) = parts.filterNotNull().filter { it.isNotBlank() }.joinToString("  ·  ")
-
-private fun minutes(sec: Int?): String? = sec?.takeIf { it > 0 }?.let { s ->
-    val m = s / 60
-    if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
 }
 
 fun clockTime(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
-}
-
-@Composable
-private fun MovieBody(vm: AppViewModel, item: VodItem, onBackdrop: (String) -> Unit) {
-    var info by remember(item.key) { mutableStateOf<MovieInfo?>(null) }
-    var error by remember(item.key) { mutableStateOf<String?>(null) }
-    LaunchedEffect(item.key) {
-        try {
-            info = vm.movieInfo(item)
-            info?.backdrop?.let(onBackdrop)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = vm.vodErrorText(e)
-        }
-    }
-    val i = info
-    Text(
-        metaLine(item.year?.toString(), i?.genre, minutes(i?.durationSec), (i?.rating ?: item.rating)?.let { "★ %.1f".format(it) }),
-        fontSize = 15.sp, color = AppColors.TextDim,
-    )
-    Spacer(Modifier.height(22.dp))
-    // The extension the details give wins over the list's (some lists leave it out).
-    val ch = remember(item.key, i?.ext) { vm.vodChannel(if (i?.ext != null) item.copy(ext = i.ext) else item, null) }
-    val resume = ch?.let { vm.vodResumes[it.streamId] }
-    val canResume = ch != null && vm.vodStartMs(ch) > 0
-    val first = remember { FocusRequester() }
-    LaunchedEffect(item.key) {
-        delay(100)
-        runCatching { first.requestFocus() }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        TvButton(
-            if (canResume && resume != null) "Resume from ${clockTime(resume.positionMs)}" else "Play",
-            onClick = { ch?.let { vm.playVod(listOf(it), 0) } },
-            modifier = Modifier.focusRequester(first),
-        )
-        if (canResume) TvButton("Start over", onClick = { ch?.let { vm.playVod(listOf(it), 0, fromStart = true) } })
-    }
-    if (vm.vodSource?.isJellyfin == true) {
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            DownloadButton(vm, item, null)
-            val fav = vm.isJellyfinFavorite(item.itemId)
-            TvButton(if (fav) "♥  Favorite" else "♡  Favorite", onClick = { vm.setJellyfinFavorite(item, !fav) })
-            val watched = vm.isJellyfinPlayed(item.itemId)
-            TvButton(if (watched) "✓  Watched" else "Mark watched", onClick = { vm.setJellyfinPlayed(item.itemId, !watched) })
-        }
-    }
-    if (canResume && resume != null) {
-        Spacer(Modifier.height(12.dp))
-        ProgressLine(resume.fraction, Modifier.width(320.dp))
-    }
-    Spacer(Modifier.height(24.dp))
-    when {
-        i != null -> {
-            i.plot?.let { Text(it, fontSize = 16.sp, color = AppColors.Text, maxLines = 7, overflow = TextOverflow.Ellipsis) }
-            Spacer(Modifier.height(14.dp))
-            i.director?.let { Text("Director: $it", fontSize = 14.sp, color = AppColors.TextDim, maxLines = 1) }
-            i.cast?.let { Text("Cast: $it", fontSize = 14.sp, color = AppColors.TextDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        }
-        error != null -> DimText("Couldn't load the details: $error")
-        else -> DimText("Loading details…")
-    }
 }
 
 // ---- Favorites screen: the Jellyfin server's favorites (like the iPhone's Favorites page) ----

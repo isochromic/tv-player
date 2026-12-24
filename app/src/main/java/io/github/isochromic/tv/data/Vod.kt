@@ -183,6 +183,12 @@ data class MovieInfo(
     val rating: Double?,
     val backdrop: String?,
     val ext: String?,
+    /** The movie's title art (Jellyfin "Logo"), drawn in place of the name. */
+    val logo: String? = null,
+    /** "PG-13". */
+    val officialRating: String? = null,
+    /** Cast, then directors and writers (their job as the role). */
+    val people: List<Person> = emptyList(),
 )
 
 data class Episode(
@@ -336,8 +342,15 @@ internal fun VodParser.parseMovieInfo(raw: String, item: VodItem): MovieInfo? {
         rating = info?.str("rating")?.toDoubleOrNull()?.takeIf { it > 0 && it <= 10 },
         backdrop = info?.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") },
         ext = data?.str("container_extension")?.lowercase() ?: item.ext,
+        officialRating = info?.str("mpaa_rating"),
+        people = names(info?.str("cast") ?: info?.str("actors"), 20).map { Person(it, null, null) } +
+            names(info?.str("director"), 4).map { Person(it, "Director", null) },
     )
 }
+
+/** "Name One, Name Two" as a list. */
+private fun names(list: String?, max: Int): List<String> =
+    list?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(max).orEmpty()
 
 internal fun VodParser.parseSeriesInfo(raw: String, item: VodItem): SeriesInfo? {
     val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return null
@@ -385,7 +398,6 @@ internal fun VodParser.parseSeriesInfo(raw: String, item: VodItem): SeriesInfo? 
             seasonInfo[n] = SeasonInfo(n, o.str("name"), cover)
         }
     }
-    val cast = info?.str("cast")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(20).orEmpty()
     return SeriesInfo(
         seriesId = item.itemId,
         name = info?.str("name") ?: item.name,
@@ -397,7 +409,7 @@ internal fun VodParser.parseSeriesInfo(raw: String, item: VodItem): SeriesInfo? 
         episodes = bySeason.mapValues { (_, v) -> v.sortedBy { it.number } },
         years = (info?.str("releaseDate") ?: info?.str("releasedate"))?.take(4)?.takeIf { y -> y.all { it.isDigit() } },
         runtimeMin = info?.str("episode_run_time")?.toIntOrNull()?.takeIf { it > 0 },
-        people = cast.map { Person(it, null, null) },
+        people = names(info?.str("cast"), 20).map { Person(it, null, null) },
         seasonInfo = seasonInfo,
     )
 }

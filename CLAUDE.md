@@ -7,6 +7,8 @@ ship them as installable builds.
 
 ## How builds and installs work
 
+- Checking Android code without a GitHub build (works in the cloud sandbox): install the SDK from dl.google.com with `sdkmanager` into /tmp, copy the repo
+  there, `gradle :app:compileDebugKotlin`; if Maven Central answers 429, add `https://maven-central.storage-download.googleapis.com/maven2/` first. Robolectric renders screens too.
 - No local Android SDK is needed. Every push to `main` triggers GitHub Actions
   (`.github/workflows/build.yml`), which builds a signed release APK and publishes
   it as the latest GitHub release (`tvapp.apk`). Docs-only (`*.md`) changes don't build.
@@ -478,7 +480,7 @@ Favorites shelf, movie page Download/Favorite/Mark watched, show page hold OK on
 exists, Settings > Downloads incl. "Save downloads to" SD card), Home "Continue watching" row (`JellyfinBadge`), player
 Skip intro (`ui/player/PlayerExtras.kt`; OK skips while it shows; credits → next episode) and MENU = favorite. Movies/episodes on the TV have a control row under the time bar (Alex's mockup: Previous, Back 10s, Play/Pause, Ahead 10s, Next episode | Favorite, Download; `VodControlRow`/`vodControls` in PlayerExtras.kt): OK pauses and puts the remote on the row (◀▶ move, OK presses); with the row not in use ◀▶ still jump 10s. Remote (Alex, v0.1.34, like Wholphin): ▼ = time bar (`barFocus`; ◀▶ scrub 10s, 30s while held), ▼ again = control row, ▲ back up (▲ on the bar hides the overlay); ▲▼ never change episode any more: CH+/CH− and ⏮⏭ media keys do. Previous (always shown) restarts the title when past 5s, else goes to the episode before. Jellyfin movie/show details are re-fetched on every open (cache = fallback only), so favorites/watched marks from other apps show; the show's own heart comes from its user data. Subtitles (CC button, only when the file has text tracks; `subtitleChoices`/`applySubtitle`/`SubtitleList`) opens a list above the row: Off + the file's tracks; the pick sets ExoPlayer's preferred text language, so the next episode keeps it. Embedded tracks only so far (Jellyfin's external .srt files are not added yet). Download from the player opens the same `DownloadPanel` (VodScreens skips it while the player is full screen).
 TV show pages (Alex, Dec 2026, "match Wholphin"; v0.1.33): `ui/ShowPage.kt` replaces the old poster + episode list for shows
-(movies keep `MovieBody`). Show page: full backdrop, logo art (Jellyfin `Logo`, else the name), years/runtime/rating, network,
+(movies: `MoviePage` in the same file since Dec 2026, same look without Seasons; it stays playable when the details fail to load). Show page: full backdrop, logo art (Jellyfin `Logo`, else the name), years/runtime/rating, network,
 genres, summary, Play/Resume pill + round Shuffle/Watched/Favorite (name of the focused one shown at the row's end), Seasons
 posters (episodes-left badge / check), Cast & Crew (photos), More like this (`/Items/{id}/Similar`). OK on a season = season page:
 tabs on top (moving onto a tab switches season, focus stays on the tabs), focused episode's title, "S1 E1 • date • 22m • Ends at",
@@ -490,7 +492,7 @@ iPhone/iPad/Mac got the same pages (Alex, Dec 2026): `Views/ShowPageViews.swift`
 it, tap again to play; on iPhone (not wide) the season page is instead a vertical list of episode rows: tap = play, hold = menu, per Alex). Play/Resume pills stay on one line (scale down, Dynamic Type capped at xxLarge). `VodDetailView` routes shows there. Movies have the same page since Dec 2026 (Alex): `MoviePageView` in VodViews.swift (title art or name on the picture, facts,
 summary, full-width Play + Download/heart, Cast & Crew = cast then directors and writers, More like this). Shared parts are in `Views/TitlePageParts.swift`
 (`TitleHero`, `CastRow`, `artBehindTopBar()`: the picture runs behind the status bar on both pages; pass `geo.safeAreaInsets.top`). Title art, photos and
-More like this come from Jellyfin only; IPTV movies show the name and cast initials. Android TV movies still use the old `MovieBody`.
+More like this come from Jellyfin only; IPTV movies show the name and cast initials. Android TV has the same movie page (`MoviePage` in ShowPage.kt).
 Opening a page (Alex, Dec 2026: no stand-ins that get swapped): `VodItem.logo`/`backdrop` come with Jellyfin's lists, so art shows at once; until the
 details arrive nothing stands in for the name, facts or picture (`TitleHero.known`/`settled`), then things fade in. A show's details arrive before its
 episodes (`seriesInfo(onDetails:)`). The picture is decided once (`VodModel.pageBackdrop`, TMDB gets 2s), and melts into the page (no line under it).

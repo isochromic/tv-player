@@ -76,18 +76,6 @@ fun downloadStatus(r: DownloadRecord, waitingForWifi: Boolean = false): String =
     DownloadState.FAILED -> "Didn't finish" + (r.error?.let { ": $it" } ?: "")
 }
 
-/** The movie page's Download button: shows the download's state; OK picks a size, resumes, or opens Downloads. */
-@Composable
-fun DownloadButton(vm: AppViewModel, item: VodItem, episode: Episode?) {
-    val r = DownloadCenter.records.firstOrNull { it.playlistId == vm.vodSource?.id && it.itemId == (episode?.id ?: item.itemId) }
-    when (r?.state) {
-        null -> TvButton("↓  Download", onClick = { vm.downloadTarget = item to episode })
-        DownloadState.DONE -> TvButton("✓  Downloaded · ${r.quality.shortTitle}", onClick = { vm.vodDetail = null; vm.section = Section.DOWNLOADS })
-        DownloadState.PAUSED, DownloadState.FAILED -> TvButton("↓  ${downloadStatus(r)} · OK to resume", onClick = { vm.resumeDownload(r) })
-        else -> TvButton("↓  ${downloadStatus(r)}", onClick = { vm.vodDetail = null; vm.section = Section.DOWNLOADS })
-    }
-}
-
 /** The Download picker: Original or a smaller copy the server makes while sending. Slides in on the right. */
 @Composable
 fun DownloadPanel(vm: AppViewModel, item: VodItem, episode: Episode?) {

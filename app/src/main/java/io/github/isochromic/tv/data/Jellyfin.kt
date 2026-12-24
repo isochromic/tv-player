@@ -375,12 +375,28 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
             val list = o.optJSONArray("People") ?: return emptyList()
             val all = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
             val order = listOf("Actor", "GuestStar")
-            return all.filter { it.str("Type") in order }.sortedBy { order.indexOf(it.str("Type")) }.take(24).mapNotNull { p ->
-                val name = p.str("Name") ?: return@mapNotNull null
-                val img = p.str("Id")?.let { id -> p.str("PrimaryImageTag")?.let { imageUrl(server, id, "Primary", it, 200) } }
-                Person(name, p.str("Role")?.takeIf { it.isNotBlank() }, img)
-            }
+            return all.filter { it.str("Type") in order }.sortedBy { order.indexOf(it.str("Type")) }.take(24)
+                .mapNotNull { person(it, server) }
         }
+
+        private fun person(p: JSONObject, server: String, job: String? = null): Person? {
+            val name = p.str("Name") ?: return null
+            val img = p.str("Id")?.let { id -> p.str("PrimaryImageTag")?.let { imageUrl(server, id, "Primary", it, 200) } }
+            return Person(name, job ?: p.str("Role")?.takeIf { it.isNotBlank() }, img)
+        }
+
+        /** A movie's cast, then its directors and writers (named by their job), with photos. */
+        private fun movieCastAndCrew(o: JSONObject, server: String): List<Person> {
+            val list = o.optJSONArray("People") ?: return emptyList()
+            val all = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            val crew = listOf("Director", "Writer").flatMap { job ->
+                all.filter { it.str("Type") == job }.take(4).mapNotNull { person(it, server, job) }
+            }
+            return peopleList(o, server) + crew
+        }
+
+        private fun logo(o: JSONObject, server: String): String? =
+            o.optJSONObject("ImageTags")?.str("Logo")?.let { tag -> o.str("Id")?.let { imageUrl(server, it, "Logo", tag, 600) } }
 
         private fun people(o: JSONObject, type: String): String? {
             val list = o.optJSONArray("People") ?: return null
@@ -407,6 +423,9 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
                 rating = rating(o) ?: fallback.rating,
                 backdrop = backdrop(o, server),
                 ext = container(o) ?: fallback.ext,
+                logo = logo(o, server),
+                officialRating = o.str("OfficialRating"),
+                people = movieCastAndCrew(o, server),
             )
             return info to userData(o)
         }
@@ -431,7 +450,7 @@ class JellyfinClient(http: OkHttpClient, private val device: Device) {
                 // Specials (season 0) go last.
                 seasons = bySeason.keys.sortedBy { if (it == 0) Int.MAX_VALUE else it },
                 episodes = bySeason.mapValues { (_, v) -> v.sortedBy { it.number } },
-                logo = o.optJSONObject("ImageTags")?.str("Logo")?.let { tag -> o.str("Id")?.let { imageUrl(server, it, "Logo", tag, 600) } },
+                logo = logo(o, server),
                 years = int(o, "ProductionYear")?.let { start ->
                     val end = MediaLabels.date(o.str("EndDate"))?.takeLast(4)?.toIntOrNull()
                     when {
