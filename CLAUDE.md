@@ -114,7 +114,7 @@ logos only) are drawn white via `ChannelLogo(adaptive:)` → `RemoteImage.whiteI
 lime now line, only three pills (Alex, Dec 2026: ♥ Favorites icon, white, red while selected, All channels, and the group last picked with the Groups button; no filter field, the magnifying glass searches channels), "Today ⌄" jump menu, "Now" button). Swipe sideways = move in time, settling on a quarter hour;
 only `GuideSlide.x` changes while the finger moves (rows redraw once it settles; keep it so). Tapping the Live TV tab while it is open scrolls to the top and back to now (`AppModel.liveTVReset`, set from
 the tab selection binding in RootView; after scrolling it takes two taps, as iOS uses the first to bring back the shrunken tab bar, and Alex is fine with that).
-Live TV starts on All channels on iPhone, iPad and Mac, even with favorites (Alex, Dec 2026); Android is left as it was (Favorites when the box has any, else All channels; Alex). Fast scroller (Alex, Dec 2026): `FastScroller` thumb on the right edge (lists over 30
+Live TV starts on All channels on every device, even with favorites (Alex, Dec 2026). Fast scroller (Alex, Dec 2026): `FastScroller` thumb on the right edge (lists over 30
 channels), hold 0.2s then drag; a bubble names the channel; thumb position in `FastScrollState` so scrolling redraws only it. Tap a logo = watch, hold =
 favorite, tap a program = `ChannelScheduleSheet` (today/tomorrow, Watch, Favorite). iPad narrow windows and the Mac's List
 mode still use the old list `GuideView` (group tiles, one list with pinned group headers); its empty/loading states are
