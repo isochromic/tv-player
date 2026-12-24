@@ -202,7 +202,7 @@ struct PhoneGuideView: View {
             Group {
                 if let symbol {
                     Image(systemName: symbol)
-                        .foregroundStyle(on ? Color.primary : Brand.live)
+                        .foregroundStyle(on ? Brand.live : Color.primary) // red only while selected (Alex, Dec 2026)
                         .accessibilityLabel(name)
                 } else {
                     Text(name)
